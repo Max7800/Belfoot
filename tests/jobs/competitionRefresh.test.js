@@ -5,9 +5,9 @@ import { coachRefreshCandidate } from "@/lib/campaignRollover";
 
 // La vraie route du cron competition-refresh, sur un faux Supabase. runJob est
 // remplacé : on vérifie QUELS jobs seraient lancés, avec quelle saison.
-const state = vi.hoisted(() => ({ db: null, runs: [], coachResult: null, detailResults: {} }));
+const state = vi.hoisted(() => ({ db: null, runs: [], coachResult: null, detailResults: {}, advanceKey: null }));
 vi.mock("@/lib/supabaseAdmin", () => ({ getAdmin: () => state.db }));
-vi.mock("@/lib/jobs", () => ({ runJob: async (key, ctx) => { state.runs.push({ key, competitionId: ctx.competitionId, season: ctx.season, resumeState: ctx.resumeState, globalScope: ctx.globalScope, requestLimit: ctx.requestLimit, clubBatchSize: ctx.clubBatchSize, deadline: ctx.deadline }); if (state.detailResults[key]) return state.detailResults[key]; return key === "football.squads" ? { complete: true } : key === "football.coaches" && state.coachResult ? state.coachResult : "ok"; } }));
+vi.mock("@/lib/jobs", () => ({ runJob: async (key, ctx) => { state.runs.push({ key, competitionId: ctx.competitionId, season: ctx.season, resumeState: ctx.resumeState, globalScope: ctx.globalScope, requestLimit: ctx.requestLimit, clubBatchSize: ctx.clubBatchSize, deadline: ctx.deadline }); if (state.advanceKey === key) vi.setSystemTime(Date.now() + 36000); if (state.detailResults[key]) return state.detailResults[key]; return key === "football.squads" ? { complete: true } : key === "football.coaches" && state.coachResult ? state.coachResult : "ok"; } }));
 const { GET } = await import("@/app/api/cron/competition-refresh/route");
 
 const SECRET = "secret-de-test";
@@ -18,10 +18,10 @@ const season = (id, competitionId, label, status = "active", extra = {}) => ({ i
 const planFor = (entries) => ({ version: 4, seasons: [{ label: "2024-2025", enabled: false }, { label: "2025-2026", enabled: true }, { label: "2026-2027", enabled: true }, { label: "2027-2028", role: "added", enabled: true }], competitions: entries });
 const allow = (label, scope = "complete") => ({ enabled: true, seasons: { [label]: { enabled: true, scope } } });
 
-function seed({ competitions, seasons, plan, matches = [], refreshState = {}, coachState, detailState, statsState }) {
+function seed({ competitions, seasons, plan, matches = [], refreshState = {}, coachState, detailState, statsState, abroadLast }) {
   return createFakeSupabase({
     competitions, seasons, matches,
-    site_settings: [{ id: 1, data: { football_import_plan: plan, football_competition_refresh_state: refreshState, ...(coachState ? { football_coach_refresh_state: coachState } : {}), ...(detailState ? { football_match_details_state: detailState } : {}), ...(statsState ? { football_competition_stats_state: statsState } : {}) } }],
+    site_settings: [{ id: 1, data: { football_import_plan: plan, football_competition_refresh_state: refreshState, ...(coachState ? { football_coach_refresh_state: coachState } : {}), ...(detailState ? { football_match_details_state: detailState } : {}), ...(statsState ? { football_competition_stats_state: statsState } : {}), ...(abroadLast ? { football_abroad_follow_last: abroadLast } : {}) } }],
   });
 }
 const PRO = comp("c-144", "Pro League", "belgique");
@@ -34,7 +34,7 @@ const finished = (id, seasonId, competitionId, hoursAgo) => ({ id, season_id: se
 
 beforeAll(() => { process.env.CRON_SECRET = SECRET; vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW); });
 afterAll(() => { delete process.env.CRON_SECRET; vi.useRealTimers(); });
-beforeEach(() => { state.runs = []; state.coachResult = null; state.detailResults = {}; });
+beforeEach(() => { vi.setSystemTime(NOW); state.runs = []; state.coachResult = null; state.detailResults = {}; state.advanceKey = null; });
 // Imports et statistiques seulement (renouvellement et entraîneurs testés à part).
 const PASS_KEYS = new Set(["football.campaign-rollover", "football.coaches", "football.lineups", "football.events", "football.abroad-follow"]);
 const importRuns = () => state.runs.filter((r) => !PASS_KEYS.has(r.key));
@@ -380,6 +380,33 @@ describe("cron competition-refresh — suivi des Belges à l'étranger", () => {
     expect(keys.indexOf("football.abroad-follow")).toBeGreaterThan(keys.lastIndexOf("football.events"));
     expect(keys.indexOf("football.abroad-follow")).toBeLessThan(keys.indexOf("football.coaches"));
     expect(state.db.rows("site_settings")[0].data.football_abroad_follow_last).toMatchObject({ ok: true });
+  });
+  it("après un saut par manque de temps, le suivi passe avant les résultats et n'est lancé qu'une fois", async () => {
+    state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan, abroadLast: { skipped: "temps du passage épuisé" } });
+    await tick();
+    const keys = state.runs.map((run) => run.key);
+    expect(keys.filter((key) => key === "football.abroad-follow")).toHaveLength(1);
+    expect(keys).toContain("football.sync");
+    expect(keys.indexOf("football.abroad-follow")).toBeLessThan(keys.indexOf("football.sync"));
+    expect(state.db.rows("site_settings")[0].data.football_abroad_follow_last).toMatchObject({ ok: true });
+  });
+  it("un match en direct conserve la priorité même après un saut", async () => {
+    const liveMatch = { ...finished("live", "s-pro", "c-144", 1), status: "live" };
+    state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan, matches: [liveMatch], abroadLast: { skipped: "temps du passage épuisé" } });
+    await tick();
+    const keys = state.runs.map((run) => run.key);
+    expect(keys).toEqual(expect.arrayContaining(["football.sync", "football.abroad-follow"]));
+    expect(keys.indexOf("football.sync")).toBeLessThan(keys.indexOf("football.abroad-follow"));
+  });
+  it("si le suivi consomme le temps du passage prioritaire, les résultats reprennent au suivant", async () => {
+    state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan, abroadLast: { skipped: "temps du passage épuisé" } });
+    state.advanceKey = "football.abroad-follow";
+    await tick();
+    expect(state.runs.some((run) => run.key === "football.sync")).toBe(false);
+    expect(state.db.rows("site_settings")[0].data.football_abroad_follow_last.ok).toBe(true);
+    state.advanceKey = null; state.runs = [];
+    await tick();
+    expect(state.runs.some((run) => run.key === "football.sync")).toBe(true);
   });
 });
 
