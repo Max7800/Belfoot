@@ -50,7 +50,7 @@ export default function SyncOverviewPanel() {
       </section>
 
       <section className="grid gap-3 sm:grid-cols-4">
-        {[["Jobs (24 h)", overview.jobs.total], ["Appels API (24 h)", overview.jobs.calls], ["Erreurs / coupures", (overview.jobs.byStatus.error || 0) + (overview.jobs.byStatus.timeout || 0)], ["Quota restant", overview.jobs.latestQuota ?? "—"]].map(([label, value]) => <div key={label} className="rounded-2xl border border-line/10 bg-surface p-4"><b className="block text-2xl">{value}</b><span className="text-[11px] text-muted">{label}</span></div>)}
+        {[["Jobs (24 h)", overview.jobs.total], ["Appels API (24 h)", overview.jobs.calls], ["Erreurs / coupures", (overview.jobs.byStatus.error || 0) + (overview.jobs.byStatus.timeout || 0)], [overview.jobs.quotaStale ? "Quota mesuré · à confirmer" : "Quota mesuré", overview.jobs.latestQuota ?? "—", overview.jobs.quotaObservedAt ? when(overview.jobs.quotaObservedAt) : null]].map(([label, value, detail]) => <div key={label} className="rounded-2xl border border-line/10 bg-surface p-4"><b className="block text-2xl">{value}</b><span className="text-[11px] text-muted">{label}{detail ? ` · ${detail}` : ""}</span></div>)}
       </section>
 
       <section>
