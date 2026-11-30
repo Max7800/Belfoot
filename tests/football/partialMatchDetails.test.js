@@ -40,4 +40,15 @@ describe("détails déjà enregistrés lors d'une réponse partielle", () => {
     expect(db.rpcCalls.some((call) => call.name === "replace_provider_match_team_stats")).toBe(false);
     expect(db.rows("matches")[0].team_stats_synced_at).toBeTruthy();
   });
+  it("une réponse pour une seule équipe conserve les données de l'autre dans le remplacement", async () => {
+    registerProvider({ key: "partial", async fetchMatchTeamStats() { return [{ team_ext: "10", shots_total: 12 }]; } });
+    const db = dbFor();
+    await db.from("match_team_stats").insert({ id: "old-away", match_id: "m", competition_id: "c", club_id: "away", source: "partial", shots_total: 8, locked: false, ext: {} });
+    await syncLineups(db, comp, { season: season.label });
+    const call = db.rpcCalls.find((entry) => entry.name === "replace_provider_match_team_stats");
+    expect(call.args.stat_rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ club_id: "t", shots_total: 12 }),
+      expect.objectContaining({ club_id: "away", shots_total: 8 }),
+    ]));
+  });
 });

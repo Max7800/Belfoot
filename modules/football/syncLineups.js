@@ -290,6 +290,19 @@ export async function syncLineups(db, competition, ctx = {}) {
         team_ext: undefined,
       })).filter((row) => row.club_id);
       if (rows.length !== teamStats.length) throw new Error("Statistiques collectives : équipe non reconnue, données conservées");
+      // Une réponse ne contenant qu'une équipe n'autorise pas à supprimer les
+      // lignes de l'autre. Le RPC est un remplacement complet pour cette source :
+      // lui transmettre également les lignes existantes des équipes absentes.
+      if (rows.length === 1) {
+        const saved = await selectAllPages(() => db.from("match_team_stats")
+          .select("id,club_id,possession,shots_total,shots_on_goal,shots_off_goal,shots_blocked,shots_inside_box,shots_outside_box,fouls,corners,offsides,yellow,red,goalkeeper_saves,passes_total,passes_accurate,pass_accuracy,expected_goals,ext")
+          .eq("match_id", match.id).eq("source", competition.provider).order("id"));
+        const received = new Set(rows.map((row) => row.club_id));
+        for (const previous of saved) {
+          if (received.has(previous.club_id)) continue;
+          rows.push(previous);
+        }
+      }
       const { data: replaced, error: teamStatsError } = await db.rpc("replace_provider_match_team_stats", {
         target_match_id: match.id,
         target_competition_id: competition.id,
