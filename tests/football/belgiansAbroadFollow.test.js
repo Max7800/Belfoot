@@ -112,6 +112,13 @@ describe("tâche planifiée : budget du suivi accepté par le vrai préflight", 
     expect(result.blockers).toEqual([]);
     expect(result.total.max).toBe(12);
   });
+  it("refuse le suivi si la protection des statistiques collectives n'est pas appliquée", async () => {
+    const migrations = requiredMigrationsForJob("football.abroad-follow", "2026-2027").filter((row) => row.version !== "0045_partial_team_stats");
+    const db = createFakeSupabase({ schema_migrations: migrations });
+    const result = await preflightJobs(db, { key: "football.abroad-follow", globalScope: true, requestLimit: 12 }, { globalScope: true });
+    expect(result.ok).toBe(false);
+    expect(result.blockers.some((message) => message.includes("0045_partial_team_stats"))).toBe(true);
+  });
 });
 
 describe("suivi des Belges : programme refusé par l'API", () => {
