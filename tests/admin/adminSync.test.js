@@ -47,7 +47,7 @@ describe("santé des automatismes", () => {
     expect(items.scan.detail).toBe("cycle en cours depuis 10 h (championnat n° 5)");
     expect(items.coaches.status).toBe("ok");
     expect(items.errors).toMatchObject({ status: "ok", detail: "aucune" });
-    expect(items.quota).toMatchObject({ status: "ok", detail: "≈ 4200 appels aujourd'hui" });
+    expect(items.quota).toMatchObject({ status: "ok", detail: "≈ 4200 appels · dernière mesure il y a 5 min" });
   });
   it("retards, échecs et erreurs signalés", () => {
     const items = Object.fromEntries(healthItems({
@@ -58,8 +58,12 @@ describe("santé des automatismes", () => {
     expect(items.abroad.status).toBe("warn");
     expect(items.results.status).toBe("warn");
     expect(items.errors).toMatchObject({ status: "error", detail: "1 job(s) en erreur, dont 📋 Compositions & statistiques" });
-    expect(items.quota.status).toBe("error");
+    expect(items.quota).toMatchObject({ status: "warn", detail: "≈ 300 appels · dernière mesure il y a 1 h · à confirmer" });
     expect(healthItems({ football_match_details_last: { at: minutesAgo(60), steps: 3, failed: 0 } }, [], NOW)[0].status).toBe("warn");
+  });
+  it("ne présente pas une mesure ancienne comme le quota actuel", () => {
+    const quota = healthItems({}, [{ quota_remaining: 99, started_at: minutesAgo(2880) }], NOW).find((item) => item.key === "quota");
+    expect(quota).toMatchObject({ status: "warn", detail: "≈ 99 appels · dernière mesure il y a 2 j · à confirmer" });
   });
 });
 
