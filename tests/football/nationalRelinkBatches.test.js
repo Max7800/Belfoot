@@ -33,4 +33,29 @@ describe("réparation des convocations nationales sur une grande compétition", 
     expect(db.rows("national_match_callups")[0]).toMatchObject({ match_id: "match-300", national_team_id: "national-345", player_id: "player-1" });
     expect(providerCalls).toBe(0);
   });
+  it("interrompt la réparation si un lot de lecture échoue", async () => {
+    registerProvider({ key: "batch-failure", async fetchMatchPlayerStats() { return []; } });
+    const matches = Array.from({ length: 100 }, (_, i) => ({ id: `m-${i}`, competition_id: "c", season_id: "s", external_id: String(i + 1), status: "finished", kickoff: new Date(Date.UTC(2026, 10, 30) - i * 3600000).toISOString(), player_stats_synced_at: "2026-11-30T00:00:00Z" }));
+    const db = createFakeSupabase({
+      clubs: [{ id: "nat", source: "batch-failure", external_id: "1", team_type: "national" }], matches,
+      seasons: [{ id: "s", competition_id: "c", label: "2026-2027" }],
+      players: [{ id: "p", source: "batch-failure", external_id: "123" }],
+      match_player_stats: [{ id: "r", match_id: "m-0", competition_id: "c", club_id: "nat", player_external_id: "123", player_id: null, locked: false }],
+    });
+    const failure = new Error("lecture indisponible");
+    let queries = 0;
+    const from = db.from.bind(db);
+    db.from = (table) => {
+      const builder = from(table);
+      const filter = builder.in.bind(builder);
+      builder.in = (column, values) => {
+        if (table === "match_player_stats" && column === "match_id" && ++queries === 2) builder.then = (resolve) => resolve({ data: null, error: failure });
+        return filter(column, values);
+      };
+      return builder;
+    };
+    await expect(syncLineups(db, { id: "c", name: "Test", provider: "batch-failure", ext: { coverage: { fixtures: { lineups: false, statistics_fixtures: false } } } }, { season: "2026-2027", drain: true })).rejects.toBe(failure);
+    expect(db.rows("match_player_stats")[0].player_id).toBeNull();
+    expect(db.rows("national_match_callups")).toHaveLength(0);
+  });
 });

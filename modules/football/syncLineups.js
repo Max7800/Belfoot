@@ -19,18 +19,24 @@ async function unresolvedNationalRows(db, competition, candidates, nationalTeamI
   if (!nationalTeamIds.size) return [];
   const rows = [];
   const matchIds = candidates.map((match) => match.id);
-  for (let index = 0; index < matchIds.length && rows.length < 20; index += 80) {
-    const { data, error } = await db.from("match_player_stats")
+  // Trois requêtes au plus simultanément évitent d'allonger excessivement un
+  // passage Vercel, sans envoyer une rafale illimitée vers la base.
+  const batchSize = 80;
+  for (let index = 0; index < matchIds.length && rows.length < 20; index += batchSize * 3) {
+    const groups = Array.from({ length: 3 }, (_, offset) => matchIds.slice(index + offset * batchSize, index + (offset + 1) * batchSize)).filter((group) => group.length);
+    const results = await Promise.all(groups.map((group) => db.from("match_player_stats")
       .select("id,match_id,club_id,player_external_id,player_name,number,position,starter,minutes,ext,locked,club:clubs!inner(team_type,source)")
       .eq("competition_id", competition.id)
-      .in("match_id", matchIds.slice(index, index + 80))
+      .in("match_id", group)
       .eq("club.team_type", "national").eq("club.source", competition.provider)
       .eq("locked", false).is("player_id", null).not("player_external_id", "is", null)
-      .order("id").limit(20 - rows.length);
-    if (error) throw error;
-    rows.push(...(data || []));
+      .order("id").limit(20)));
+    for (const { data, error } of results) {
+      if (error) throw error;
+      rows.push(...(data || []));
+    }
   }
-  return rows;
+  return rows.slice(0, 20);
 }
 
 export async function syncLineups(db, competition, ctx = {}) {
