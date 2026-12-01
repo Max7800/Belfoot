@@ -51,6 +51,30 @@ const seed = () => {
 const run = (db, limit) => syncDivisionPlayerHistory(db, competition, { season: "2026-2027", now, requestLimit: limit, requestTracker: { count: 0 } });
 
 describe("historique de division par lots", () => {
+  it("lit intégralement dix saisons pour plus de 90 joueurs sans retraiter les saisons acquittées", async () => {
+    const db = seed();
+    const years = [0, ...Array.from({ length: 10 }, (_, i) => 2016 + i)];
+    db.rows("player_history_work").splice(0);
+    for (let i = 0; i < 100; i++) {
+      const id = `p-${i}`;
+      db.rows("players").push({ id, name: id, source: "apifootball", external_id: `id-${i}`, ext: {} });
+      db.rows("player_team_seasons").push({ id: `m-${i}`, player_id: id, club_id: "a", season_start_year: 2026 });
+      db.rows("player_history_work").push(...years.map((season) => ({ player_id: id, season, state: "done" })));
+    }
+    db.rows("player_history_work").push(...years.map((season) => ({ player_id: "p", season, state: "done" })));
+    const result = await syncDivisionPlayerHistory(db, competition, { season: "2026-2027", now, historyYears: 10, requestLimit: 5, requestTracker: { count: 0 } });
+    expect(result.complete).toBe(true);
+    expect(result.progress).toMatchObject({ current: 101, total: 101 });
+    expect(calls).toEqual([]);
+    expect(db.rpcCalls).toEqual([]);
+  });
+  it("complète les cinq années supplémentaires sans rejouer les cinq déjà validées", async () => {
+    const db = seed();
+    db.rows("player_history_work").splice(0, Infinity, ...[0, 2021, 2022, 2023, 2024, 2025].map((season) => ({ player_id: "p", season, state: "done" })));
+    const result = await syncDivisionPlayerHistory(db, competition, { season: "2026-2027", now, historyYears: 10, requestLimit: 5, requestTracker: { count: 0 } });
+    expect(result.complete).toBe(true);
+    expect(calls).toEqual(["p:2016", "p:2017", "p:2018", "p:2019", "p:2020"]);
+  });
   it("compte les joueurs complets même après le point d'arrêt du lot", async () => {
     const db = seed();
     db.rows("players").push({ id: "z", name: "Player Z", source: "apifootball", external_id: "99", ext: {} });
