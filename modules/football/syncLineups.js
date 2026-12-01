@@ -18,7 +18,11 @@ function coverageFlags(competition) {
 async function unresolvedNationalRows(db, competition, candidates, nationalTeamIds) {
   if (!nationalTeamIds.size) return [];
   const rows = [];
-  const matchIds = candidates.map((match) => match.id);
+  // Les convocations concernent les équipes participant au match. Éviter de
+  // parcourir les statistiques des clubs quand aucune sélection ne joue ; si
+  // une équipe manque, conserver le match pour ne pas masquer une réparation.
+  const matchIds = candidates.filter((match) => !match.home_club_id || !match.away_club_id
+    || nationalTeamIds.has(match.home_club_id) || nationalTeamIds.has(match.away_club_id)).map((match) => match.id);
   // Trois requêtes au plus simultanément évitent d'allonger excessivement un
   // passage Vercel, sans envoyer une rafale illimitée vers la base.
   const batchSize = 80;

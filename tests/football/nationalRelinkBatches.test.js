@@ -4,11 +4,30 @@ import { syncLineups } from "@/modules/football/syncLineups";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 describe("réparation des convocations nationales sur une grande compétition", () => {
+  it("ne recherche pas de convocations nationales dans les matchs entre clubs connus", async () => {
+    registerProvider({ key: "club-only", async fetchMatchPlayerStats() { return []; } });
+    const matches = Array.from({ length: 330 }, (_, i) => ({ id: `club-match-${i}`, competition_id: "c", season_id: "s", external_id: String(i + 1), status: "finished", kickoff: new Date(Date.UTC(2026, 10, 30) - i * 3600000).toISOString(), home_club_id: "home", away_club_id: "away", player_stats_synced_at: "2026-11-30T00:00:00Z" }));
+    const db = createFakeSupabase({ clubs: [{ id: "nat", source: "club-only", team_type: "national" }], matches, seasons: [{ id: "s", competition_id: "c", label: "2026-2027" }] });
+    let queries = 0;
+    const from = db.from.bind(db);
+    db.from = (table) => {
+      const builder = from(table);
+      const filter = builder.in.bind(builder);
+      builder.in = (column, values) => {
+        if (table === "match_player_stats" && column === "match_id") queries++;
+        return filter(column, values);
+      };
+      return builder;
+    };
+    const result = await syncLineups(db, { id: "c", name: "Test", provider: "club-only", ext: { coverage: { fixtures: { lineups: false, statistics_fixtures: false } } } }, { season: "2026-2027", drain: true });
+    expect(result.complete).toBe(true);
+    expect(queries).toBe(0);
+  });
   it("lit les matchs par petits lots, retrouve un joueur tardif et ne relance pas le fournisseur", async () => {
     let providerCalls = 0;
     registerProvider({ key: "batch-national", async fetchMatchPlayerStats() { providerCalls++; return []; } });
     const clubs = Array.from({ length: 346 }, (_, i) => ({ id: `national-${i}`, source: "batch-national", external_id: String(i), team_type: "national" }));
-    const matches = Array.from({ length: 330 }, (_, i) => ({ id: `match-${i}`, competition_id: "c", season_id: "s", external_id: String(i + 1), status: "finished", kickoff: new Date(Date.UTC(2026, 10, 30) - i * 3600000).toISOString(), player_stats_synced_at: "2026-11-30T00:00:00Z" }));
+    const matches = Array.from({ length: 330 }, (_, i) => ({ id: `match-${i}`, competition_id: "c", season_id: "s", external_id: String(i + 1), status: "finished", kickoff: new Date(Date.UTC(2026, 10, 30) - i * 3600000).toISOString(), home_club_id: "national-345", away_club_id: "opponent", player_stats_synced_at: "2026-11-30T00:00:00Z" }));
     const db = createFakeSupabase({
       clubs, matches,
       seasons: [{ id: "s", competition_id: "c", label: "2026-2027" }],
