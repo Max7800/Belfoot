@@ -67,6 +67,13 @@ describe("santé des automatismes", () => {
   });
 });
 
+describe("détails partiellement en échec", () => {
+  it("signale un échec partiel sans le présenter comme une réussite complète", () => {
+    const item = healthItems({ football_match_details_last: { at: minutesAgo(1), steps: 2, failed: 1 } }, [], NOW).find((row) => row.key === "details");
+    expect(item).toMatchObject({ status: "warn", detail: "2 lot(s), 1 échec(s) · il y a 1 min" });
+  });
+});
+
 describe("historique lisible", () => {
   const runs = [
     { id: "1", job_key: "football.lineups", status: "ok", started_at: "2026-10-30T09:00:00Z", finished_at: "2026-10-30T09:00:07Z", request_count: 3, request_limit: 4, params: { competitionId: "c1" }, detail: "Pro League : 1 match" },
