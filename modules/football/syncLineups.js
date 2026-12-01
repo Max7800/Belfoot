@@ -12,6 +12,33 @@ function coverageFlags(competition) {
   };
 }
 
+// Limiter l'URL de chaque lecture : plusieurs centaines de matchs et de
+// sélections dans deux filtres « in » pouvaient provoquer HTTP 400. La jointure
+// filtre les sélections côté base ; les matchs restent bornés à cette saison.
+async function unresolvedNationalRows(db, competition, candidates, nationalTeamIds) {
+  if (!nationalTeamIds.size) return [];
+  const rows = [];
+  const matchIds = candidates.map((match) => match.id);
+  // Trois requêtes au plus simultanément évitent d'allonger excessivement un
+  // passage Vercel, sans envoyer une rafale illimitée vers la base.
+  const batchSize = 80;
+  for (let index = 0; index < matchIds.length && rows.length < 20; index += batchSize * 3) {
+    const groups = Array.from({ length: 3 }, (_, offset) => matchIds.slice(index + offset * batchSize, index + (offset + 1) * batchSize)).filter((group) => group.length);
+    const results = await Promise.all(groups.map((group) => db.from("match_player_stats")
+      .select("id,match_id,club_id,player_external_id,player_name,number,position,starter,minutes,ext,locked,club:clubs!inner(team_type,source)")
+      .eq("competition_id", competition.id)
+      .in("match_id", group)
+      .eq("club.team_type", "national").eq("club.source", competition.provider)
+      .eq("locked", false).is("player_id", null).not("player_external_id", "is", null)
+      .order("id").limit(20)));
+    for (const { data, error } of results) {
+      if (error) throw error;
+      rows.push(...(data || []));
+    }
+  }
+  return rows.slice(0, 20);
+}
+
 export async function syncLineups(db, competition, ctx = {}) {
   const provider = getProvider(competition.provider);
   if (!provider?.fetchMatchLineups && !provider?.fetchMatchPlayerStats && !provider?.fetchMatchTeamStats) return `${competition.name}: données de match non supportées`;
@@ -57,18 +84,7 @@ export async function syncLineups(db, competition, ctx = {}) {
   // La réparation des convocations ne doit jamais rescanner toute l'histoire
   // avant chaque appel provider. Un petit lot borné suffit : les exécutions
   // suivantes reprennent les lignes restantes et restent compatibles Hobby.
-  const { data: unresolvedRows, error: unresolvedError } = nationalTeamIds.size
-    ? await db.from("match_player_stats")
-      .select("id,match_id,club_id,player_external_id,player_name,number,position,starter,minutes,ext,locked")
-      .eq("competition_id", competition.id)
-      .in("match_id", candidates.map((match) => match.id))
-      .in("club_id", [...nationalTeamIds])
-      .eq("locked", false)
-      .is("player_id", null)
-      .not("player_external_id", "is", null)
-      .limit(20)
-    : { data: [], error: null };
-  if (unresolvedError) throw unresolvedError;
+  const unresolvedRows = await unresolvedNationalRows(db, competition, candidates, nationalTeamIds);
   const playerMap = await idMapByExternalIds(db, "players", competition.provider, (unresolvedRows || []).map((row) => row.player_external_id));
   let relinked = 0;
   let materialized = 0;
