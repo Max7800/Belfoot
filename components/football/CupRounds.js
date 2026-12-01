@@ -94,8 +94,9 @@ function BracketCard({ match, clubs, top, cardHeight, leftConnector, rightConnec
   </div>;
 }
 
-function Bracket({ stages, mobile = false, highlight = () => false }) {
-  const shown = mobile && stages.length > 4 ? stages.slice(-4) : stages;
+function Bracket({ stages, mobile = false, selected, highlight = () => false }) {
+  const selectedIndex = stages.findIndex((stage) => stage.phase === selected);
+  const shown = mobile && stages.length > 4 ? stages.slice(Math.max(0, selectedIndex), Math.max(0, selectedIndex) + 4) : stages;
   const baseCount = Math.max(1, ...shown.map((stage) => stage.matches.length));
   const slotHeight = mobile ? 72 : 76;
   const cardHeight = 62;
@@ -133,7 +134,7 @@ export default function CupRounds({ matches, clubs, phases, activePhase, onPhase
     </div>
 
     {bracketStages.length >= 2 && <>
-      <div className="sm:hidden"><Bracket stages={bracketStages} mobile highlight={highlight} /></div>
+      <div className="sm:hidden"><Bracket stages={bracketStages} mobile selected={selected} highlight={highlight} /></div>
       <div className="hidden sm:block"><Bracket stages={bracketStages} highlight={highlight} /></div>
     </>}
 
