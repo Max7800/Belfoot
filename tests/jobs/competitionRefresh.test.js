@@ -314,12 +314,17 @@ describe("cron competition-refresh — détails après match", () => {
     expect(saved).toMatchObject({ attemptAt: new Date(NOW).toISOString(), doneAt: null });
   });
   it("erreur : notée, pas de boucle sur la même compétition dans le passage", async () => {
-    state.detailResults["football.lineups"] = Promise.reject(new Error("API indisponible"));
+    vi.stubEnv("APIFOOTBALL_KEY", "secret-fictif-api");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    state.detailResults["football.lineups"] = Promise.reject(new Error("API indisponible : secret-fictif-api"));
     state.detailResults["football.lineups"].catch(() => {});
     state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
-    const body = await tick();
-    expect(detailRuns().filter(([key]) => key === "football.lineups")).toHaveLength(1);
-    expect(body.details).toEqual([{ competition: "Pro League", ok: false, error: "API indisponible" }]);
+    try {
+      const body = await tick();
+      expect(detailRuns().filter(([key]) => key === "football.lineups")).toHaveLength(1);
+      expect(body.details).toEqual([{ competition: "Pro League", ok: false, error: "API indisponible : [masqué]" }]);
+      expect(logged).toHaveBeenCalledWith("[competition-refresh] détails en échec", { competition: "Pro League", stage: "compositions", error: "API indisponible : [masqué]" });
+    } finally { logged.mockRestore(); vi.unstubAllEnvs(); }
   });
 });
 

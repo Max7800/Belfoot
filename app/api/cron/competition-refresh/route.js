@@ -45,6 +45,18 @@ const ABROAD_START_BEFORE_MS = 32000;
 const ABROAD_DEADLINE_MS = 48000;
 const ABROAD_CALLS = 12;
 
+function safeDetailError(error) {
+  let text = String(error?.message || error || "Erreur inconnue");
+  for (const name of ["APIFOOTBALL_KEY", "SUPABASE_SERVICE_ROLE_KEY", "JOBS_SECRET", "CRON_SECRET"]) {
+    const secret = process.env[name];
+    if (secret) text = text.split(secret).join("[masqué]");
+  }
+  return text.replace(/(bearer\s+)[^\s,;]+/gi, "$1[masqué]")
+    .replace(/(https?:\/\/)[^\s/@]+@/gi, "$1[masqué]@")
+    .replace(/((?:api[_-]?key|token|authorization|x-apisports-key)\s*[=:]\s*)[^\s,;]+/gi, "$1[masqué]")
+    .slice(0, 300);
+}
+
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
@@ -350,18 +362,22 @@ export async function GET(request) {
       const competition = detailCandidates.shift();
       const ctx = { db, competitionId: competition.id, season: seasonOf[competition.id].label, drain: true, apifootballKey: process.env.APIFOOTBALL_KEY };
       let complete = false;
+      let detailStage = "compositions";
       try {
         // matchCap : le préflight estime le coût sur ce plafond (3 matchs par défaut,
         // soit 9 appels > budget du lot : chaque lot était refusé avant tout appel).
         const stepStart = Date.now();
         const lineups = await runJob("football.lineups", { ...ctx, matchCap: 1, requestLimit: DETAIL_CALLS });
         const lineupsMs = Date.now() - stepStart;
+        detailStage = "événements";
         const events = await runJob("football.events", { ...ctx, matchCap: EVENTS_PER_STEP, eventsCap: EVENTS_PER_STEP, requestLimit: EVENTS_PER_STEP + 1 });
         detailTimings.push({ competition: competition.name, lineupsMs, eventsMs: Date.now() - stepStart - lineupsMs });
         complete = [lineups, events].every((result) => typeof result !== "object" || result.complete !== false);
         details.push({ competition: competition.name, ok: true, complete });
       } catch (error) {
-        details.push({ competition: competition.name, ok: false, error: String(error?.message || error).slice(0, 200) });
+        const message = safeDetailError(error);
+        console.error("[competition-refresh] détails en échec", { competition: competition.name, stage: detailStage, error: message });
+        details.push({ competition: competition.name, ok: false, error: message.slice(0, 200) });
       }
       const previous = detailState[competition.id] || {};
       const sameSeason = previous.seasonId === seasonOf[competition.id].id;
