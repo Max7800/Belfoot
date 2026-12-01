@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getCompetitionType, isKnockoutPhase, competitionPhases } from "@/lib/competitionType";
 import { phaseGroups } from "@/lib/groupedStandings";
-import { homeCompetitionFormat } from "@/lib/homeCompetitionFormat";
+import { homeCompetitionFormat, homeCurrentTournamentPhase } from "@/lib/homeCompetitionFormat";
 
 describe("coupe avec phase de groupes", () => {
   const cup = { competition_type: "cup", ext: { providerType: "Cup" } };
@@ -30,5 +30,18 @@ describe("coupe avec phase de groupes", () => {
     expect(homeCompetitionFormat({ name: "Ligue des champions", competition_type: "cup" }, matches))
       .toEqual({ cup: true, groupPhase: null, leaguePhase: "League Stage", knockout: false });
     expect(homeCompetitionFormat(cup, [{ phase: "Phase de ligue" }]).leaguePhase).toBe("Phase de ligue");
+  });
+
+  it("met le tour commencé en avant sur l'accueil sans anticiper le tour futur", () => {
+    const now = Date.parse("2026-12-01T12:00:00Z");
+    const fixtures = [
+      { phase: "Group Stage", status: "finished", kickoff: "2026-11-25T18:00:00Z" },
+      { phase: "Round of 32", status: "finished", kickoff: "2026-11-30T18:00:00Z" },
+      { phase: "Round of 16", status: "scheduled", kickoff: "2026-12-03T18:00:00Z" },
+    ];
+    expect(homeCurrentTournamentPhase({ competition_scope: "international" }, fixtures, now)).toBe("Round of 32");
+    expect(homeCurrentTournamentPhase({ competition_scope: "europe" }, fixtures, now)).toBeNull();
+    fixtures[2] = { ...fixtures[2], status: "live", kickoff: "2026-12-01T11:00:00Z" };
+    expect(homeCurrentTournamentPhase({ competition_scope: "international" }, fixtures, now)).toBe("Round of 16");
   });
 });
