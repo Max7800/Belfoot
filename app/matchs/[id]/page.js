@@ -10,7 +10,7 @@ import MatchPlayerRatings from "@/components/football/MatchPlayerRatings";
 import MatchTeamStats from "@/components/football/MatchTeamStats";
 import DiableRatings from "@/components/football/DiableRatings";
 import { isMatchLive, matchStatusMeta } from "@/lib/matchStatus";
-import { competitionPath } from "@/lib/competitionRoutes";
+import { competitionMatchPath } from "@/lib/competitionRoutes";
 import DiscussButton from "@/components/forum/DiscussButton";
 import { eventDetailLabel, findMatchPlayer } from "@/lib/matchLineup";
 import { phaseLabel } from "@/lib/phaseLabels";
@@ -187,7 +187,7 @@ export default function MatchPage() {
 
   return <div className="mx-auto max-w-5xl">
     <div className="mb-2 flex items-center justify-center gap-2 text-xs uppercase tracking-wider text-muted">
-      {comp ? <Link href={competitionPath(comp)} className="inline-flex items-center gap-1.5 rounded-full border border-line/15 bg-surface px-3 py-1 font-bold text-content transition hover:border-accent/40 hover:text-accent">{comp.logo_url && <img src={comp.logo_url} className="h-4 w-4 object-contain" alt="" />}{comp.name}<span aria-hidden>→</span></Link> : null}
+      {comp ? <Link href={competitionMatchPath(comp, m)} className="inline-flex items-center gap-1.5 rounded-full border border-line/15 bg-surface px-3 py-1 font-bold text-content transition hover:border-accent/40 hover:text-accent">{comp.logo_url && <img src={comp.logo_url} className="h-4 w-4 object-contain" alt="" />}{comp.name}<span aria-hidden>→</span></Link> : null}
       {roundLabel ? <span className="font-bold">{roundLabel}</span> : null}
     </div>
     <div className={`mb-3 flex items-center justify-center gap-3 rounded-3xl border bg-gradient-to-br from-surface via-surface2 to-bg px-3 py-6 shadow-[0_24px_70px_-42px_rgba(0,0,0,0.9)] sm:gap-6 sm:px-6 sm:py-8 ${status.live ? "border-red-500/30" : "border-line/10"}`}>
