@@ -6,6 +6,9 @@ import { rosterRefreshDue } from "@/lib/jplHistory";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+const HISTORY_LIMIT = 20;
+const HISTORY_QUOTA_BUFFER = 1500;
+const QUOTA_MAX_AGE_MS = 30 * 60 * 1000;
 function authorized(request) {
   const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "") || request.headers.get("x-jobs-secret") || "";
   return [process.env.JOBS_SECRET, process.env.CRON_SECRET].filter(Boolean).includes(token);
@@ -53,8 +56,25 @@ export async function GET(request) {
       await updateSiteSettings(db, { football_jpl_history_last: last });
       return Response.json(last);
     }
+    // La dernière mesure est indicative, pas une réservation. Une mesure
+    // périmée autorise un seul appel pour éviter un blocage permanent lorsque
+    // les autres tâches sont inactives ; une mesure fraîche et basse reporte.
+    const quotaResult = await db.from("job_runs").select("quota_remaining,finished_at")
+      .not("quota_remaining", "is", null).not("finished_at", "is", null)
+      .order("finished_at", { ascending: false }).limit(1).maybeSingle();
+    const quotaAt = Date.parse(quotaResult.data?.finished_at || "");
+    const quota = quotaResult.data?.quota_remaining;
+    const quotaAge = Date.now() - quotaAt;
+    const quotaFresh = !quotaResult.error && Number.isFinite(quotaAt) && quotaAge >= 0 && quotaAge <= QUOTA_MAX_AGE_MS;
+    if (quotaResult.error || (quotaFresh && Number.isFinite(quota) && quota < HISTORY_QUOTA_BUFFER + HISTORY_LIMIT)) {
+      const quotaDetail = quotaResult.error ? "Historiques reportés : lecture du quota indisponible." : "Historiques reportés : quota quotidien proche du seuil de sécurité.";
+      const last = { at: new Date().toISOString(), ok: !roster?.error, deferred: true, roster, detail: roster?.error ? `${quotaDetail} · Effectif : ${roster.error}` : quotaDetail };
+      await updateSiteSettings(db, { football_jpl_history_last: last });
+      return Response.json(last);
+    }
     // runJob vérifie le plan d'import, les migrations, le quota et le verrou.
-    const result = await runJob("football.division-history", { db, competitionId: visible[0].id, season: season.label, requestLimit: 5, deadline: start + 40000, apifootballKey: process.env.APIFOOTBALL_KEY });
+    const requestLimit = quotaFresh && Number.isFinite(quota) ? HISTORY_LIMIT : 1;
+    const result = await runJob("football.division-history", { db, competitionId: visible[0].id, season: season.label, requestLimit, deadline: start + 40000, apifootballKey: process.env.APIFOOTBALL_KEY });
     const currentRoster = roster || rosterState;
     const rosterReady = Boolean(currentRoster.completedAt) && !Number(currentRoster.clubIndex) && !currentRoster.error;
     const rosterDetail = roster?.error ? ` · Effectif : ${roster.error}` : !rosterReady ? " · vérification des effectifs en cours" : "";

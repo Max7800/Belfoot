@@ -11,6 +11,7 @@ const seed = (enabled = false) => createFakeSupabase({
   site_settings: [{ id: 1, data: { football_jpl_history_enabled: enabled } }],
   competitions: [{ id: "jpl", provider: "apifootball", external_id: "144", public_visible: true }],
   seasons: [{ id: "s", competition_id: "jpl", label: "2026-2027", import_status: "active", public_active: true }],
+  job_runs: [{ id: "quota", quota_remaining: 7000, finished_at: new Date().toISOString() }],
 });
 beforeAll(() => { process.env.CRON_SECRET = "secret"; });
 afterAll(() => { delete process.env.CRON_SECRET; });
@@ -33,8 +34,23 @@ describe("cron des historiques Pro League", () => {
     state.db = seed(true);
     const response = await GET(request());
     expect(response.status).toBe(200);
-    expect(state.calls).toEqual([{ key: "football.squads", competitionId: "jpl", season: "2026-2027", requestLimit: 4, clubBatchSize: 1 }, { key: "football.division-history", competitionId: "jpl", season: "2026-2027", requestLimit: 5 }]);
+    expect(state.calls).toEqual([{ key: "football.squads", competitionId: "jpl", season: "2026-2027", requestLimit: 4, clubBatchSize: 1 }, { key: "football.division-history", competitionId: "jpl", season: "2026-2027", requestLimit: 20 }]);
     expect(state.db.rows("site_settings")[0].data.football_jpl_history_last).toMatchObject({ ok: true, complete: false, progress: { current: 3, total: 12 } });
+  });
+  it("reporte l'historique si le dernier quota frais est trop bas", async () => {
+    state.db = seed(true);
+    state.db.rows("job_runs")[0].quota_remaining = 1519;
+    const body = await (await GET(request())).json();
+    expect(body.deferred).toBe(true);
+    expect(state.calls.some((item) => item.key === "football.division-history")).toBe(false);
+  });
+  it("autorise un seul appel quand le quota est absent ou ancien", async () => {
+    for (const quota of [{ quota_remaining: 7000, finished_at: new Date(Date.now() - 31 * 60000).toISOString() }, null]) {
+      state.db = seed(true); state.calls = [];
+      state.db.rows("job_runs").splice(0, Infinity, ...(quota ? [quota] : []));
+      await GET(request());
+      expect(state.calls.find((item) => item.key === "football.division-history").requestLimit).toBe(1);
+    }
   });
   it("refuse une Pro League ambiguë avant tout job", async () => {
     state.db = seed(true);
