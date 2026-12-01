@@ -14,17 +14,21 @@ export async function syncDivisionPlayerHistory(db, competition, ctx = {}) {
   const unresolved = Math.max(0, membershipCount - players.length);
   const provider = getProvider(competition.provider);
   if (!provider?.fetchPlayerCareer || !provider?.fetchPlayerCareerSeason) throw new Error("Historiques de joueur non pris en charge");
-  const seasons = historySeasons(ctx.now || new Date());
-  // Chaque paquet contient au plus 100 joueurs × 6 étapes : aucune lecture ne
+  const yearsToFetch = Math.min(10, Math.max(1, Number(ctx.historyYears) || 5));
+  const seasons = historySeasons(ctx.now || new Date(), yearsToFetch);
+  // Chaque paquet contient au plus 990 étapes : aucune lecture ne
   // dépasse le plafond Supabase de 1 000 lignes. Les étapes déjà terminées ne
   // nécessitent ensuite aucun RPC individuel à chaque passage du cron.
   const states = new Map();
   const years = [0, ...seasons.map(Number)];
-  for (let offset = 0; offset < players.length; offset += 100) {
-    const ids = players.slice(offset, offset + 100).map((player) => player.id);
-    const result = await db.from("player_history_work").select("player_id,season,state,lease_expires_at,last_error").in("player_id", ids).in("season", years).limit(600);
-    if (result.error) throw result.error;
-    for (const row of result.data || []) states.set(`${row.player_id}:${row.season}`, row);
+  const batchSize = Math.floor(990 / years.length);
+  for (let offset = 0; offset < players.length; offset += batchSize * 2) {
+    const groups = [0, 1].map((index) => players.slice(offset + index * batchSize, offset + (index + 1) * batchSize).map((player) => player.id)).filter((ids) => ids.length);
+    const results = await Promise.all(groups.map((ids) => db.from("player_history_work").select("player_id,season,state,lease_expires_at,last_error").in("player_id", ids).in("season", years).limit(ids.length * years.length)));
+    for (const result of results) {
+      if (result.error) throw result.error;
+      for (const row of result.data || []) states.set(`${row.player_id}:${row.season}`, row);
+    }
   }
   const deadline = Number(ctx.deadline) || Date.now() + 35000;
   const limit = Math.min(Math.max(1, Number(ctx.requestLimit) || 10), Math.max(1, Number(ctx.maxHistoryRequestsPerRun) || Infinity));

@@ -222,7 +222,7 @@ export function JobsPanel() {
   };
   const TONE = { ok: "border-emerald-400/25 bg-emerald-400/5 text-emerald-200", warn: "border-amber-400/30 bg-amber-400/5 text-amber-200", error: "border-red-400/30 bg-red-500/10 text-red-200" };
   const setHistoryAuto = async (enabled) => {
-    if (enabled && !window.confirm("Activer les historiques automatiques Pro League et le complément des cinq saisons des Belges à l'étranger ? Chaque passage Pro League utilise jusqu'à 5 appels pour les historiques et, pendant la vérification hebdomadaire des effectifs, jusqu'à 4 appels supplémentaires. L'installation de la tâche planifiée est nécessaire.")) return;
+    if (enabled && !window.confirm("Activer les historiques automatiques sur dix saisons pour les joueurs des effectifs connus de Pro League et le complément des cinq saisons des Belges à l'étranger ? Chaque passage Pro League utilise jusqu'à 5 appels pour les historiques et, pendant la vérification hebdomadaire des effectifs, jusqu'à 4 appels supplémentaires. L'installation de la tâche planifiée est nécessaire.")) return;
     setBusy("history-auto");
     try {
       await updateSiteSettings(supabase, { football_jpl_history_enabled: enabled }, { expected: { football_jpl_history_enabled: settingsData.football_jpl_history_enabled } });

@@ -20,7 +20,7 @@ const seed = () => createFakeSupabase({
   matches: [{ id: "m", competition_id: "league", season_id: "s", home_club_id: "a", away_club_id: null }],
   players: [{ id: "p", name: "Player", source: "apifootball", external_id: "20", career_synced_at: null, ext: {} }],
   player_team_seasons: [{ id: "membership", player_id: "p", club_id: "a", season_start_year: 2026, season: "2026-2027", squad_role: "first_team" }],
-  player_history_work: [2021, 2022, 2023, 2024].map((season) => ({ player_id: "p", season, state: "done" })),
+  player_history_work: Array.from({ length: 9 }, (_, i) => 2016 + i).map((season) => ({ player_id: "p", season, state: "done" })),
   schema_migrations: requiredMigrationsForJob("football.division-history", "2026-2027"),
   site_settings: [{ id: 1, data: { football_import_plan: { version: 4, seasons: [{ label: "2026-2027", enabled: true }], competitions: { league: { enabled: true, expected_clubs: 1, seasons: { "2026-2027": { enabled: true, scope: "complete", expected_clubs: 1 } } } } } } }],
   player_season_stats: [],
