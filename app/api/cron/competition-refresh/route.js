@@ -52,8 +52,8 @@ function safeDetailError(error) {
     if (secret) text = text.split(secret).join("[masqué]");
   }
   return text.replace(/(bearer\s+)[^\s,;]+/gi, "$1[masqué]")
-    .replace(/(https?:\/\/)[^\s/@]+@/gi, "$1[masqué]@")
-    .replace(/((?:api[_-]?key|token|authorization|x-apisports-key)\s*[=:]\s*)[^\s,;]+/gi, "$1[masqué]")
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1[masqué]@")
+    .replace(/((?:api[_-]?key|token|authorization|x-apisports-key|service[_-]?role)["']?\s*[=:]\s*["']?)[^\s,"'}&;]+/gi, "$1[masqué]")
     .slice(0, 300);
 }
 
