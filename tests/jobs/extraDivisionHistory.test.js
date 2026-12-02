@@ -37,6 +37,43 @@ describe("historiques automatiques des deux compétitions", () => {
     expect(result).toMatchObject({ deferred: true, complete: false });
     expect(job).not.toHaveBeenCalled();
   });
+  it("reporte les historiques dans la fenêtre du direct sans perdre leur progression", async () => {
+    const db = setup();
+    db.rows("competitions")[0].live_enabled = true;
+    db.rows("matches").push({ id: "live", competition_id: "cl", status: "scheduled", kickoff: new Date(NOW + 10 * 60000).toISOString() });
+    db.rows("site_settings")[0].data.football_champions_history_last = { season: "2026-2027", historyPage: { after: "p-099", checked: 100 } };
+    const job = vi.fn();
+    const result = await runExtraDivisionHistory(db, job, NOW);
+    expect(result).toMatchObject({ deferred: true, ok: true, historyPage: { after: "p-099", checked: 100 } });
+    expect(result.detail).toContain("priorité aux matchs");
+    expect(job).not.toHaveBeenCalled();
+    expect(db.rows("site_settings")[0].data.football_history_scheduler_lock).toBeNull();
+  });
+  it("ne bloque pas les historiques pour un match terminé ou une compétition sans direct", async () => {
+    const db = setup();
+    db.rows("competitions")[0].live_enabled = true;
+    db.rows("matches").push({ id: "ended", competition_id: "cl", status: "finished", kickoff: new Date(NOW).toISOString() }, { id: "other", competition_id: "d2", status: "live", kickoff: new Date(NOW).toISOString() });
+    const job = vi.fn(async () => ({ complete: false, progress: { current: 1, total: 36 }, detail: "1/36 clubs", requests: 4 }));
+    await runExtraDivisionHistory(db, job, NOW);
+    expect(job).toHaveBeenCalledOnce();
+  });
+  it("respecte la fenêtre personnalisée du direct", async () => {
+    const db = setup();
+    db.rows("competitions")[0].live_enabled = true;
+    db.rows("site_settings")[0].data.football_live_strategy = { window_before_minutes: 30, window_after_minutes: 180 };
+    db.rows("matches").push({ id: "soon", competition_id: "cl", status: "scheduled", kickoff: new Date(NOW + 25 * 60000).toISOString() });
+    const job = vi.fn();
+    expect(await runExtraDivisionHistory(db, job, NOW)).toMatchObject({ deferred: true });
+    expect(job).not.toHaveBeenCalled();
+  });
+  it("reporte aussi pendant un match en direct déjà commencé", async () => {
+    const db = setup();
+    db.rows("competitions")[1].live_enabled = true;
+    db.rows("matches").push({ id: "live", competition_id: "d2", status: "live", kickoff: new Date(NOW - 90 * 60000).toISOString() });
+    const job = vi.fn();
+    expect(await runExtraDivisionHistory(db, job, NOW)).toMatchObject({ deferred: true });
+    expect(job).not.toHaveBeenCalled();
+  });
   it("reprend la page d'historique et préserve le curseur", async () => {
     const db = setup();
     db.rows("site_settings")[0].data.football_champions_history_last = { season: "2026-2027", at: new Date(NOW - 30 * 60000).toISOString(), lastAction: "squads", roster: { clubIndex: 1 }, historyPage: { after: "p-099", checked: 100 } };
