@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
+import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, selectYouthDrawEvent, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 const fake = vi.hoisted(() => ({ settings: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(fake.settings); if (patch) fake.settings = { ...fake.settings, ...patch }; return patch; } }));
 const { parseUefaDraw, syncUefaYouthDraws } = await import("@/modules/football/uefaYouthDrawSync");
@@ -46,5 +46,23 @@ describe("tirages UEFA de jeunes", () => {
     expect(first).toMatchObject({ event: "u19-2027-round3", pending: true });
     expect(second).toMatchObject({ event: "u17-2027-round2", pending: true });
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it("surveille une édition ultérieure selon sa propre date et refuse une date de fin absente", async () => {
+    fake.settings = {};
+    const future = { ...event, id: "u19-2028-test", uefaSeason: "2028", at: "2027-12-10T10:30:00Z", watchUntil: "2028-04-01T00:00:00Z" };
+    const rows = build();
+    rows.forEach((row) => { row.group.seasonYear = "2028"; });
+    const fetcher = vi.fn(async () => Response.json(rows));
+    expect(await syncUefaYouthDraws(null, fake.settings, { events: [future], now: new Date("2027-12-10T11:00:00Z"), fetcher })).toMatchObject({ ok: true, event: future.id, groups: 7 });
+    expect(await syncUefaYouthDraws(null, {}, { events: [{ ...future, watchUntil: null }], now: new Date("2027-12-10T11:00:00Z"), fetcher })).toMatchObject({ skipped: true });
+    expect(await syncUefaYouthDraws(null, {}, { events: [future], now: new Date("2028-04-01T00:00:00Z"), fetcher })).toMatchObject({ skipped: true });
+  });
+  it("choisit le tirage actif par catégorie et conserve l'accès à une saison archivée", () => {
+    const future = { ...event, id: "u19-2028-test", siteSeason: "2028-2029", at: "2027-12-10T10:30:00Z", watchUntil: "2028-04-01T00:00:00Z" };
+    const events = [event, future];
+    expect(drawWatchEnd(event)).toBe(Date.parse("2027-04-01T00:00:00Z"));
+    expect(selectYouthDrawEvent({ category: "u19", events, now: Date.parse("2028-01-01T00:00:00Z") })?.id).toBe(future.id);
+    expect(selectYouthDrawEvent({ competition: { provider: "apifootball", external_id: event.apiCompetition }, season: event.siteSeason, events, now: Date.parse("2028-01-01T00:00:00Z") })?.id).toBe(event.id);
+    expect(selectYouthDrawEvent({ category: "u19", events, now: Date.parse("2028-05-01T00:00:00Z") })).toBeNull();
   });
 });

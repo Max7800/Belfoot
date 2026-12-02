@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
+import { UEFA_DRAW_SNAPSHOTS_KEY, selectYouthDrawEvent, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 import { teamCategory, teamGender } from "@/lib/nationalCategories";
 
 export default function UefaYouthDraw({ team = null, competition = null, season = null }) {
   const category = team && teamGender(team) === "men" ? teamCategory(team) : null;
-  const event = INTERNATIONAL_DRAW_EVENTS.find((item) => ["u17", "u19"].includes(item.category) && (team ? item.category === category : competition?.provider === "apifootball" && String(competition?.external_id) === item.apiCompetition && season === item.siteSeason));
+  const event = selectYouthDrawEvent(team ? { category } : { competition, season });
   const [state, setState] = useState(null);
   useEffect(() => {
     let active = true;
@@ -16,7 +16,7 @@ export default function UefaYouthDraw({ team = null, competition = null, season 
     }).catch(() => { if (active) setState(null); });
     return () => { active = false; };
   }, [event]);
-  if (!event || !Number.isFinite(Date.parse(state?.observedAt || "")) || !validStoredUefaDraw(event, state.groups) || Date.now() >= Date.parse("2027-04-01T00:00:00Z")) return null;
+  if (!event || !Number.isFinite(Date.parse(state?.observedAt || "")) || !validStoredUefaDraw(event, state.groups)) return null;
   const groups = team ? state.groups.filter((group) => group.teams?.some((entry) => entry.code === "BEL")) : state.groups;
   if (!groups.length) return null;
   return <section className="rounded-2xl border border-amber-400/20 bg-surface/60 p-4">

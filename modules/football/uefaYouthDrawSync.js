@@ -1,8 +1,7 @@
 import { updateSiteSettings } from "@/lib/siteSettings";
-import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
+import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 
 const HOUR = 3600000, MAX_BYTES = 2000000;
-const youth = INTERNATIONAL_DRAW_EVENTS.filter((event) => event.category === "u17" || event.category === "u19");
 export function parseUefaDraw(rows, event) {
   if (!Array.isArray(rows)) throw new Error("Réponse UEFA inattendue");
   const target = rows.filter((row) => String(row?.group?.roundId) === event.round);
@@ -33,12 +32,12 @@ async function readStandings(event, fetcher) {
   const bytes = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return JSON.parse(new TextDecoder().decode(bytes));
 }
-export async function syncUefaYouthDraws(db, settings, { now = new Date(), fetcher = fetch } = {}) {
+export async function syncUefaYouthDraws(db, settings, { now = new Date(), fetcher = fetch, events = INTERNATIONAL_DRAW_EVENTS } = {}) {
   const states = settings?.[UEFA_DRAW_SNAPSHOTS_KEY] || {};
-  const event = youth.filter((item) => {
+  const event = events.filter((item) => ["u17", "u19"].includes(item.category)).filter((item) => {
     const elapsed = now.getTime() - Date.parse(item.at);
     const state = states[item.id] || {};
-    if (elapsed < 0 || now.getTime() >= Date.parse("2027-04-01T00:00:00Z")) return false;
+    if (!Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(drawWatchEnd(item)) || now.getTime() >= drawWatchEnd(item)) return false;
     const interval = validStoredUefaDraw(item, state.groups) ? 24 * HOUR : elapsed < 48 * HOUR ? 0.5 * HOUR : 6 * HOUR;
     return now.getTime() - (Date.parse(state.attemptedAt) || 0) >= interval;
   }).sort((left, right) => {
