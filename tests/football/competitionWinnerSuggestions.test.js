@@ -4,13 +4,14 @@ import championsPilot from "@/lib/uefaChampionsPilot.json";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 describe("analyse administrative des finales en base", () => {
-  it("propose 50 saisons UEFA distinctes sans inventer de lien vers un club", () => {
-    expect(championsPilot.items).toHaveLength(50);
-    expect(new Set(championsPilot.items.map((row) => row.season)).size).toBe(50);
-    expect(championsPilot.items[0]).toMatchObject({ season: "1976-1977", winner: "Liverpool" });
+  it("propose toutes les saisons UEFA connues depuis la première sans inventer de lien vers un club", () => {
+    expect(championsPilot.items).toHaveLength(71);
+    expect(new Set(championsPilot.items.map((row) => row.season)).size).toBe(71);
+    expect(championsPilot.items[0]).toMatchObject({ season: "1955-1956", winner: "Real Madrid" });
     expect(championsPilot.items.at(-1)).toMatchObject({ season: "2025-2026", winner: "Paris Saint-Germain" });
+    expect(championsPilot.items.map((row) => row.season)).toEqual(Array.from({ length: 71 }, (_, i) => `${1955 + i}-${1956 + i}`));
     const items = mergeOfficialChampionsPilot([], { provider: "apifootball", external_id: "2" });
-    expect(items).toHaveLength(50);
+    expect(items).toHaveLength(71);
     expect(items.every((item) => item.source && !item.clubId)).toBe(true);
     expect(mergeOfficialChampionsPilot([], { provider: "apifootball", external_id: "3" })).toEqual([]);
   });

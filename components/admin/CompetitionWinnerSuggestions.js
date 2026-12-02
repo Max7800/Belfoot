@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { loadCupWinnerSuggestions } from "@/lib/competitionWinnerSuggestions";
+import { CHAMPIONS_PILOT_COUNT, loadCupWinnerSuggestions } from "@/lib/competitionWinnerSuggestions";
 
 // Lecture locale à la demande : aucune requête API-Football et aucune écriture.
 export default function CompetitionWinnerSuggestions({ competition, history, onAdd, onAddMany }) {
@@ -33,7 +33,7 @@ export default function CompetitionWinnerSuggestions({ competition, history, onA
   const isChampionsPilot = competition.provider === "apifootball" && String(competition.external_id) === "2";
   return <section className="sm:col-span-2 rounded-xl border border-line/10 bg-surface/40 p-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">Rechercher des vainqueurs possibles</strong><button type="button" disabled={state.status === "loading"} onClick={inspect} className="rounded border border-line/20 px-3 py-1.5 text-xs font-bold disabled:opacity-50">{state.status === "loading" ? "Analyse…" : "Analyser les matchs enregistrés"}</button></div>
-    <p className="mt-2 text-xs text-muted">Analyse automatique de 12 saisons enregistrées au maximum, sans appel API-Football. {isChampionsPilot && "Pour la Ligue des champions, 50 saisons issues de l'UEFA s'ajoutent aux propositions. "}À vérifier avant enregistrement ; les clubs non reliés restent sans lien.</p>
+    <p className="mt-2 text-xs text-muted">Analyse automatique de 12 saisons enregistrées au maximum, sans appel API-Football. {isChampionsPilot && `Pour la Ligue des champions, ${CHAMPIONS_PILOT_COUNT} saisons issues de l'UEFA s'ajoutent aux propositions. `}À vérifier avant enregistrement ; les clubs non reliés restent sans lien.</p>
     {state.status === "error" && <p role="alert" className="mt-2 text-xs text-red-400">Analyse impossible : {state.error}</p>}
     {state.status === "ready" && !state.items.length && <p className="mt-2 text-xs text-muted">Aucune saison enregistrée.</p>}
     {state.items.some((item) => item.status === "candidate" && !existingHistory.some((row) => String(row?.season || "").trim() === item.season)) && <button type="button" onClick={() => onAddMany(state.items.filter((item) => item.status === "candidate" && !existingHistory.some((row) => String(row?.season || "").trim() === item.season)).map((item) => ({ season: item.season, winner: item.winner, club_id: item.clubId || null, source: item.source || "" })))} className="mt-3 rounded border border-amber-400/30 px-3 py-1.5 text-xs font-bold text-amber-300">Ajouter toutes les propositions à vérifier</button>}
