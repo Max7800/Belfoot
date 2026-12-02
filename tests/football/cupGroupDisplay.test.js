@@ -20,6 +20,17 @@ describe("coupe avec phase de groupes", () => {
     expect(getCompetitionType(cup, [{ phase: "Round of 16" }, { phase: "Final" }])).toBe("cup");
   });
 
+  it("reconnaît les tours en français sans confondre les qualifications", () => {
+    for (const phase of ["16es de finale", "32es de finale", "8e de finale", "Seizièmes de finale"]) {
+      expect(isKnockoutPhase(phase)).toBe(true);
+    }
+    expect(isKnockoutPhase("16e tour de qualification")).toBe(false);
+    const fixtures = [{ phase: "Phase de groupes" }, { phase: "16es de finale" }, { phase: "8es de finale" }];
+    expect(getCompetitionType(cup, fixtures)).toBe("hybrid");
+    expect(competitionPhases(fixtures, "hybrid")).toEqual(["Phase de groupes", "16es de finale", "8es de finale"]);
+    expect(getCompetitionType({}, fixtures.slice(1))).toBe("cup");
+  });
+
   it("reconnaît les groupes du Mondial sur l'accueil même avec des tours éliminatoires", () => {
     expect(homeCompetitionFormat({ name: "Coupe du monde U17" }, matches)).toEqual({ cup: true, groupPhase: "Group Stage", leaguePhase: null, knockout: false });
     expect(homeCompetitionFormat(cup, [{ phase: "Final" }]).knockout).toBe(true);
