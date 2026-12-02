@@ -1,6 +1,6 @@
 // Renouvellement automatique d'une campagne (lib/campaignRollover.js) :
 // 1 appel pour lire les saisons de la ligue, puis, seulement si une nouvelle
-// campagne « en cours » n'est pas encore importée (ou importée sans aucun
+// campagne en cours ou future datée n'est pas encore importée (ou importée sans aucun
 // match) : autorisation dans le plan pour CETTE compétition, import complet
 // au niveau choisi pour la compétition (« Archive résultats » par défaut,
 // ~4 appels), contrôles de publication et marquage
@@ -44,8 +44,7 @@ const campaignRolloverJob = {
 
     const provider = getProvider("apifootball");
     const league = await provider.fetchLeagueSeasons(competition, ctx);
-    const current = (league?.seasons || []).find((season) => season?.current === true);
-    const announced = current ? detectNewCampaign({ competition, league }).label : null;
+    const announced = detectNewCampaign({ competition, league }).label || null;
     const importedMatches = announced ? await campaignMatchCount(db, competition.id, announced) : null;
     const detection = detectNewCampaign({ competition, league, importedMatches });
     if (!detection.label) return result("no-campaign", `${competition.name} : ${detection.skip}.`);
