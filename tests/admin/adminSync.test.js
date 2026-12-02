@@ -39,6 +39,19 @@ describe("santé des automatismes", () => {
     football_coach_refresh_state: { c: { checkedAt: minutesAgo(60 * 24 * 3) } },
   };
   const runs = [{ status: "ok", quota_remaining: 4200, started_at: minutesAgo(5), job_key: "football.lineups" }];
+  it("montre séparément la progression et les erreurs des historiques européens et Challenger", () => {
+    const items = Object.fromEntries(healthItems({
+      football_champions_history_last: { at: minutesAgo(5), ok: true, detail: "100/200 joueurs vérifiés" },
+      football_challenger_history_last: { at: minutesAgo(2), ok: false, detail: "Effectifs indisponibles" },
+    }, [], NOW).map((item) => [item.key, item]));
+    expect(items.football_champions_history_enabled).toMatchObject({ status: "warn", detail: "100/200 joueurs vérifiés · il y a 5 min" });
+    expect(items.football_challenger_history_enabled).toMatchObject({ status: "error", detail: "Effectifs indisponibles · il y a 2 min" });
+  });
+  it("ne laisse pas un passage interrompu affiché indéfiniment en cours", () => {
+    const make = (at) => healthItems({ football_champions_history_last: { running: { at } } }, [], NOW).find((item) => item.key === "football_champions_history_enabled");
+    expect(make(minutesAgo(1)).detail).toContain("passage en cours");
+    expect(make(minutesAgo(5)).detail).toContain("attente du premier passage");
+  });
   it("tout va bien : statuts ok et textes lisibles", () => {
     const items = Object.fromEntries(healthItems(data, runs, NOW).map((item) => [item.key, item]));
     expect(items.details).toMatchObject({ status: "ok", detail: "4 lot(s), 0 échec(s) · il y a 12 min" });

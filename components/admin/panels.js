@@ -20,6 +20,7 @@ import { uefaPointsDisplay } from "@/lib/rankingDisplay";
 import { invalidateTilesCache, TILE_SCOPES } from "@/lib/tiles";
 import { COMPETITION_SCOPES, groupCompetitionsByScope } from "@/lib/competitionScopes";
 import { healthItems, historyRows, resumableRuns, syncSections } from "@/lib/adminSync";
+import { EXTRA_HISTORY_TARGETS } from "@/lib/divisionHistoryTargets";
 import RbfaSelectionPreview from "./RbfaSelectionPreview";
 import ProtectedCoaches from "./ProtectedCoaches";
 
@@ -231,6 +232,15 @@ export function JobsPanel() {
     } catch (error) { setMsg(`✗ Réglage impossible : ${error.message}`); }
     setBusy(null);
   };
+  const setExtraHistoryAuto = async (target, enabled) => {
+    setBusy(target.enabledKey);
+    try {
+      await updateSiteSettings(supabase, { [target.enabledKey]: enabled }, { expected: { [target.enabledKey]: settingsData[target.enabledKey] } });
+      setSettingsData((current) => ({ ...current, [target.enabledKey]: enabled }));
+      setMsg(`✓ Historiques ${target.label} ${enabled ? "activés" : "désactivés"}.`);
+    } catch (error) { setMsg(`✗ Réglage impossible : ${error.message}`); }
+    setBusy(null);
+  };
   const pipelineRow = (p) => <div key={p.key} className="flex flex-wrap items-center gap-2 py-1.5">
     <button disabled={!!busy || (!compId && !p.globalScope)} onClick={() => runPipeline(p)} title={p.jobs.map((j) => JOB_CATALOG[j]?.label || j).join(" → ")} className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-1.5 text-sm font-bold text-accent disabled:opacity-50">{p.label}{busy === p.key ? " …" : ""}</button>
     {!p.globalScope && <button disabled={!!busy || !compId} onClick={() => simulate(p)} className="rounded-lg border border-line/20 px-2 py-1.5 text-xs text-muted hover:border-accent/40 disabled:opacity-50">Simuler</button>}
@@ -250,6 +260,7 @@ export function JobsPanel() {
       <div className="mb-2 text-xs font-black uppercase tracking-wider text-muted">Santé des automatismes</div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{healthItems(settingsData, rows).map((item) => <div key={item.key} className={`rounded-xl border px-3 py-2 text-xs ${TONE[item.status]}`}><b className="block text-[13px] text-content">{item.status === "ok" ? "✓" : item.status === "warn" ? "⚠" : "✗"} {item.label}</b><span className="mt-0.5 block leading-4">{item.detail}</span></div>)}</div>
       <button disabled={!!busy} onClick={() => setHistoryAuto(settingsData.football_jpl_history_enabled !== true)} className="mt-2 rounded-lg border border-line/20 px-3 py-1.5 text-xs font-bold disabled:opacity-50">{settingsData.football_jpl_history_enabled === true ? "Désactiver" : "Activer"} les historiques automatiques Pro League</button>
+      {EXTRA_HISTORY_TARGETS.map((target) => <button key={target.enabledKey} disabled={!!busy} onClick={() => setExtraHistoryAuto(target, settingsData[target.enabledKey] === false)} className="ml-2 mt-2 rounded-lg border border-line/20 px-3 py-1.5 text-xs font-bold disabled:opacity-50">{settingsData[target.enabledKey] !== false ? "Désactiver" : "Activer"} les historiques automatiques {target.label}</button>)}
     </section>
 
     <ProtectedCoaches />

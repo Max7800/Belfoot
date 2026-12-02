@@ -4,6 +4,7 @@ import { syncDivisionPlayerHistory } from "@/modules/football/divisionPlayerHist
 import { syncBelgianSeasonStats } from "@/modules/football/belgianSeasonStats";
 import divisionHistoryJob from "@/modules/football/jobs/divisionPlayerHistory";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
+import { divisionHistoryTarget } from "@/lib/divisionHistoryTargets";
 
 const now = new Date("2026-11-01T00:00:00Z");
 const competition = { id: "league", name: "Pro League", provider: "apifootball" };
@@ -51,6 +52,12 @@ const seed = () => {
 const run = (db, limit) => syncDivisionPlayerHistory(db, competition, { season: "2026-2027", now, requestLimit: limit, requestTracker: { count: 0 } });
 
 describe("historique de division par lots", () => {
+  it("conserve dix saisons en Pro League et cinq pour les deux autres cibles", () => {
+    expect(divisionHistoryTarget({ provider: "apifootball", external_id: "144" }).years).toBe(10);
+    expect(divisionHistoryTarget({ provider: "apifootball", external_id: "145" }).years).toBe(5);
+    expect(divisionHistoryTarget({ provider: "apifootball", external_id: "2" }).years).toBe(5);
+    expect(divisionHistoryTarget({ provider: "other", external_id: "2" })).toBeNull();
+  });
   it("reprend la division par pages stables sans retraiter les joueurs déjà parcourus", async () => {
     const db = seed();
     db.rows("players").splice(0);
@@ -67,6 +74,11 @@ describe("historique de division par lots", () => {
     expect(first).toMatchObject({ complete: false, progress: { current: 100, total: 101 }, meta: { historyPage: { after: "p-099", checked: 100 } } });
     const second = await syncDivisionPlayerHistory(db, competition, { ...context, historyPage: first.meta.historyPage });
     expect(second).toMatchObject({ complete: true, progress: { current: 101, total: 101 } });
+    expect(calls).toEqual([]);
+  });
+  it("repart du début si les effectifs ont changé après le curseur", async () => {
+    const result = await syncDivisionPlayerHistory(seed(), competition, { season: "2026-2027", now, historyPage: { after: "zzz", checked: 1 }, requestLimit: 5, requestTracker: { count: 0 } });
+    expect(result).toMatchObject({ complete: false, progress: { current: 0, total: 1 }, meta: { historyPage: { after: "", checked: 0 } } });
     expect(calls).toEqual([]);
   });
   it("lit intégralement dix saisons pour plus de 90 joueurs sans retraiter les saisons acquittées", async () => {

@@ -11,6 +11,7 @@ import { isLeaseLost } from "@/lib/runLease";
 export async function syncDivisionPlayerHistory(db, competition, ctx = {}) {
   const page = ctx.historyPage ? { after: ctx.historyPage.after || "", limit: 100 } : null;
   const { players, membershipCount, totalMemberships, nextCursor } = await loadDivisionCareerPlayers(db, competition, ctx.season, page);
+  if (!membershipCount && page?.after && totalMemberships > 0) return { complete: false, detail: "Effectifs modifiés : reprise du cycle depuis le début.", progress: { current: 0, total: totalMemberships, unit: "joueurs" }, meta: { historyPage: { after: "", checked: 0 } } };
   if (!membershipCount) throw new Error("Aucun joueur rattaché à la division pour cette saison : vérifie d'abord les effectifs");
   const unresolved = Math.max(0, membershipCount - players.length);
   const provider = getProvider(competition.provider);
