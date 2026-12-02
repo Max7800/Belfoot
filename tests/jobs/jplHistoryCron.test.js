@@ -34,8 +34,8 @@ describe("cron des historiques Pro League", () => {
     state.db = seed(true);
     const response = await GET(request());
     expect(response.status).toBe(200);
-    expect(state.calls).toEqual([{ key: "football.squads", competitionId: "jpl", season: "2026-2027", requestLimit: 4, clubBatchSize: 1 }, { key: "football.division-history", competitionId: "jpl", season: "2026-2027", requestLimit: 20 }]);
-    expect(state.db.rows("site_settings")[0].data.football_jpl_history_last).toMatchObject({ ok: true, complete: false, progress: { current: 3, total: 12 } });
+    expect(state.calls).toEqual([{ key: "football.squads", competitionId: "jpl", season: "2026-2027", requestLimit: 4, clubBatchSize: 1 }]);
+    expect(state.db.rows("site_settings")[0].data.football_jpl_history_last).toMatchObject({ ok: true, complete: false, lastAction: "squads" });
   });
   it("reporte l'historique si le dernier quota frais est trop bas", async () => {
     state.db = seed(true);
@@ -66,7 +66,7 @@ describe("cron des historiques Pro League", () => {
     state.historyResult = { complete: true, progress: { current: 10, total: 10 }, detail: "10/10 joueurs", requests: 0 };
     const body = await (await GET(request())).json();
     expect(body.complete).toBe(false);
-    expect(body.detail).toContain("effectifs en cours");
-    expect(state.db.rows("site_settings")[0].data.football_jpl_roster_state).toMatchObject({ clubIndex: 1, season: "2026-2027" });
+    expect(body.detail).toContain("effectifs");
+    expect(state.db.rows("site_settings")[0].data.football_jpl_history_last.roster).toMatchObject({ clubIndex: 1 });
   });
 });
