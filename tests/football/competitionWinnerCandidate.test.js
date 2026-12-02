@@ -10,6 +10,10 @@ describe("proposition prudente pour une coupe", () => {
     expect(candidate([final(), final({ id: "semi", round_raw: "Semi-finals" })])).toMatchObject({ status: "candidate", clubId: "home", basis: "score" });
     expect(candidate([final({ round_raw: "Semi-finals" })]).reason).toBe("finale_ambigue");
   });
+  it("propose une finale pour un tournoi mixte avec groupes", () => {
+    expect(candidate([final()], { competitionType: "hybrid" })).toMatchObject({ status: "candidate", clubId: "home" });
+    expect(candidate([final({ ext: { status_short: "PEN" } })], { competitionType: "hybrid" }).reason).toBe("tirs_au_but_absents");
+  });
   it("prend les tirs au but, jamais le score nul, pour une séance de penalties", () => {
     const m = final({ home_score: 1, away_score: 1, ext: { status_short: "PEN", home_penalties: 3, away_penalties: 4, home_winner: false, away_winner: true } });
     expect(candidate([m])).toMatchObject({ status: "candidate", clubId: "away", basis: "penalties" });

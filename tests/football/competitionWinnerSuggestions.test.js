@@ -9,6 +9,10 @@ describe("analyse administrative des finales en base", () => {
     expect(items).toEqual([{ season: "2024-2025", status: "candidate", winner: "Club A", clubId: "a", matchId: "m" }, { season: "2023-2024", status: "needs_review", reason: "Import complet non confirmé" }]);
     expect(db.rows("matches")).toHaveLength(1);
   });
+  it("analyse aussi les finales d'un format mixte", async () => {
+    const db = createFakeSupabase({ seasons: [{ id: "s", label: "2024-2025", competition_id: "c" }], clubs: [{ id: "a", name: "Club A" }], matches: [{ id: "m", competition_id: "c", season_id: "s", round_raw: "Final", status: "finished", home_club_id: "a", away_club_id: "b", home_score: 2, away_score: 1, ext: { status_short: "FT" } }] });
+    expect(await loadCupWinnerSuggestions(db, { id: "c", competition_type: "hybrid", ext: { full_competition_seasons: { "2024-2025": "date" } } })).toMatchObject([{ season: "2024-2025", status: "candidate", winner: "Club A" }]);
+  });
   it("écarte une double finale et une équipe inconnue", async () => {
     const m = { competition_id: "c", season_id: "s", round_raw: "Final", status: "finished", home_club_id: "a", away_club_id: "b", home_score: 2, away_score: 1, ext: { status_short: "FT" } };
     const db = createFakeSupabase({ seasons: [{ id: "s", label: "2024", competition_id: "c" }], matches: [{ ...m, id: "m1" }, { ...m, id: "m2" }], clubs: [] });

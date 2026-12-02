@@ -124,10 +124,18 @@ describe("buildSyncOverview", () => {
     expect(overview.jobs.failures.map((run) => run.id)).toEqual(["t1", "t2", "t3"]);
     const texts = overview.alerts.map((alert) => alert.text);
     expect(texts).toContain("football.sync (c-u21) : 3 coupures en 24 h.");
-    expect(texts).toContain("Quota API bas : 640 appels restants.");
+    expect(texts).toContain("Dernière mesure du quota API : 640 appels ; mesure ancienne, quota actuel à confirmer.");
     expect(texts).toContain("Euro U21 : dernier renouvellement de campagne en échec (quota).");
     expect(texts.some((text) => text.startsWith("Challenger : saison 2026-2027 non autorisée"))).toBe(true);
     expect(overview.alerts.map((alert) => alert.level)).toEqual([...overview.alerts.map((alert) => alert.level)].sort((a, b) => ["warning", "action", "info"].indexOf(a) - ["warning", "action", "info"].indexOf(b)));
+  });
+
+  it("signale un quota bas comme actuel uniquement si la mesure est récente", async () => {
+    const input = base();
+    input.jobRuns = [{ id: "q", status: "ok", started_at: hoursAgo(0.1), quota_remaining: 99 }];
+    const overview = await buildSyncOverview(input);
+    expect(overview.jobs).toMatchObject({ latestQuota: 99, quotaStale: false, quotaObservedAt: hoursAgo(0.1) });
+    expect(overview.alerts.map((alert) => alert.text)).toContain("Quota API bas : 99 appels restants.");
   });
 
   it("deux erreurs seulement : pas d'alerte de répétition ; quota confortable : pas d'alerte", async () => {

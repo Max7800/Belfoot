@@ -22,7 +22,7 @@ describe("lectures volumineuses : tri par la colonne filtrée", () => {
 describe("page d'une compétition : un seul chargement de la saison", () => {
   it("compétition posée après ses saisons (posée avant, un premier chargement complet sans saison partait pour rien)", () => {
     const page = fs.readFileSync("app/competitions/[slug]/page.js", "utf8").replace(/\r\n/g, "\n");
-    const seasonsAt = page.indexOf("setSeasons(orderedSeasons); setSeasonLabel(orderedSeasons[0]?.label || \"\");");
+    const seasonsAt = page.indexOf("setSeasons(orderedSeasons); setSeasonLabel(");
     const compAt = page.indexOf("    setComp(c);\n", seasonsAt);
     expect(seasonsAt).toBeGreaterThan(0);
     expect(compAt).toBeGreaterThan(seasonsAt);

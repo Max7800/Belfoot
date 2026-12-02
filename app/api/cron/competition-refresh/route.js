@@ -45,6 +45,18 @@ const ABROAD_START_BEFORE_MS = 32000;
 const ABROAD_DEADLINE_MS = 48000;
 const ABROAD_CALLS = 12;
 
+function safeDetailError(error) {
+  let text = String(error?.message || error || "Erreur inconnue");
+  for (const name of ["APIFOOTBALL_KEY", "SUPABASE_SERVICE_ROLE_KEY", "JOBS_SECRET", "CRON_SECRET"]) {
+    const secret = process.env[name];
+    if (secret) text = text.split(secret).join("[masqué]");
+  }
+  return text.replace(/(bearer\s+)[^\s,;]+/gi, "$1[masqué]")
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1[masqué]@")
+    .replace(/((?:api[_-]?key|token|authorization|x-apisports-key|service[_-]?role)["']?\s*[=:]\s*["']?)[^\s,"'}&;]+/gi, "$1[masqué]")
+    .slice(0, 300);
+}
+
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
@@ -222,6 +234,24 @@ export async function GET(request) {
     // écrasé, même si l'admin ou le job de renouvellement écrit en même temps.
     const persistState = () => updateSiteSettings(db, { football_competition_refresh_state: refreshState, football_competition_stats_state: statsState, football_campaign_rollover_state: rolloverState, football_coach_refresh_state: coachState, football_match_details_state: detailState });
 
+    let abroad = null;
+    const runAbroad = async () => {
+      if (Date.now() - startedAt <= ABROAD_START_BEFORE_MS) {
+        try {
+          const result = await runJob("football.abroad-follow", { db, globalScope: true, requestLimit: ABROAD_CALLS, deadline: startedAt + ABROAD_DEADLINE_MS, apifootballKey: process.env.APIFOOTBALL_KEY });
+          abroad = { ok: true, detail: String(result?.detail || "").slice(0, 300) };
+        } catch (error) {
+          abroad = { ok: false, error: String(error?.message || error).slice(0, 300) };
+        }
+      } else abroad = { ok: false, skipped: "temps du passage épuisé" };
+      await updateSiteSettings(db, { football_abroad_follow_last: { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, ...abroad } });
+    };
+    // Si les résultats ont épuisé le temps lors du dernier passage, réserver
+    // cette fois un créneau au suivi. Un match déjà en direct garde priorité ;
+    // le passage dédié aux détails ne lance jamais le suivi des Belges.
+    const wasTimeSkipped = settings?.data?.football_abroad_follow_last?.skipped === "temps du passage épuisé";
+    if (!detailsOnly && wasTimeSkipped && !(liveResult.data || []).length) await runAbroad();
+
     let used = 0;
     let timeLimited = 0;
     const results = [];
@@ -332,18 +362,22 @@ export async function GET(request) {
       const competition = detailCandidates.shift();
       const ctx = { db, competitionId: competition.id, season: seasonOf[competition.id].label, drain: true, apifootballKey: process.env.APIFOOTBALL_KEY };
       let complete = false;
+      let detailStage = "compositions";
       try {
         // matchCap : le préflight estime le coût sur ce plafond (3 matchs par défaut,
         // soit 9 appels > budget du lot : chaque lot était refusé avant tout appel).
         const stepStart = Date.now();
         const lineups = await runJob("football.lineups", { ...ctx, matchCap: 1, requestLimit: DETAIL_CALLS });
         const lineupsMs = Date.now() - stepStart;
+        detailStage = "événements";
         const events = await runJob("football.events", { ...ctx, matchCap: EVENTS_PER_STEP, eventsCap: EVENTS_PER_STEP, requestLimit: EVENTS_PER_STEP + 1 });
         detailTimings.push({ competition: competition.name, lineupsMs, eventsMs: Date.now() - stepStart - lineupsMs });
         complete = [lineups, events].every((result) => typeof result !== "object" || result.complete !== false);
         details.push({ competition: competition.name, ok: true, complete });
       } catch (error) {
-        details.push({ competition: competition.name, ok: false, error: String(error?.message || error).slice(0, 200) });
+        const message = safeDetailError(error);
+        console.error("[competition-refresh] détails en échec", { competition: competition.name, stage: detailStage, error: message });
+        details.push({ competition: competition.name, ok: false, error: message.slice(0, 200) });
       }
       const previous = detailState[competition.id] || {};
       const sameSeason = previous.seasonId === seasonOf[competition.id].id;
@@ -365,17 +399,7 @@ export async function GET(request) {
     // ── Belges à l'étranger : suivi match par match (job global), avant les
     // entraîneurs (une vérification par semaine leur suffit) : sinon le
     // rattrapage des détails ne lui laissait jamais de créneau (28/10/2026).
-    let abroad = null;
-    if (Date.now() - startedAt <= ABROAD_START_BEFORE_MS) {
-      try {
-        const result = await runJob("football.abroad-follow", { db, globalScope: true, requestLimit: ABROAD_CALLS, deadline: startedAt + ABROAD_DEADLINE_MS, apifootballKey: process.env.APIFOOTBALL_KEY });
-        abroad = { ok: true, detail: String(result?.detail || "").slice(0, 300) };
-      } catch (error) {
-        abroad = { ok: false, error: String(error?.message || error).slice(0, 300) };
-      }
-    } else abroad = { ok: false, skipped: "temps du passage épuisé" };
-    // Dernier passage lisible sans l'historique des jobs (réservé à l'admin).
-    await updateSiteSettings(db, { football_abroad_follow_last: { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, ...abroad } });
+    if (!abroad) await runAbroad();
 
     // ── Entraîneurs : compétitions de clubs autorisées, une par passage ─────
     let coaches = null;

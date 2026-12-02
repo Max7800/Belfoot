@@ -20,6 +20,7 @@ import { uefaPointsDisplay } from "@/lib/rankingDisplay";
 import { invalidateTilesCache, TILE_SCOPES } from "@/lib/tiles";
 import { COMPETITION_SCOPES, groupCompetitionsByScope } from "@/lib/competitionScopes";
 import { healthItems, historyRows, resumableRuns, syncSections } from "@/lib/adminSync";
+import { EXTRA_HISTORY_TARGETS } from "@/lib/divisionHistoryTargets";
 import RbfaSelectionPreview from "./RbfaSelectionPreview";
 import ProtectedCoaches from "./ProtectedCoaches";
 
@@ -222,12 +223,21 @@ export function JobsPanel() {
   };
   const TONE = { ok: "border-emerald-400/25 bg-emerald-400/5 text-emerald-200", warn: "border-amber-400/30 bg-amber-400/5 text-amber-200", error: "border-red-400/30 bg-red-500/10 text-red-200" };
   const setHistoryAuto = async (enabled) => {
-    if (enabled && !window.confirm("Activer les historiques automatiques Pro League et le complément des cinq saisons des Belges à l'étranger ? Chaque passage Pro League utilise jusqu'à 5 appels pour les historiques et, pendant la vérification hebdomadaire des effectifs, jusqu'à 4 appels supplémentaires. L'installation de la tâche planifiée est nécessaire.")) return;
+    if (enabled && !window.confirm("Activer les historiques automatiques sur dix saisons pour les joueurs des effectifs connus de Pro League et le complément des cinq saisons des Belges à l'étranger ? Chaque passage Pro League utilise jusqu'à 20 appels pour les historiques et, pendant la vérification hebdomadaire des effectifs, jusqu'à 4 appels supplémentaires. Le lot est reporté si le quota connu est trop bas ; si la mesure est ancienne, un seul appel est autorisé. L'installation de la tâche planifiée est nécessaire.")) return;
     setBusy("history-auto");
     try {
       await updateSiteSettings(supabase, { football_jpl_history_enabled: enabled }, { expected: { football_jpl_history_enabled: settingsData.football_jpl_history_enabled } });
       setSettingsData((current) => ({ ...current, football_jpl_history_enabled: enabled }));
       setMsg(enabled ? "✓ Historiques automatiques activés." : "✓ Historiques automatiques désactivés.");
+    } catch (error) { setMsg(`✗ Réglage impossible : ${error.message}`); }
+    setBusy(null);
+  };
+  const setExtraHistoryAuto = async (target, enabled) => {
+    setBusy(target.enabledKey);
+    try {
+      await updateSiteSettings(supabase, { [target.enabledKey]: enabled }, { expected: { [target.enabledKey]: settingsData[target.enabledKey] } });
+      setSettingsData((current) => ({ ...current, [target.enabledKey]: enabled }));
+      setMsg(`✓ Historiques ${target.label} ${enabled ? "activés" : "désactivés"}.`);
     } catch (error) { setMsg(`✗ Réglage impossible : ${error.message}`); }
     setBusy(null);
   };
@@ -250,6 +260,7 @@ export function JobsPanel() {
       <div className="mb-2 text-xs font-black uppercase tracking-wider text-muted">Santé des automatismes</div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{healthItems(settingsData, rows).map((item) => <div key={item.key} className={`rounded-xl border px-3 py-2 text-xs ${TONE[item.status]}`}><b className="block text-[13px] text-content">{item.status === "ok" ? "✓" : item.status === "warn" ? "⚠" : "✗"} {item.label}</b><span className="mt-0.5 block leading-4">{item.detail}</span></div>)}</div>
       <button disabled={!!busy} onClick={() => setHistoryAuto(settingsData.football_jpl_history_enabled !== true)} className="mt-2 rounded-lg border border-line/20 px-3 py-1.5 text-xs font-bold disabled:opacity-50">{settingsData.football_jpl_history_enabled === true ? "Désactiver" : "Activer"} les historiques automatiques Pro League</button>
+      {EXTRA_HISTORY_TARGETS.map((target) => <button key={target.enabledKey} disabled={!!busy} onClick={() => setExtraHistoryAuto(target, settingsData[target.enabledKey] === false)} className="ml-2 mt-2 rounded-lg border border-line/20 px-3 py-1.5 text-xs font-bold disabled:opacity-50">{settingsData[target.enabledKey] !== false ? "Désactiver" : "Activer"} les historiques automatiques {target.label}</button>)}
     </section>
 
     <ProtectedCoaches />

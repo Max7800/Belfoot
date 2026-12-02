@@ -12,6 +12,37 @@ function coverageFlags(competition) {
   };
 }
 
+// Limiter l'URL de chaque lecture : plusieurs centaines de matchs et de
+// sélections dans deux filtres « in » pouvaient provoquer HTTP 400. La jointure
+// filtre les sélections côté base ; les matchs restent bornés à cette saison.
+async function unresolvedNationalRows(db, competition, candidates, nationalTeamIds) {
+  if (!nationalTeamIds.size) return [];
+  const rows = [];
+  // Les convocations concernent les équipes participant au match. Éviter de
+  // parcourir les statistiques des clubs quand aucune sélection ne joue ; si
+  // une équipe manque, conserver le match pour ne pas masquer une réparation.
+  const matchIds = candidates.filter((match) => !match.home_club_id || !match.away_club_id
+    || nationalTeamIds.has(match.home_club_id) || nationalTeamIds.has(match.away_club_id)).map((match) => match.id);
+  // Trois requêtes au plus simultanément évitent d'allonger excessivement un
+  // passage Vercel, sans envoyer une rafale illimitée vers la base.
+  const batchSize = 80;
+  for (let index = 0; index < matchIds.length && rows.length < 20; index += batchSize * 3) {
+    const groups = Array.from({ length: 3 }, (_, offset) => matchIds.slice(index + offset * batchSize, index + (offset + 1) * batchSize)).filter((group) => group.length);
+    const results = await Promise.all(groups.map((group) => db.from("match_player_stats")
+      .select("id,match_id,club_id,player_external_id,player_name,number,position,starter,minutes,ext,locked,club:clubs!inner(team_type,source)")
+      .eq("competition_id", competition.id)
+      .in("match_id", group)
+      .eq("club.team_type", "national").eq("club.source", competition.provider)
+      .eq("locked", false).is("player_id", null).not("player_external_id", "is", null)
+      .order("id").limit(20)));
+    for (const { data, error } of results) {
+      if (error) throw error;
+      rows.push(...(data || []));
+    }
+  }
+  return rows.slice(0, 20);
+}
+
 export async function syncLineups(db, competition, ctx = {}) {
   const provider = getProvider(competition.provider);
   if (!provider?.fetchMatchLineups && !provider?.fetchMatchPlayerStats && !provider?.fetchMatchTeamStats) return `${competition.name}: données de match non supportées`;
@@ -57,18 +88,7 @@ export async function syncLineups(db, competition, ctx = {}) {
   // La réparation des convocations ne doit jamais rescanner toute l'histoire
   // avant chaque appel provider. Un petit lot borné suffit : les exécutions
   // suivantes reprennent les lignes restantes et restent compatibles Hobby.
-  const { data: unresolvedRows, error: unresolvedError } = nationalTeamIds.size
-    ? await db.from("match_player_stats")
-      .select("id,match_id,club_id,player_external_id,player_name,number,position,starter,minutes,ext,locked")
-      .eq("competition_id", competition.id)
-      .in("match_id", candidates.map((match) => match.id))
-      .in("club_id", [...nationalTeamIds])
-      .eq("locked", false)
-      .is("player_id", null)
-      .not("player_external_id", "is", null)
-      .limit(20)
-    : { data: [], error: null };
-  if (unresolvedError) throw unresolvedError;
+  const unresolvedRows = await unresolvedNationalRows(db, competition, candidates, nationalTeamIds);
   const playerMap = await idMapByExternalIds(db, "players", competition.provider, (unresolvedRows || []).map((row) => row.player_external_id));
   let relinked = 0;
   let materialized = 0;
@@ -166,8 +186,15 @@ export async function syncLineups(db, competition, ctx = {}) {
       idMapByExternalIds(db, "clubs", competition.provider, [...lineups, ...stats, ...teamStats].map((row) => row.team_ext)),
       idMapByExternalIds(db, "players", competition.provider, matchPlayerExternalIds),
     ]);
-    const { data: lockedLineups } = await db.from("match_lineups").select("club_id").eq("match_id", match.id).eq("locked", true);
+    const { data: lockedLineups, error: lockedLineupsError } = await db.from("match_lineups").select("club_id").eq("match_id", match.id).eq("locked", true);
+    if (lockedLineupsError) throw lockedLineupsError;
     const lockedClubIds = new Set((lockedLineups || []).map((row) => row.club_id));
+    const { data: lockedPlayers, error: lockedPlayersError } = await db.from("match_player_stats").select("player_external_id").eq("match_id", match.id).eq("locked", true);
+    if (lockedPlayersError) throw lockedPlayersError;
+    const lockedPlayerIds = new Set((lockedPlayers || []).map((row) => row.player_external_id));
+    const { data: lockedCallups, error: lockedCallupsError } = await db.from("national_match_callups").select("player_id").eq("match_id", match.id).eq("locked", true);
+    if (lockedCallupsError) throw lockedCallupsError;
+    const lockedCallupPlayerIds = new Set((lockedCallups || []).map((row) => row.player_id));
     for (const row of lineups) {
       const clubId = clubMap[row.team_ext] || null;
       if (!clubId || lockedClubIds.has(clubId)) continue;
@@ -194,11 +221,6 @@ export async function syncLineups(db, competition, ctx = {}) {
       // l’effectif « non remplaçant » (constat du 27/10/2026).
       merged.set(key, lineup ? { ...lineup, ...row, starter: lineup.starter, substitute: lineup.substitute, grid: lineup.grid ?? row.grid } : row);
     }
-    const { data: lockedPlayers } = await db.from("match_player_stats").select("player_external_id").eq("match_id", match.id).eq("locked", true);
-    const lockedPlayerIds = new Set((lockedPlayers || []).map((row) => row.player_external_id));
-    const { data: lockedCallups, error: lockedCallupsError } = await db.from("national_match_callups").select("player_id").eq("match_id", match.id).eq("locked", true);
-    if (lockedCallupsError) throw lockedCallupsError;
-    const lockedCallupPlayerIds = new Set((lockedCallups || []).map((row) => row.player_id));
     // Écritures groupées en fin de match (une par joueur coûtait 11 à 23 s par
     // match, 28/10/2026) : une clé par joueur, la dernière ligne l'emporte.
     const playerRows = new Map();
