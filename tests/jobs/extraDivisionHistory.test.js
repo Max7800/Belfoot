@@ -62,4 +62,41 @@ describe("historiques automatiques des deux compétitions", () => {
     expect(await runExtraDivisionHistory(db, job, NOW)).toBeNull();
     expect(job).not.toHaveBeenCalled();
   });
+  it("accélère le rattrapage puis revient à une heure après un cycle complet", async () => {
+    const db = setup();
+    const data = db.rows("site_settings")[0].data;
+    data.football_challenger_history_enabled = false;
+    data.football_champions_history_last = { season: "2026-2027", at: new Date(NOW - 120000).toISOString(), lastAction: "squads", roster: { completedAt: new Date(NOW).toISOString() } };
+    const job = vi.fn(async () => ({ complete: true, progress: { current: 100, total: 100 }, requests: 1 }));
+    expect(await runExtraDivisionHistory(db, job, NOW)).toMatchObject({ complete: true });
+    expect(db.rows("site_settings")[0].data.football_champions_history_last.caughtUpAt).toBeTruthy();
+    expect(await runExtraDivisionHistory(db, job, NOW + 59 * 60000)).toBeNull();
+    vi.setSystemTime(NOW + 60 * 60000);
+    expect(await runExtraDivisionHistory(db, job, NOW + 60 * 60000)).toMatchObject({ complete: true });
+  });
+  it("ne reprend pas immédiatement après une erreur ou une attente de bail", async () => {
+    const db = setup();
+    const data = db.rows("site_settings")[0].data;
+    data.football_challenger_history_enabled = false;
+    data.football_champions_history_last = { at: new Date(NOW - 120000).toISOString(), ok: false };
+    expect(await runExtraDivisionHistory(db, vi.fn(), NOW)).toBeNull();
+    data.football_champions_history_last = { at: new Date(NOW - 120000).toISOString(), waitForLease: true };
+    expect(await runExtraDivisionHistory(db, vi.fn(), NOW)).toBeNull();
+  });
+  it("partage le verrou entre les compétitions et les deux planificateurs", async () => {
+    const db = setup();
+    db.rows("site_settings")[0].data.football_history_scheduler_lock = { token: "autre", at: new Date(NOW).toISOString() };
+    const job = vi.fn();
+    expect(await runExtraDivisionHistory(db, job, NOW)).toBeNull();
+    expect(job).not.toHaveBeenCalled();
+  });
+  it("reprend la découverte Pro League déjà enregistrée", async () => {
+    const db = setup();
+    db.rows("competitions").push({ id: "jpl", provider: "apifootball", external_id: "144", public_visible: true });
+    db.rows("seasons").push({ id: "s3", competition_id: "jpl", label: "2026-2027", public_active: true, import_status: "active" });
+    Object.assign(db.rows("site_settings")[0].data, { football_jpl_history_enabled: true, football_jpl_roster_state: { season: "2026-2027", clubIndex: 5 } });
+    const job = vi.fn(async () => ({ complete: false, progress: { current: 6, total: 18 } }));
+    await runExtraDivisionHistory(db, job, NOW, "144");
+    expect(job).toHaveBeenCalledWith("football.squads", expect.objectContaining({ resumeState: { competitionIndex: 0, clubIndex: 5 } }));
+  });
 });

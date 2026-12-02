@@ -31,9 +31,9 @@ export async function GET(request) {
     if (error) throw error;
     const run = pickContinuableRun(runs || [], Date.now());
     if (!run) {
-      // Les imports de fond utilisent uniquement un passage libre, au plus
-      // une fois toutes les cinq minutes ; les reprises demandées restent prioritaires.
-      const history = new Date().getUTCMinutes() % 5 === 0 ? await runExtraDivisionHistory(db, runJob) : null;
+      // Les imports de fond utilisent uniquement les passages libres ; les
+      // reprises demandées restent prioritaires.
+      const history = await runExtraDivisionHistory(db, runJob);
       await updateSiteSettings(db, { football_pipeline_continue_last: { at: new Date().toISOString(), idle: true } });
       return Response.json({ ok: true, idle: true, ...(history ? { history: history.competition } : {}) });
     }
