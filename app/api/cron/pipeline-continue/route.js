@@ -3,6 +3,8 @@ import { expireAbandonedRuns } from "@/lib/runLease";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { pickContinuableRun } from "@/lib/adminSync";
 import { POST as runPipeline } from "@/app/api/admin/run-pipeline/route";
+import { runJob } from "@/lib/jobs";
+import { runExtraDivisionHistory } from "@/lib/extraDivisionHistory";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -29,8 +31,11 @@ export async function GET(request) {
     if (error) throw error;
     const run = pickContinuableRun(runs || [], Date.now());
     if (!run) {
+      // Les imports de fond utilisent uniquement un passage libre, au plus
+      // une fois toutes les cinq minutes ; les reprises demandées restent prioritaires.
+      const history = new Date().getUTCMinutes() % 5 === 0 ? await runExtraDivisionHistory(db, runJob) : null;
       await updateSiteSettings(db, { football_pipeline_continue_last: { at: new Date().toISOString(), idle: true } });
-      return Response.json({ ok: true, idle: true });
+      return Response.json({ ok: true, idle: true, ...(history ? { history: history.competition } : {}) });
     }
     const response = await runPipeline(new Request(new URL("/api/admin/run-pipeline", request.url), {
       method: "POST",

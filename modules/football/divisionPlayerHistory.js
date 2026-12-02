@@ -9,7 +9,9 @@ import { isLeaseLost } from "@/lib/runLease";
 // durable. Une coupure peut rejouer des écritures idempotentes mais ne fait pas
 // déclarer une étape terminée avant la fin de son traitement.
 export async function syncDivisionPlayerHistory(db, competition, ctx = {}) {
-  const { players, membershipCount } = await loadDivisionCareerPlayers(db, competition, ctx.season);
+  const page = ctx.historyPage ? { after: ctx.historyPage.after || "", limit: 100 } : null;
+  const { players, membershipCount, totalMemberships, nextCursor } = await loadDivisionCareerPlayers(db, competition, ctx.season, page);
+  if (!membershipCount && page?.after && totalMemberships > 0) return { complete: false, detail: "Effectifs modifiés : reprise du cycle depuis le début.", progress: { current: 0, total: totalMemberships, unit: "joueurs" }, meta: { historyPage: { after: "", checked: 0 } } };
   if (!membershipCount) throw new Error("Aucun joueur rattaché à la division pour cette saison : vérifie d'abord les effectifs");
   const unresolved = Math.max(0, membershipCount - players.length);
   const provider = getProvider(competition.provider);
@@ -71,12 +73,15 @@ export async function syncDivisionPlayerHistory(db, competition, ctx = {}) {
   // Compter aussi les joueurs déjà complets situés après l'arrêt du lot.
   // Cet instantané peut être temporairement en retard sur un autre worker.
   const completed = players.filter((player) => years.every((season) => states.get(`${player.id}:${season}`)?.state === "done")).length;
+  const pageComplete = !stopped && !busy && !unresolved;
+  const before = page ? Math.max(0, Number(ctx.historyPage.checked) || 0) : 0;
+  const current = page ? Math.min(totalMemberships, before + completed) : completed;
   return {
-    complete: !stopped && !busy && !unresolved,
-    detail: `${completed}/${players.length} joueur(s) vérifiés parmi les effectifs connus · ${work} étape(s) traitée(s)${busy - failed ? ` · ${busy - failed} joueur(s) en cours ailleurs` : ""}${failed ? ` · ${failed} joueur(s) en erreur, nouvelle tentative différée` : ""}${unresolved ? ` · ${unresolved} fiche(s) sans identifiant fournisseur compatible` : ""}`,
-    progress: { current: completed, total: players.length, unit: "joueurs" },
+    complete: pageComplete && !nextCursor,
+    detail: `${current}/${page ? totalMemberships : players.length} joueur(s) vérifiés parmi les effectifs connus${page ? " dans ce cycle" : ""} · ${work} étape(s) traitée(s)${busy - failed ? ` · ${busy - failed} joueur(s) en cours ailleurs` : ""}${failed ? ` · ${failed} joueur(s) en erreur, nouvelle tentative différée` : ""}${unresolved ? ` · ${unresolved} fiche(s) sans identifiant fournisseur compatible` : ""}`,
+    progress: { current, total: page ? totalMemberships : players.length, unit: "joueurs" },
     // Si les lectures préparatoires ont épuisé le temps disponible, ne pas
     // enchaîner instantanément des lots vides : laisser un délai de reprise.
-    meta: { waitForLease: ((busy > 0 || unresolved > 0) && !stopped) || (stopped && work === 0 && count() === 0 && Date.now() >= deadline), retryAfter },
+    meta: { waitForLease: ((busy > 0 || unresolved > 0) && !stopped) || (stopped && work === 0 && count() === 0 && Date.now() >= deadline), retryAfter, ...(page && pageComplete && nextCursor ? { historyPage: { after: nextCursor, checked: before + membershipCount } } : {}) },
   };
 }
