@@ -13,7 +13,7 @@ const { POST: runPipeline } = await import("@/app/api/admin/run-pipeline/route")
 const SECRET = "secret-cron";
 const NOW = Date.parse("2026-10-30T12:00:00Z");
 const run = (extra = {}) => ({ id: "r1", pipeline_key: "belgian-season-stats", target_key: "all", status: "paused", next_step: 0, steps: ["football.belgian-season-stats"], request_count: 5, request_limit: 1200, heartbeat_at: new Date(NOW - 10 * 60000).toISOString(), started_at: "2026-10-30T09:00:00Z", params: { auto_continue: true, batchSize: 5 }, ...extra });
-const seed = (runs) => createFakeSupabase({ pipeline_runs: runs, job_runs: [], site_settings: [{ id: 1, data: {} }] });
+const seed = (runs) => createFakeSupabase({ pipeline_runs: runs, job_runs: [], site_settings: [{ id: 1, data: { football_champions_winners_enabled: false } }] });
 const cron = async () => (await GET(new Request("http://localhost/api/cron/pipeline-continue", { headers: { authorization: `Bearer ${SECRET}` } }))).json();
 const row = () => state.db.rows("pipeline_runs")[0];
 

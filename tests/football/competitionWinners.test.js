@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { editCompetitionWinner, recentCompetitionWinners, validateCompetitionWinners } from "@/lib/competitionWinners";
+import { editCompetitionWinner, recentCompetitionWinners, updateWinnerExclusions, validateCompetitionWinners } from "@/lib/competitionWinners";
 
 describe("vainqueurs renseignés par compétition", () => {
+  it("mémorise une suppression et permet de réintroduire manuellement la saison", () => {
+    const old = [{ season: "2024-2025", winner: "A" }];
+    expect(updateWinnerExclusions(old, [], [])).toEqual(["2024-2025"]);
+    expect(updateWinnerExclusions([], old, ["2024-2025"])).toEqual([]);
+  });
   it("retire le lien club si son nom est corrigé sans toucher aux autres champs", () => {
     const row = { season: "2025", winner: "A", club_id: "id", source: "https://example.org" };
     expect(editCompetitionWinner(row, "winner", "B")).toEqual({ ...row, winner: "B", club_id: null });

@@ -8,7 +8,7 @@ import { slugify } from "@/lib/slugify";
 import { editorialFieldsAfterEdit } from "@/lib/playerIdentity";
 import { auditAdminAction, blockedDeleteText, deleteConfirmationText, deleteImpact, identityChanges, identityConfirmationText, isGuardedDelete, typedConfirmationMatches } from "@/lib/adminGuards";
 import { useSearchParams } from "next/navigation";
-import { editCompetitionWinner, validateCompetitionWinners } from "@/lib/competitionWinners";
+import { editCompetitionWinner, updateWinnerExclusions, validateCompetitionWinners } from "@/lib/competitionWinners";
 import CompetitionWinnerSuggestions from "@/components/admin/CompetitionWinnerSuggestions";
 
 const POS = { Goalkeeper: 0, Defender: 1, Midfielder: 2, Attacker: 3 };
@@ -20,6 +20,8 @@ export default function EntityManager({ spec }) {
   const [rows, setRows] = useState([]);
   const [rel, setRel] = useState({});
   const [editing, setEditing] = useState(null);
+  const [originalWinners, setOriginalWinners] = useState(null);
+  const [originalWinnerExclusions, setOriginalWinnerExclusions] = useState(null);
   const [status, setStatus] = useState("idle");
   const [q, setQ] = useState("");
   const [groupFilter, setGroupFilter] = useState("all");
@@ -95,7 +97,14 @@ export default function EntityManager({ spec }) {
       const name = stored ? rowLabel(rows.find((item) => item.id === row.id) || row) : rowLabel(row);
       if (changes.length && !typedConfirmationMatches(window.prompt(identityConfirmationText(singular, name, changes)), name)) { setStatus("idle"); alert("Nom non confirmé : rien n'a été enregistré."); return; }
     }
-    const { error } = await supabase.from(table).upsert(row);
+    let result;
+    if (table === "competitions" && row.id && originalWinners !== null) {
+      // Ne pas effacer un palmarès modifié pendant que le formulaire était ouvert.
+      row.winners_history_exclusions = updateWinnerExclusions(originalWinners, row.winners_history, originalWinnerExclusions);
+      result = await supabase.from(table).update(row).eq("id", row.id).eq("winners_history", JSON.stringify(originalWinners)).eq("winners_history_exclusions", JSON.stringify(originalWinnerExclusions)).select("id");
+      if (!result.error && !result.data?.length) { setStatus("error"); alert("Le palmarès a changé depuis l'ouverture. Recharge la fiche avant d'enregistrer."); return; }
+    } else result = await supabase.from(table).upsert(row);
+    const { error } = result;
     if (error) { setStatus("error"); alert(error.message); setTimeout(() => setStatus("idle"), 2000); return; }
     if (changes.length) {
       const { error: auditError } = await auditAdminAction(supabase, { action: `${table}.identity.update`, table, id: row.id, meta: { changes } });
@@ -141,7 +150,7 @@ export default function EntityManager({ spec }) {
           {spec.groupBy ? `${relLabelOf(spec.groupBy.relTable, it[spec.groupBy.field])} · ` : ""}{it.position ? it.position + " · " : ""}{hasSource ? (it.locked ? "🔒 manuel" : (it.source || "manual")) : ""}{it.tracked ? " · suivi" : ""}
         </div>
       </div>
-      <button onClick={() => setEditing({ ...it })} className="shrink-0 text-xs text-muted hover:text-content sm:text-sm">Éditer</button>
+      <button onClick={() => { setOriginalWinners(table === "competitions" ? structuredClone(it.winners_history ?? []) : null); setOriginalWinnerExclusions(table === "competitions" ? structuredClone(it.winners_history_exclusions ?? []) : null); setEditing({ ...it }); }} className="shrink-0 text-xs text-muted hover:text-content sm:text-sm">Éditer</button>
       <button onClick={() => remove(it)} className="hidden shrink-0 text-xs text-red-400 sm:block sm:text-sm">Suppr.</button>
     </div>
   );
