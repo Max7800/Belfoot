@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { loadCupWinnerSuggestions } from "@/lib/competitionWinnerSuggestions";
+import { loadCupWinnerSuggestions, mergeOfficialChampionsPilot } from "@/lib/competitionWinnerSuggestions";
+import championsPilot from "@/lib/uefaChampionsPilot.json";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 describe("analyse administrative des finales en base", () => {
+  it("propose 50 saisons UEFA distinctes sans inventer de lien vers un club", () => {
+    expect(championsPilot.items).toHaveLength(50);
+    expect(new Set(championsPilot.items.map((row) => row.season)).size).toBe(50);
+    expect(championsPilot.items[0]).toMatchObject({ season: "1976-1977", winner: "Liverpool" });
+    expect(championsPilot.items.at(-1)).toMatchObject({ season: "2025-2026", winner: "Paris Saint-Germain" });
+    const items = mergeOfficialChampionsPilot([], { provider: "apifootball", external_id: "2" });
+    expect(items).toHaveLength(50);
+    expect(items.every((item) => item.source && !item.clubId)).toBe(true);
+    expect(mergeOfficialChampionsPilot([], { provider: "apifootball", external_id: "3" })).toEqual([]);
+  });
+  it("garde un lien existant seulement si les noms concordent et signale les divergences", () => {
+    const rows = [
+      { season: "1976-1977", status: "candidate", winner: "Liverpool", clubId: "club-1" },
+      { season: "1977-1978", status: "candidate", winner: "Autre club", clubId: "club-2" },
+    ];
+    const result = mergeOfficialChampionsPilot(rows, { provider: "apifootball", external_id: "2" });
+    expect(result.find((item) => item.season === "1976-1977")).toMatchObject({ status: "candidate", clubId: "club-1", source: championsPilot.source });
+    expect(result.find((item) => item.season === "1977-1978")).toMatchObject({ status: "needs_review", reason: expect.stringContaining("Autre club") });
+  });
   it("propose uniquement les saisons importées et ne modifie aucune donnée", async () => {
     const db = createFakeSupabase({ seasons: [{ id: "s1", label: "2024-2025", competition_id: "c" }, { id: "s2", label: "2023-2024", competition_id: "c" }], clubs: [{ id: "a", name: "Club A" }], matches: [{ id: "m", competition_id: "c", season_id: "s1", round_raw: "Final", status: "finished", home_club_id: "a", away_club_id: "b", home_score: 2, away_score: 1, ext: { status_short: "FT" } }] });
     const items = await loadCupWinnerSuggestions(db, { id: "c", competition_type: "cup", ext: { full_competition_seasons: { "2024-2025": "date" } } });
