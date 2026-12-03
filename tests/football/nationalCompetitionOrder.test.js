@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { sortNationalCompetitions, prioritizeResultCompetition, nationalStandingSeason, orderNationalStandings } from "@/lib/nationalCompetitionOrder";
+import { nationalFeaturedKnockoutStage, nationalStageMatch, sortNationalCompetitions, prioritizeResultCompetition, nationalStandingSeason, orderNationalStandings } from "@/lib/nationalCompetitionOrder";
+
+it("présente le tour du match affiché sans inventer une progression", () => {
+  expect(nationalFeaturedKnockoutStage({ phase: "Round of 16" })).toBe("8es de finale");
+  expect(nationalFeaturedKnockoutStage({ phase: "Group Stage", round_raw: "Quarter-finals" })).toBe("Quarts de finale");
+  expect(nationalFeaturedKnockoutStage({ phase: "Group Stage" })).toBeNull();
+  expect(nationalFeaturedKnockoutStage(null)).toBeNull();
+});
+
+it("présente un prochain tour confirmé uniquement dans la même compétition et édition", () => {
+  const featured = { id: "ancien", status: "finished", phase: "Group Stage", competition_id: "nl", season_id: "2026" };
+  const next = { id: "suivant", status: "scheduled", phase: "Quarter-finals", competition_id: "nl", season_id: "2026" };
+  expect(nationalStageMatch(featured, [next])).toBe(next);
+  expect(nationalStageMatch(featured, [{ ...next, competition_id: "autre" }])).toBe(featured);
+  expect(nationalStageMatch(featured, [{ ...next, season_id: "2028" }])).toBe(featured);
+  expect(nationalStageMatch(featured, [{ ...next, phase: "Group Stage" }, next])).toBe(featured);
+  expect(nationalStageMatch({ ...featured, status: "scheduled" }, [next]).id).toBe("ancien");
+  const live = { ...featured, status: "live" };
+  expect(nationalStageMatch(live, [next])).toBe(live);
+});
 
 describe("classements d'une sélection", () => {
   it("place le tournoi en cours avant les anciennes qualifications sans muter la liste", () => {

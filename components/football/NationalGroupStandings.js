@@ -5,17 +5,19 @@ import { computeStandings } from "@/lib/standings";
 import { isKnockoutPhase } from "@/lib/competitionType";
 import { selectionGroupStanding } from "@/lib/selectionGroup";
 import { groupDisplayLabel } from "@/lib/groupedStandings";
-import { nationalStandingSeason, orderNationalStandings } from "@/lib/nationalCompetitionOrder";
+import { nationalFeaturedKnockoutStage, nationalStandingSeason, orderNationalStandings } from "@/lib/nationalCompetitionOrder";
 
 // Classement du GROUPE de la sélection, par compétition (Nations League, qualif CDM…).
 // IMPORTANT : tout est scopé sur la SAISON EN COURS (l'édition du match le plus récent),
 // sinon on mélange les éditions (ex. NL 2024 + NL 2026 = groupe incohérent).
 // Le groupe = la sélection + ses adversaires de cette édition ; le classement est calculé
 // sur tous les matchs intra-groupe de cette saison. Les amicaux sont ignorés.
-export default function NationalGroupStandings({ teamId, matches, competitions, featuredMatch }) {
+export default function NationalGroupStandings({ teamId, matches, competitions, featuredMatch, stageMatch = featuredMatch }) {
   const [tables, setTables] = useState([]);
   const [matchesFeatured, setMatchesFeatured] = useState(false);
   const [showOlder, setShowOlder] = useState(false);
+  const [showPreviousGroup, setShowPreviousGroup] = useState(false);
+  const knockoutStage = nationalFeaturedKnockoutStage(stageMatch);
   const featuredCompetitionId = featuredMatch?.competition_id;
   const featuredSeasonId = featuredMatch?.season_id;
 
@@ -24,6 +26,7 @@ export default function NationalGroupStandings({ teamId, matches, competitions, 
     let active = true;
     setTables([]);
     setShowOlder(false);
+    setShowPreviousGroup(false);
     (async () => {
       const featured = { competition_id: featuredCompetitionId, season_id: featuredSeasonId };
       const byComp = {};
@@ -78,10 +81,13 @@ export default function NationalGroupStandings({ teamId, matches, competitions, 
     return () => { active = false; };
   }, [teamId, matches, featuredCompetitionId, featuredSeasonId]);
 
-  if (!tables.length) return null;
+  if (!tables.length && !knockoutStage) return null;
 
   return (
     <div className="space-y-3">
+      {knockoutStage && <section className="rounded-2xl border border-red-400/20 bg-gradient-to-r from-red-950/40 to-surface/60 p-4"><h2 className="text-xs font-black uppercase tracking-wider text-amber-300">{stageMatch?.status === "scheduled" ? "Prochain tour" : "Phase du match affiché"}</h2><p className="mt-1 text-lg font-black">{knockoutStage}</p><p className="mt-1 text-xs text-muted">{competitions?.[stageMatch?.competition_id]?.name || "Compétition internationale"} · élimination directe</p></section>}
+      {knockoutStage && tables.length > 0 && <button type="button" onClick={() => setShowPreviousGroup((value) => !value)} aria-expanded={showPreviousGroup} className="w-full rounded-xl border border-line/15 px-3 py-2 text-xs font-bold text-muted hover:text-white">{showPreviousGroup ? "Masquer les classements de groupes" : "Voir les classements de groupes précédents"}</button>}
+      {(!knockoutStage || showPreviousGroup) && <>
       {!matchesFeatured && featuredMatch && <p className="text-xs text-muted">Classement d'une autre compétition ou édition.</p>}
       {(showOlder ? tables : tables.slice(0, 1)).map((t) => (
         <div key={t.compId} className="rounded-2xl border border-line/10 bg-surface/60 p-4">
@@ -105,6 +111,7 @@ export default function NationalGroupStandings({ teamId, matches, competitions, 
         </div>
       ))}
       {tables.length > 1 && <button type="button" onClick={() => setShowOlder((value) => !value)} aria-expanded={showOlder} className="w-full rounded-xl border border-line/15 px-3 py-2 text-xs font-bold text-muted hover:text-white">{showOlder ? "Masquer les autres compétitions" : `Voir les autres compétitions (${tables.length - 1})`}</button>}
+      </>}
     </div>
   );
 }
