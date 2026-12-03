@@ -8,7 +8,7 @@ import { useRankings } from "@/lib/rankings";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
 import { formatCompetitionName, getCompetitionType, isEuropeanClubCompetition } from "@/lib/competitionType";
 import { competitionPath } from "@/lib/competitionRoutes";
-import { isInternationalQualification } from "@/lib/internationalCompetitionCategory";
+import { matchesInternationalFilter, sortInternationalCompetitions } from "@/lib/internationalCompetitionCategory";
 import { useCompetitionHub } from "@/lib/competitionHub";
 import { useLabels } from "@/lib/labels";
 import { supabase } from "@/lib/supabaseClient";
@@ -70,6 +70,8 @@ function CompetitionsContent() {
   const searchParams = useSearchParams();
   const hub = useCompetitionHub();
   const [comps, setComps] = useState([]);
+  const [activityMatches, setActivityMatches] = useState([]);
+  const [seasons, setSeasons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const requestedPortal = ["national", "europe", "international"].includes(searchParams.get("univers")) ? searchParams.get("univers") : "national";
@@ -84,25 +86,52 @@ function CompetitionsContent() {
   };
 
   useEffect(() => { (async () => {
-    const [competitionsResult, matchesResult] = await Promise.all([
+    const now = Date.now();
+    const from = new Date(now - 14 * 86400000).toISOString();
+    const to = new Date(now + 14 * 86400000).toISOString();
+    const [competitionsResult, matchesResult, seasonsResult, activityResult] = await Promise.all([
       supabase.from("competitions").select("*").order("name"),
       readAll(() => supabase.from("matches").select("id,competition_id,phase,round_raw")),
+      readAll(() => supabase.from("seasons").select("id,competition_id,label,public_active,import_status")),
+      readAll(() => supabase.from("matches").select("id,competition_id,season_id,kickoff,status,ext").gte("kickoff", from).lte("kickoff", to)),
     ]);
-    if (competitionsResult.error) throw competitionsResult.error;
+    if (competitionsResult.error || matchesResult.error || seasonsResult.error || activityResult.error) throw competitionsResult.error || matchesResult.error || seasonsResult.error || activityResult.error;
     const byCompetition = {};
     for (const match of matchesResult.data || []) (byCompetition[match.competition_id] ||= []).push(match);
     const rows = (competitionsResult.data || []).filter((competition) => competition.public_visible !== false).map((competition) => ({
       ...competition,
       display_type: getCompetitionType(competition, byCompetition[competition.id] || []),
     })).sort((a, b) => (a.position ?? 999) - (b.position ?? 999) || (a.name || "").localeCompare(b.name || ""));
+    setActivityMatches(activityResult.data || []); setSeasons(seasonsResult.data || []);
     setComps(rows); setLoading(false);
   })().catch((e) => { setError(e.message || String(e)); setLoading(false); }); }, []);
+
+  // Une page laissée ouverte suit les changements de programme sans recharger
+  // toutes les compétitions ni les historiques.
+  useEffect(() => {
+    if (portal !== "international") return;
+    let active = true;
+    const refresh = async () => {
+      const now = Date.now();
+      const from = new Date(now - 14 * 86400000).toISOString();
+      const to = new Date(now + 14 * 86400000).toISOString();
+      const result = await readAll(() => supabase.from("matches").select("id,competition_id,season_id,kickoff,status,ext").gte("kickoff", from).lte("kickoff", to));
+      if (active && !result.error) setActivityMatches(result.data || []);
+    };
+    const timer = setInterval(() => { refresh().catch(() => {}); }, 5 * 60000);
+    return () => { active = false; clearInterval(timer); };
+  }, [portal]);
+
+  const portalCompetitions = comps.filter((competition) => competitionScope(competition) === portal);
+  const orderedCompetitions = portal === "international"
+    ? sortInternationalCompetitions(portalCompetitions, activityMatches, seasons)
+    : portalCompetitions;
 
   const sections = [{
     key: portal,
     title: portal === "national" ? "Compétitions belges" : portal === "europe" ? "Coupes d’Europe" : "Compétitions de sélections",
     subtitle: portal === "national" ? "Championnats et coupe nationale." : portal === "europe" ? "Toutes les équipes engagées, avec les clubs belges mis en évidence." : "Qualifications, Nations League, Euro, Coupe du monde et amicaux.",
-    rows: comps.filter((competition) => competitionScope(competition) === portal && (portal !== "international" || internationalFilter !== "qualifications" || isInternationalQualification(competition))),
+    rows: orderedCompetitions.filter((competition) => portal !== "international" || matchesInternationalFilter(competition, internationalFilter)),
   }];
 
   return (
@@ -141,7 +170,7 @@ function CompetitionsContent() {
       )}
 
       {portal === "international" && <nav aria-label="Catégories internationales" className="mb-5 flex flex-wrap gap-2">
-        {[["all", "Toutes"], ["qualifications", "Qualifications"]].map(([value, label]) => <button key={value} type="button" onClick={() => setInternationalFilter(value)} aria-pressed={internationalFilter === value} className={`rounded-full border px-4 py-2 text-xs font-bold transition ${internationalFilter === value ? "border-sky-300/60 bg-sky-400/15 text-sky-100" : "border-line/20 text-muted hover:text-white"}`}>{label}</button>)}
+        {[["all", "Toutes"], ["euro", "Euro"], ["world", "Coupe du monde"], ["nations", "Ligue des nations"], ["qualifications", "Qualifications"]].map(([value, label]) => <button key={value} type="button" onClick={() => setInternationalFilter(value)} aria-pressed={internationalFilter === value} className={`rounded-full border px-4 py-2 text-xs font-bold transition ${internationalFilter === value ? "border-sky-300/60 bg-sky-400/15 text-sky-100" : "border-line/20 text-muted hover:text-white"}`}>{label}</button>)}
       </nav>}
 
       {loading && <div className="grid gap-4 lg:grid-cols-2"><div className="h-80 animate-pulse rounded-3xl bg-surface" /><div className="h-80 animate-pulse rounded-3xl bg-surface" /></div>}
@@ -153,7 +182,7 @@ function CompetitionsContent() {
           {portal !== "national" && <div className="mb-3"><h2 className="text-lg font-black">{section.title}</h2><p className="mt-1 text-xs text-muted">{section.subtitle}</p></div>}
           <div className="grid gap-4 lg:grid-cols-2">{section.rows.map((competition, index) => <CompetitionCard key={competition.id} competition={competition} index={index} L={L} />)}</div>
         </section>)}
-        {!loading && !error && sections.every((section) => section.rows.length === 0) && <div className="rounded-3xl border border-dashed border-line/20 bg-surface/50 p-10 text-center"><Globe2 className="mx-auto h-8 w-8 text-muted" /><h2 className="mt-3 text-lg font-black">{portal === "international" && internationalFilter === "qualifications" ? "Aucune qualification disponible pour le moment" : "Aucune compétition dans cette catégorie"}</h2><p className="mt-1 text-sm text-muted">Revenez bientôt.<AdminHint>crée-la dans l’administration puis choisis sa portée dans le champ « Portail ».</AdminHint></p></div>}
+        {!loading && !error && sections.every((section) => section.rows.length === 0) && <div className="rounded-3xl border border-dashed border-line/20 bg-surface/50 p-10 text-center"><Globe2 className="mx-auto h-8 w-8 text-muted" /><h2 className="mt-3 text-lg font-black">{portal === "international" && internationalFilter !== "all" ? "Aucune compétition disponible pour ce filtre" : "Aucune compétition dans cette catégorie"}</h2><p className="mt-1 text-sm text-muted">Revenez bientôt.<AdminHint>crée-la dans l’administration puis choisis sa portée dans le champ « Portail ».</AdminHint></p></div>}
       </div>
     </div>
   );
