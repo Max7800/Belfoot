@@ -3,7 +3,7 @@ import { getAdmin } from "@/lib/supabaseAdmin";
 import { assertImportTargetAllowed } from "@/lib/importPlan";
 import { JOB_CATALOG } from "@/lib/jobCatalog";
 import { REFRESH_TIME_BUDGET_MS, refreshTargets } from "@/lib/competitionRefresh";
-import { coachRefreshCandidate, rolloverDue, watchedCompetitionIds } from "@/lib/campaignRollover";
+import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readAll } from "@/lib/readAll";
 
@@ -133,7 +133,7 @@ export async function GET(request) {
     const calendarSeason = currentSeasonLabel(now);
 
     const { data: visible, error: compError } = await db.from("competitions")
-      .select("id,name,provider,public_visible,competition_scope,ext")
+      .select("id,name,provider,external_id,public_visible,competition_scope,ext")
       .not("provider", "is", null)
       .neq("public_visible", false);
     if (compError) throw compError;
@@ -157,9 +157,11 @@ export async function GET(request) {
       allowed.push({ ...target, statsAllowed });
     }
     const comps = allowed.map((target) => target.competition);
-    // Sans compétition visible à rafraîchir, le passage de renouvellement reste
-    // nécessaire si des compétitions sont SURVEILLÉES.
-    if (!comps.length && !watchedCompetitionIds(settings?.data?.football_import_plan).length) return Response.json({ ok: true, skipped: true, reason: "Aucune compétition éligible", estimatedCalls: 0, excluded: skipped });
+    // La surveillance des nouvelles campagnes est indépendante du droit de
+    // rafraîchir la saison affichée, qui peut être désactivée dans le plan.
+    const rolloverPlan = settings?.data?.football_import_plan || {};
+    const visibleRollover = rolloverEligibleCompetitions(visible || [], rolloverPlan);
+    if (!comps.length && !visibleRollover.length && !watchedCompetitionIds(rolloverPlan).length) return Response.json({ ok: true, skipped: true, reason: "Aucune compétition éligible", estimatedCalls: 0, excluded: skipped });
     const seasonOf = Object.fromEntries(allowed.map((target) => [target.competition.id, target.season]));
     const statsAllowedFor = new Set(allowed.filter((target) => target.statsAllowed).map((target) => target.competition.id));
 
@@ -279,16 +281,15 @@ export async function GET(request) {
     if (!detailsOnly && Date.now() - startedAt <= ROLLOVER_START_BEFORE_MS) {
       // Compétitions visibles suivies + compétitions SURVEILLÉES (même masquées,
       // même sans saison publiée) : nouvelles campagnes importées jusqu'à « prête ».
-      const followedIds = new Set(comps.map((competition) => competition.id));
-      const watchedIds = watchedCompetitionIds(settings?.data?.football_import_plan).filter((id) => !followedIds.has(id));
+      const followedIds = new Set((visible || []).map((competition) => competition.id));
+      const watchedIds = watchedCompetitionIds(rolloverPlan).filter((id) => !followedIds.has(id));
       let watched = [];
       if (watchedIds.length) {
-        const { data: watchedRows, error: watchedError } = await db.from("competitions").select("id,name,provider,external_id,public_visible").in("id", watchedIds);
+        const { data: watchedRows, error: watchedError } = await db.from("competitions").select("id,name,provider,external_id,public_visible,ext").in("id", watchedIds);
         if (watchedError) throw watchedError;
         watched = (watchedRows || []).filter((competition) => competition.provider);
       }
-      const candidate = [...comps, ...watched].filter((competition) => rolloverDue(rolloverState[competition.id], now.getTime()))
-        .sort((a, b) => (Date.parse(rolloverState[a.id]?.checkedAt || "") || 0) - (Date.parse(rolloverState[b.id]?.checkedAt || "") || 0))[0];
+      const candidate = rolloverCandidate([...visibleRollover, ...watched], rolloverPlan, rolloverState, now.getTime());
       if (candidate) {
         let outcome;
         try {
