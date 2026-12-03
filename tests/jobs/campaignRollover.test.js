@@ -239,7 +239,7 @@ const { GET } = await import("@/app/api/cron/competition-refresh/route");
 describe("cron competition-refresh — passage de renouvellement", () => {
   const SECRET = "secret-de-test";
   const NOW = Date.parse("2026-10-25T12:00:00Z");
-  const comps = ["a", "b"].map((id) => ({ id, name: `Comp ${id}`, provider: "apifootball", external_id: id, public_visible: true, competition_scope: "international" }));
+  const comps = ["a", "b"].map((id) => ({ id, name: `Comp ${id}`, provider: "apifootball", external_id: id, public_visible: true, competition_scope: "international", ext: { full_competition_seasons: { "2026-2027": "2026-10-01" } } }));
   const plan = { version: 4, seasons: [{ label: "2026-2027", enabled: true }], competitions: { a: { enabled: true, seasons: { "2026-2027": { enabled: true, scope: "base" } } }, b: { enabled: true, seasons: { "2026-2027": { enabled: true, scope: "base" } } } } };
   const seedCron = (data = {}) => createFakeSupabase({ competitions: comps, seasons: comps.map((c) => ({ id: `s-${c.id}`, competition_id: c.id, label: "2026-2027", import_status: "active", public_active: true })), site_settings: [{ id: 1, data: { football_import_plan: plan, ...data } }] });
   const tick = async () => (await GET(new Request("http://localhost/api/cron/competition-refresh", { headers: { authorization: `Bearer ${SECRET}` } }))).json();
@@ -254,6 +254,14 @@ describe("cron competition-refresh — passage de renouvellement", () => {
     expect(rollovers()).toEqual(["a"]);
     expect(body.rollover).toMatchObject({ competition: "Comp a", ok: true });
     expect(cron.db.rows("site_settings")[0].data.football_campaign_rollover_state.a.checkedAt).toBe(new Date(NOW).toISOString());
+  });
+
+  it("surveille une compétition visible même lorsque sa saison publique est désactivée", async () => {
+    const disabledPlan = { ...plan, seasons: [{ label: "2026-2027", enabled: false }] };
+    cron.db = seedCron({ football_import_plan: disabledPlan });
+    await tick();
+    expect(rollovers()).toEqual(["a"]);
+    expect(cron.runs.some((run) => run.key === "football.sync")).toBe(false);
   });
 
   it("au passage suivant, l'autre compétition ; puis plus rien avant 24 h", async () => {
@@ -276,7 +284,7 @@ describe("cron competition-refresh — passage de renouvellement", () => {
     // Cas réel du 26/10 : chaque passage avançait les statistiques (lots de
     // 10–30 s) avant le renouvellement, qui dépassait alors son seuil de
     // démarrage (12 s) et n'était plus jamais lancé.
-    const club = { id: "c", name: "Pro League", provider: "apifootball", external_id: "144", public_visible: true, competition_scope: "belgique" };
+    const club = { id: "c", name: "Pro League", provider: "apifootball", external_id: "144", public_visible: true, competition_scope: "belgique", ext: { full_competition_seasons: { "2026-2027": "2026-10-01" } } };
     const clubPlan = { ...plan, competitions: { c: { enabled: true, seasons: { "2026-2027": { enabled: true, scope: "complete" } } } } };
     cron.db = createFakeSupabase({
       competitions: [club],
@@ -295,7 +303,7 @@ describe("cron competition-refresh — passage de renouvellement", () => {
     // Cas réel du 26/10 : chaque passage avançait les statistiques (lots de
     // 10–30 s) avant le renouvellement, qui dépassait alors son seuil de
     // démarrage (12 s) et n'était plus jamais lancé.
-    const club = { id: "c", name: "Pro League", provider: "apifootball", external_id: "144", public_visible: true, competition_scope: "belgique" };
+    const club = { id: "c", name: "Pro League", provider: "apifootball", external_id: "144", public_visible: true, competition_scope: "belgique", ext: { full_competition_seasons: { "2026-2027": "2026-10-01" } } };
     const clubPlan = { ...plan, competitions: { c: { enabled: true, seasons: { "2026-2027": { enabled: true, scope: "complete" } } } } };
     cron.db = createFakeSupabase({
       competitions: [club],
