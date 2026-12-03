@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { nationalFeaturedKnockoutStage, nationalStageMatch, sortNationalCompetitions, prioritizeResultCompetition, nationalStandingSeason, orderNationalStandings } from "@/lib/nationalCompetitionOrder";
+import { nationalFeaturedKnockoutStage, nationalStageFixtures, nationalStageMatch, sortNationalCompetitions, prioritizeResultCompetition, nationalStandingSeason, orderNationalStandings } from "@/lib/nationalCompetitionOrder";
+
+it("présente quatre affiches au plus du même tour et de la même édition, sans doubler les manches", () => {
+  const stage = { id: "belgique", competition_id: "nl", season_id: "2026", phase: "Quarter-finals", home_club_id: "bel", away_club_id: "ger", kickoff: "2027-03-20T20:00:00Z" };
+  const fixture = (id, home, away, extras = {}) => ({ ...stage, id, home_club_id: home, away_club_id: away, ...extras });
+  const matches = [fixture("retour", "ger", "bel"), fixture("autre", "a", "b"), fixture("trois", "c", "d"), fixture("quatre", "e", "f"), fixture("cinq", "g", "h"), fixture("saison", "i", "j", { season_id: "2028" }), fixture("competition", "k", "l", { competition_id: "autre" }), fixture("tour", "m", "n", { phase: "Semi-finals" }), stage];
+  const result = nationalStageFixtures(stage, matches, "bel", Date.parse("2027-03-01"));
+  expect(result).toHaveLength(4);
+  expect(result[0].id).toBe("belgique");
+  expect(result.map((match) => match.id)).not.toContain("retour");
+  expect(result.every((match) => match.competition_id === "nl" && match.season_id === "2026" && match.phase === "Quarter-finals")).toBe(true);
+});
+
+it("n'invente pas d'affiches si la compétition, l'édition ou le tour manquent", () => {
+  expect(nationalStageFixtures({ phase: "Quarter-finals" }, [])).toEqual([]);
+  expect(nationalStageFixtures({ competition_id: "nl", season_id: "2026", phase: "Group Stage" }, [])).toEqual([]);
+});
 
 it("présente le tour du match affiché sans inventer une progression", () => {
   expect(nationalFeaturedKnockoutStage({ phase: "Round of 16" })).toBe("8es de finale");

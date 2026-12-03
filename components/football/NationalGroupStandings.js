@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import MatchRow from "@/components/football/MatchRow";
+import { competitionMatchPath } from "@/lib/competitionRoutes";
 import { computeStandings } from "@/lib/standings";
 import { isKnockoutPhase } from "@/lib/competitionType";
 import { selectionGroupStanding } from "@/lib/selectionGroup";
 import { groupDisplayLabel } from "@/lib/groupedStandings";
-import { nationalFeaturedKnockoutStage, nationalStandingSeason, orderNationalStandings } from "@/lib/nationalCompetitionOrder";
+import { nationalFeaturedKnockoutStage, nationalStageFixtures, nationalStandingSeason, orderNationalStandings } from "@/lib/nationalCompetitionOrder";
 
 // Classement du GROUPE de la sélection, par compétition (Nations League, qualif CDM…).
 // IMPORTANT : tout est scopé sur la SAISON EN COURS (l'édition du match le plus récent),
@@ -17,9 +20,28 @@ export default function NationalGroupStandings({ teamId, matches, competitions, 
   const [matchesFeatured, setMatchesFeatured] = useState(false);
   const [showOlder, setShowOlder] = useState(false);
   const [showPreviousGroup, setShowPreviousGroup] = useState(false);
+  const [stageData, setStageData] = useState({ matches: [], clubs: {} });
   const knockoutStage = nationalFeaturedKnockoutStage(stageMatch);
   const featuredCompetitionId = featuredMatch?.competition_id;
   const featuredSeasonId = featuredMatch?.season_id;
+
+  useEffect(() => {
+    let active = true;
+    setStageData({ matches: [], clubs: {} });
+    const field = isKnockoutPhase(stageMatch?.phase) ? "phase" : isKnockoutPhase(stageMatch?.round_raw) ? "round_raw" : null;
+    if (!field || !stageMatch?.competition_id || !stageMatch?.season_id) return () => { active = false; };
+    (async () => {
+      const { data, error } = await supabase.from("matches").select("id,competition_id,season_id,home_club_id,away_club_id,home_score,away_score,status,kickoff,phase,round_raw,ext")
+        .eq("competition_id", stageMatch.competition_id).eq("season_id", stageMatch.season_id).eq(field, stageMatch[field]).order("kickoff", { ascending: true }).limit(200);
+      if (error) throw error;
+      const fixtures = nationalStageFixtures(stageMatch, data || [], teamId);
+      const ids = [...new Set(fixtures.flatMap((m) => [m.home_club_id, m.away_club_id]).filter(Boolean))];
+      const { data: clubs, error: clubsError } = ids.length ? await supabase.from("clubs").select("id,name,logo_url").in("id", ids) : { data: [], error: null };
+      if (clubsError) throw clubsError;
+      if (active) setStageData({ matches: fixtures, clubs: Object.fromEntries((clubs || []).map((club) => [club.id, club])) });
+    })().catch(() => { if (active) setStageData({ matches: [], clubs: {} }); });
+    return () => { active = false; };
+  }, [teamId, stageMatch?.id, stageMatch?.competition_id, stageMatch?.season_id, stageMatch?.phase, stageMatch?.round_raw]);
 
   useEffect(() => {
     if (!teamId || !matches?.length) { setTables([]); return; }
@@ -85,7 +107,7 @@ export default function NationalGroupStandings({ teamId, matches, competitions, 
 
   return (
     <div className="space-y-3">
-      {knockoutStage && <section className="rounded-2xl border border-red-400/20 bg-gradient-to-r from-red-950/40 to-surface/60 p-4"><h2 className="text-xs font-black uppercase tracking-wider text-amber-300">{stageMatch?.status === "scheduled" ? "Prochain tour" : "Phase du match affiché"}</h2><p className="mt-1 text-lg font-black">{knockoutStage}</p><p className="mt-1 text-xs text-muted">{competitions?.[stageMatch?.competition_id]?.name || "Compétition internationale"} · élimination directe</p></section>}
+      {knockoutStage && <section className="rounded-2xl border border-red-400/20 bg-gradient-to-r from-red-950/40 to-surface/60 p-4"><h2 className="text-xs font-black uppercase tracking-wider text-amber-300">{stageMatch?.status === "scheduled" ? "Prochain tour" : "Phase du match affiché"}</h2><p className="mt-1 text-lg font-black">{knockoutStage}</p><p className="mt-1 text-xs text-muted">{competitions?.[stageMatch?.competition_id]?.name || "Compétition internationale"} · élimination directe</p>{stageData.matches.length > 0 && <div className="mt-3 grid gap-2 sm:grid-cols-2">{stageData.matches.map((match) => <div key={match.id}><MatchRow m={match} clubs={stageData.clubs} href={`/matchs/${match.id}`} compact />{match.kickoff && <p className="mt-1 text-center text-[10px] text-muted">{new Date(match.kickoff).toLocaleString("fr-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>}</div>)}</div>}<Link className="mt-3 inline-block text-xs font-bold text-amber-300 hover:underline" href={competitionMatchPath({ id: stageMatch.competition_id }, isKnockoutPhase(stageMatch.phase) ? stageMatch : null)}>Voir les matchs de la compétition →</Link></section>}
       {knockoutStage && tables.length > 0 && <button type="button" onClick={() => setShowPreviousGroup((value) => !value)} aria-expanded={showPreviousGroup} className="w-full rounded-xl border border-line/15 px-3 py-2 text-xs font-bold text-muted hover:text-white">{showPreviousGroup ? "Masquer les classements de groupes" : "Voir les classements de groupes précédents"}</button>}
       {(!knockoutStage || showPreviousGroup) && <>
       {!matchesFeatured && featuredMatch && <p className="text-xs text-muted">Classement d'une autre compétition ou édition.</p>}
