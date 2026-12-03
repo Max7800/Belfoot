@@ -141,16 +141,19 @@ export default function Home() {
       if (!ids.length) return { data: [], error: null };
       return readAll(() => supabase.from("matches").select(PUBLIC_MATCH_FIELDS).in("competition_id", ids).gte("kickoff", from).lte("kickoff", to).order("kickoff", { ascending: false }));
     });
+    const playersPromise = readFollowedPlayers(supabase);
+    const statsPromise = playersPromise.then((result) => {
+      if (result.error) throw result.error;
+      return loadPlayerStatsForPlayers(supabase, (result.data || []).map((player) => player.id), { sinceSeason: currentSeasonStart() });
+    }).then((data) => ({ data }), (error) => ({ error }));
     const [recentMatchResult, competitionResult, seasonResult, playerResult] = await Promise.all([
       recentMatchesPromise,
       competitionPromise,
       readOverviewSeasons(supabase),
-      readFollowedPlayers(supabase),
+      playersPromise,
     ]);
     const firstError = [recentMatchResult, competitionResult, seasonResult, playerResult].find((result) => result.error);
     if (firstError) throw firstError.error;
-    // Saison en cours seulement, lue en même temps que les matchs (avant : à la suite).
-    const statsPromise = loadPlayerStatsForPlayers(supabase, (playerResult.data || []).map((player) => player.id), { sinceSeason: currentSeasonStart() });
     const competitionRows = competitionResult.data || [];
     const seasonRows = seasonResult.data || [];
     const requestedIds = new Set(configuredCompetitionIds.split(",").filter(Boolean));
@@ -162,7 +165,7 @@ export default function Home() {
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       return { competition, matches: seasonScopedMatches(competitionSeasons, recentMatches.filter((match) => match.competition_id === competition.id), activeSeason?.id) };
     }), { now, featuredId: featuredCompetitionId, configuredIds: configuredCompetitionIds.split(",").filter(Boolean) });
-    const [statsRows, ...carouselMatchResults] = await Promise.all([statsPromise, ...activeCarousel.map(({ competition }) => {
+    const [statsResult, ...carouselMatchResults] = await Promise.all([statsPromise, ...activeCarousel.map(({ competition }) => {
       const competitionSeasons = seasonRows.filter((season) => season.competition_id === competition.id);
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       // Saisons existantes mais aucune publiée : aucun match (jamais de campagnes mélangées).
@@ -173,6 +176,8 @@ export default function Home() {
         return query;
       });
     })]);
+    if (statsResult.error) throw statsResult.error;
+    const statsRows = statsResult.data;
     const matchesById = new Map((recentMatchResult.data || []).map((match) => [match.id, match]));
     if (carouselMatchResults.some((result) => result.error)) throw carouselMatchResults.find((result) => result.error).error;
     carouselMatchResults.forEach((result) => (result.data || []).forEach((match) => matchesById.set(match.id, match)));
