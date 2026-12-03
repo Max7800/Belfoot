@@ -154,15 +154,13 @@ export default function Home() {
     const seasonRows = seasonResult.data || [];
     const requestedIds = new Set(configuredCompetitionIds.split(",").filter(Boolean));
     if (featuredCompetitionId) requestedIds.add(featuredCompetitionId);
-    const carouselCompetitions = requestedIds.size
-      ? competitionRows.filter((competition) => requestedIds.has(competition.id))
-      : competitionRows.filter((competition) => competition.public_visible !== false);
+    const carouselCompetitions = competitionRows.filter((competition) => competition.public_visible !== false || requestedIds.has(competition.id));
     const recentMatches = recentMatchResult.data || [];
     const activeCarousel = rankHomeCompetitions(carouselCompetitions.map((competition) => {
       const competitionSeasons = seasonRows.filter((season) => season.competition_id === competition.id);
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       return { competition, matches: seasonScopedMatches(competitionSeasons, recentMatches.filter((match) => match.competition_id === competition.id), activeSeason?.id) };
-    }), { now, featuredId: featuredCompetitionId });
+    }), { now, featuredId: featuredCompetitionId, configuredIds: configuredCompetitionIds.split(",").filter(Boolean) });
     const [statsRows, ...carouselMatchResults] = await Promise.all([statsPromise, ...activeCarousel.map(({ competition }) => {
       const competitionSeasons = seasonRows.filter((season) => season.competition_id === competition.id);
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
@@ -266,7 +264,7 @@ export default function Home() {
     const allowedIds = new Set(configuredIds.length ? configuredIds : publicCompetitions.map((competition) => competition.id));
     if (featuredId) allowedIds.add(featuredId);
     const now = new Date();
-    const candidates = data.competitions.filter((competition) => allowedIds.has(competition.id)).map((competition) => {
+    const candidates = data.competitions.filter((competition) => competition.public_visible !== false || allowedIds.has(competition.id)).map((competition) => {
       const competitionSeasons = data.seasons.filter((season) => season.competition_id === competition.id);
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       const matches = mergeGroupStagePhases(competition, activeSeason?.label, seasonScopedMatches(competitionSeasons, data.matches.filter((match) => match.competition_id === competition.id), activeSeason?.id), { isKnockout: isKnockoutPhase });
@@ -276,7 +274,7 @@ export default function Home() {
       competition: { id: FOLLOWED_BELGIANS_SLIDE_ID, name: "Matchs des Belges suivis", position: 998 },
       matches: view.watched.map(({ match }) => match), kind: "belgians",
     });
-    return rankHomeCompetitions(candidates, { now: now.getTime(), featuredId }).map(({ competition, activeSeason, matches, kind }) => {
+    return rankHomeCompetitions(candidates, { now: now.getTime(), featuredId, configuredIds }).map(({ competition, activeSeason, matches, kind }) => {
       if (kind === "belgians") return {
         competition, href: "/matchs", kind, activeSeason: null, standings: [], recent: [],
         upcoming: view.watched.map(({ match }) => match).slice(0, 5),
