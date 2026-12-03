@@ -20,6 +20,7 @@ import { categoryLabel, isBelgianNationalTeam, isSeniorMenTeam, pickNationalTabs
 import AdminHint from "@/components/AdminHint";
 import { readAll } from "@/lib/readAll";
 import { belgianCalendarYear, nationalMatchRecord } from "@/lib/nationalMatchRecord";
+import { nationalStageMatch } from "@/lib/nationalCompetitionOrder";
 
 const COUNTRY_CODES = {
   Belgium: "be", Belgique: "be", France: "fr", Netherlands: "nl", "Pays-Bas": "nl", Germany: "de", Allemagne: "de", England: "gb-eng", Angleterre: "gb-eng", Spain: "es", Espagne: "es", Italy: "it", Italie: "it", Portugal: "pt", Croatia: "hr", Croatie: "hr", Denmark: "dk", Danemark: "dk", Sweden: "se", Suède: "se", Norway: "no", Norvège: "no", Finland: "fi", Finlande: "fi", Switzerland: "ch", Suisse: "ch", Austria: "at", Autriche: "at", Poland: "pl", Pologne: "pl", Ukraine: "ua", Scotland: "gb-sct", Écosse: "gb-sct", Wales: "gb-wls", "Pays de Galles": "gb-wls", Ireland: "ie", Irlande: "ie", Greece: "gr", Grèce: "gr", Turkey: "tr", Turquie: "tr", Romania: "ro", Roumanie: "ro", Hungary: "hu", Hongrie: "hu", Serbia: "rs", Serbie: "rs", Albania: "al", Albanie: "al", Slovakia: "sk", Slovaquie: "sk", Slovenia: "si", Slovénie: "si", Czechia: "cz", Tchéquie: "cz", "Czech Republic": "cz", Luxembourg: "lu", Kazakhstan: "kz", Kosovo: "xk", Morocco: "ma", Maroc: "ma", Brazil: "br", Brésil: "br", Argentina: "ar", Argentine: "ar", Uruguay: "uy", Colombia: "co", Colombie: "co", Mexico: "mx", Mexique: "mx", USA: "us", "États-Unis": "us", Canada: "ca", Japan: "jp", Japon: "jp", Senegal: "sn", Sénégal: "sn", Nigeria: "ng", Algeria: "dz", Algérie: "dz", Egypt: "eg", Égypte: "eg", Australia: "au", Australie: "au", Iran: "ir", Korea: "kr", "Corée du Sud": "kr",
@@ -269,6 +270,7 @@ function NationalTeamsPageContent() {
   const upcoming = matches.filter((match) => match.status === "live" || (match.status === "scheduled" && new Date(match.kickoff).getTime() >= now));
   const results = matches.filter((match) => match.status === "finished").sort((a, b) => new Date(b.kickoff) - new Date(a.kickoff));
   const featured = upcoming.find((match) => match.status === "live") || results[0] || upcoming[0] || null;
+  const stageMatch = nationalStageMatch(featured, upcoming);
   const preMatchMatch = upcoming[0];
   const preMatchSession = preMatchMatch
     ? preMatchSessions.find((item) => item.match_id === preMatchMatch.id && item.status === "open" && (!item.opens_at || new Date(item.opens_at).getTime() <= now) && (!item.closes_at || new Date(item.closes_at).getTime() > now))
@@ -305,7 +307,7 @@ function NationalTeamsPageContent() {
         <U21Draw team={selectedTeam} />
         <UefaYouthDraw team={selectedTeam} />
         <FifaU17Fixtures enabled={selectedId === "1880918a-1176-4471-8056-b4b67f3a12e1"} matches={matches} clubs={clubs} belgiumOnly />
-        <NationalGroupStandings teamId={selectedId} matches={matches} competitions={competitions} featuredMatch={featured} />
+        <NationalGroupStandings teamId={selectedId} matches={matches} competitions={competitions} featuredMatch={featured} stageMatch={stageMatch} />
         <div className={`grid gap-2 ${statTiles.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
           {statTiles.map(([value, label, color]) => <div key={label} className="rounded-2xl border border-line/10 bg-surface/60 px-2 py-4 text-center sm:py-5"><b className={`block text-xl sm:text-2xl ${color}`}>{value}</b><span className="mt-1 block text-[8px] font-bold uppercase tracking-wider text-muted sm:text-[9px]">{label}</span></div>)}
         </div>
@@ -331,16 +333,17 @@ function NationalTeamsPageContent() {
       </div>
 
       <aside className="order-5 min-w-0 space-y-4 lg:order-2 lg:col-span-4">
+        {sectionConfig.schedule?.enabled && otherUpcoming.length > 0 && <ModuleCard>
+          <PanelHeader icon={CalendarDays} title={sectionConfig.schedule.label} subtitle={sectionConfig.schedule.subtitle} accent={sectionConfig.schedule.accent} />
+          <div className="space-y-3">{otherUpcoming.map((match) => <SmallMatch key={match.id} match={match} clubs={clubs} competitions={competitions} compact />)}</div>
+        </ModuleCard>}
         {showFifa && rankings.fifa.length > 0 && <ModuleCard>
           <PanelHeader icon={Trophy} title={config.labels.fifa} />
           {rankings.fifaCheckedAt && <p className="mb-2 text-xs text-muted">Source : {rankings.fifaSource} · publication du {new Date(rankings.fifaPublishedAt).toLocaleDateString("fr-BE")} · vérifié le {new Date(rankings.fifaCheckedAt).toLocaleDateString("fr-BE")}</p>}
           <div className="divide-y divide-line/10 overflow-hidden rounded-xl border border-line/10 bg-black/10">{rankings.fifa.map((row, index) => <div key={index} className={`flex items-center justify-between px-3 py-1.5 text-sm lg:py-2.5 ${row.isBelgium ? "bg-gradient-to-r from-red-500/20 to-amber-300/[0.06] font-black text-white" : "text-slate-300"}`}><span className="flex min-w-0 items-center gap-2.5"><span className={`inline-block w-5 shrink-0 text-center text-xs font-black tabular-nums ${Number(row.rank) <= 3 ? "text-amber-300" : "text-slate-500"}`}>{row.rank}</span><CountryFlag nation={row.nation} /><span className="truncate">{row.nation}</span></span><span className={`ml-2 w-[78px] shrink-0 text-right text-[11px] tabular-nums ${row.isBelgium ? "text-amber-200" : "text-muted"}`}>{row.points !== "" ? <>{row.points} <span className="text-[9px]">pts</span></> : "—"}</span></div>)}</div>
         </ModuleCard>}
         {showFifa && results[0] && <DiableRatings match={results[0]} squad={ratingSquad} title={config.labels.ratings} showAllLabel={config.labels.show_all_players} showLessLabel={config.labels.show_less_players} compact />}
-        {sectionConfig.schedule?.enabled && otherUpcoming.length > 0 && <ModuleCard>
-          <PanelHeader icon={CalendarDays} title={sectionConfig.schedule.label} subtitle={sectionConfig.schedule.subtitle} accent={sectionConfig.schedule.accent} />
-          <div className="space-y-3">{otherUpcoming.map((match) => <SmallMatch key={match.id} match={match} clubs={clubs} competitions={competitions} compact />)}</div>
-        </ModuleCard>}
+
       </aside>
     </div>}
   </div>;

@@ -67,17 +67,23 @@ describe("onglets de la page Diables — données réelles", () => {
       "men:Espoirs U21=Belgium U21",
       "men:U19=Belgium U19",
       "men:U17=Belgium U17",
-      "men:U18=Belgium U18",
       "women:Red Flames=Belgium W",
     ]);
   });
   it("les féminines de jeunes ne sont pas supprimées : elles sont seulement non affichées", () => {
     const hidden = BELGIUM.filter((t) => !isDisplayedNationalTeam(t)).map((t) => t.name);
-    expect(hidden).toEqual(["Belgium U23 W", "Belgium U19 W", "Belgium U17 W", "Belgium U16 W"]);
+    expect(hidden).toEqual(["Belgium U18", "Belgium U23 W", "Belgium U19 W", "Belgium U17 W", "Belgium U16 W"]);
     expect(BELGIUM).toHaveLength(11); // l'entrée n'est jamais modifiée
   });
   it("équipe A : la plus active l'emporte sur le doublon manuel sans match", () => {
     expect(pickNationalTabs(BELGIUM, ACTIVITY).find((t) => t.national_category === "senior" && t.national_gender === "men").id).toBe("bel");
+  });
+  it("masque temporairement U16 et U18 sans modifier leurs données", () => {
+    for (const name of ["Belgium U16", "Belgium U18"]) {
+      const item = team(name, name, { team_type: "national" });
+      expect(isDisplayedNationalTeam(item)).toBe(false);
+      expect(includeRequestedNationalTeam([], item)).toEqual([]);
+    }
   });
   it("annuaire : même règle (ordre et masquage)", () => {
     const followed = BELGIUM.filter((t) => t.national_followed || t.id === "u17w");
@@ -131,6 +137,15 @@ const asideOf = () => {
 const childSources = (el) => el.children.filter((c) => c.type !== "JSXText" || c.value.trim()).map((c) => source.slice(c.range[0], c.range[1]));
 
 describe("page Diables — classement FIFA et ordre des blocs", () => {
+  it("place les prochains rendez-vous avant le classement FIFA et les notes", () => {
+    const blocks = childSources(asideOf());
+    const schedule = blocks.findIndex((block) => block.includes("sectionConfig.schedule?.enabled"));
+    const fifa = blocks.findIndex((block) => block.includes("config.labels.fifa"));
+    const ratings = blocks.findIndex((block) => block.includes("<DiableRatings"));
+    expect(schedule).toBeGreaterThanOrEqual(0);
+    expect(fifa).toBeGreaterThan(schedule);
+    expect(ratings).toBeGreaterThan(schedule);
+  });
   it("affiche le groupe juste après le résultat et avant les statistiques", () => {
     const result = source.indexOf("<FeaturedMatch match={featured}");
     const group = source.indexOf("<NationalGroupStandings teamId={selectedId}");
