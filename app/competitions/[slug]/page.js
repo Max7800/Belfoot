@@ -20,6 +20,7 @@ import { computeStandings } from "@/lib/standings";
 import { rankBelgianStandings } from "@/lib/belgianStandings";
 import { competitionTabLoading, loadCompetitionMatchesStage } from "@/lib/competitionMatchesStage";
 import { isMatchOver } from "@/lib/matchStatus";
+import { knockoutOverview } from "@/lib/knockoutOverview";
 import { isSeasonOver, nextMatchday, upcomingMatches } from "@/lib/matchdays";
 import { competitionPhases, currentInternationalKnockoutPhase, formatCompetitionName, getCompetitionType, isEuropeanClubCompetition, isKnockoutPhase } from "@/lib/competitionType";
 import { competitionPath, resolveCompetitionRoute } from "@/lib/competitionRoutes";
@@ -350,6 +351,7 @@ export default function CompetitionPage() {
   // Journée en cours → journée complète suivante ; reports, annulations et
   // directs bloqués ne retiennent jamais la carte (règle dans lib/matchdays.js).
   const nowMs = Date.now();
+  const knockout = phaseIsKnockout ? knockoutOverview(phaseMatches, nowMs) : null;
   const nextDay = nextMatchday(phaseMatches, nowMs);
   const nextRound = nextDay ? nextDay.round : Infinity;
   const upcoming = nextDay ? nextDay.matches : upcomingMatches(seasonMatches, nowMs);
@@ -507,7 +509,8 @@ export default function CompetitionPage() {
               <Card title={L("cup.currentRound", "Tour sélectionné")} onSee={() => setTab("classement")}>
                 <div className="flex h-full flex-col justify-center rounded-xl border border-accent/15 bg-accent/5 p-4">
                   <div className="text-2xl font-black">{phaseLabel(curPhase) || "—"}</div>
-                  <div className="mt-2 flex gap-4 text-xs text-muted"><span><b className="text-content">{phaseMatches.length}</b> matchs</span><span><b className="text-content">{phaseFinished.length}</b> terminés</span></div>
+                  <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted"><span><b className="text-content">{phaseMatches.length}</b> matchs</span><span><b className="text-content">{phaseFinished.length}</b> terminés</span>{knockout.live.length > 0 && <span className="font-bold text-red-300">{knockout.live.length} en direct</span>}</div>
+                  {phaseMatches.length > 0 && <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Matchs terminés dans ce tour" aria-valuemin={0} aria-valuemax={phaseMatches.length} aria-valuenow={phaseFinished.length}><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, phaseFinished.length / phaseMatches.length * 100)}%` }} /></div>}
                   <p className="mt-3 text-xs text-muted">{L("cup.noPointsShort", "Format à élimination directe, sans classement à points.")}</p>
                 </div>
               </Card>
@@ -557,11 +560,11 @@ export default function CompetitionPage() {
                 </div>
               </Card>
             )}
-            <Card title={phaseIsKnockout ? `${L("comp.results", "Résultats")} — ${curPhase || L("cup.round", "Tour")}` : (lastRound >= 0 ? `${L("comp.results", "Résultats")} — ${L("comp.round", "Journée")} ${lastRound}` : L("comp.results", "Derniers résultats"))} onSee={() => setTab("matchs")}>
-              <div className="space-y-1.5">{lastResults.map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}{lastResults.length === 0 && <p className="text-sm text-muted">—</p>}</div>
+            <Card title={phaseIsKnockout ? `${knockout.live.length ? "En direct et résultats" : L("comp.results", "Résultats")} — ${phaseLabel(curPhase) || L("cup.round", "Tour")}` : (lastRound >= 0 ? `${L("comp.results", "Résultats")} — ${L("comp.round", "Journée")} ${lastRound}` : L("comp.results", "Derniers résultats"))} onSee={() => setTab("matchs")}>
+              <div className="space-y-1.5">{(knockout ? knockout.results : lastResults).map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}{(knockout ? knockout.results : lastResults).length === 0 && <p className="text-sm text-muted">Aucun résultat pour ce tour pour le moment.</p>}</div>
             </Card>
             <Card title={!phaseIsKnockout && Number.isFinite(nextRound) ? `${L("comp.upcoming", "Prochaine journée")} — J${nextRound}` : L("comp.upcoming", "Prochains matchs")} onSee={() => setTab("matchs")} bgKey="upcoming">
-              {upcoming.length ? <div className="space-y-1.5">{upcoming.map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}</div>
+              {(knockout ? knockout.upcoming : upcoming).length ? <div className="space-y-1.5">{(knockout ? knockout.upcoming : upcoming).map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}</div>
                 : <div className="flex flex-col items-center gap-2 py-10 text-muted"><Calendar className="h-6 w-6" /><span className="text-sm">{allFinished ? L("empty.season", "Saison terminée") : L("empty.upcoming", "Aucun match à venir")}</span></div>}
             </Card>
           </div>
