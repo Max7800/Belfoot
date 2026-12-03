@@ -8,6 +8,8 @@ import { slugify } from "@/lib/slugify";
 import { editorialFieldsAfterEdit } from "@/lib/playerIdentity";
 import { auditAdminAction, blockedDeleteText, deleteConfirmationText, deleteImpact, identityChanges, identityConfirmationText, isGuardedDelete, typedConfirmationMatches } from "@/lib/adminGuards";
 import { useSearchParams } from "next/navigation";
+import { editCompetitionWinner, updateWinnerExclusions, validateCompetitionWinners } from "@/lib/competitionWinners";
+import CompetitionWinnerSuggestions from "@/components/admin/CompetitionWinnerSuggestions";
 
 const POS = { Goalkeeper: 0, Defender: 1, Midfielder: 2, Attacker: 3 };
 
@@ -18,6 +20,8 @@ export default function EntityManager({ spec }) {
   const [rows, setRows] = useState([]);
   const [rel, setRel] = useState({});
   const [editing, setEditing] = useState(null);
+  const [originalWinners, setOriginalWinners] = useState(null);
+  const [originalWinnerExclusions, setOriginalWinnerExclusions] = useState(null);
   const [status, setStatus] = useState("idle");
   const [q, setQ] = useState("");
   const [groupFilter, setGroupFilter] = useState("all");
@@ -70,6 +74,10 @@ export default function EntityManager({ spec }) {
   const save = async () => {
     setStatus("saving");
     const row = { ...editing };
+    if (table === "competitions" && row.winners_history != null) {
+      const error = validateCompetitionWinners(row.winners_history);
+      if (error) { setStatus("error"); alert(error); return; }
+    }
     // Champs éditoriaux (ex. nom et photo des joueurs) : une correction manuelle
     // est marquée dans ext pour ne plus être écrasée par les synchronisations.
     if (spec.editorialFields?.length && row.id) {
@@ -89,7 +97,14 @@ export default function EntityManager({ spec }) {
       const name = stored ? rowLabel(rows.find((item) => item.id === row.id) || row) : rowLabel(row);
       if (changes.length && !typedConfirmationMatches(window.prompt(identityConfirmationText(singular, name, changes)), name)) { setStatus("idle"); alert("Nom non confirmé : rien n'a été enregistré."); return; }
     }
-    const { error } = await supabase.from(table).upsert(row);
+    let result;
+    if (table === "competitions" && row.id && originalWinners !== null) {
+      // Ne pas effacer un palmarès modifié pendant que le formulaire était ouvert.
+      row.winners_history_exclusions = updateWinnerExclusions(originalWinners, row.winners_history, originalWinnerExclusions);
+      result = await supabase.from(table).update(row).eq("id", row.id).eq("winners_history", JSON.stringify(originalWinners)).eq("winners_history_exclusions", JSON.stringify(originalWinnerExclusions)).select("id");
+      if (!result.error && !result.data?.length) { setStatus("error"); alert("Le palmarès a changé depuis l'ouverture. Recharge la fiche avant d'enregistrer."); return; }
+    } else result = await supabase.from(table).upsert(row);
+    const { error } = result;
     if (error) { setStatus("error"); alert(error.message); setTimeout(() => setStatus("idle"), 2000); return; }
     if (changes.length) {
       const { error: auditError } = await auditAdminAction(supabase, { action: `${table}.identity.update`, table, id: row.id, meta: { changes } });
@@ -135,7 +150,7 @@ export default function EntityManager({ spec }) {
           {spec.groupBy ? `${relLabelOf(spec.groupBy.relTable, it[spec.groupBy.field])} · ` : ""}{it.position ? it.position + " · " : ""}{hasSource ? (it.locked ? "🔒 manuel" : (it.source || "manual")) : ""}{it.tracked ? " · suivi" : ""}
         </div>
       </div>
-      <button onClick={() => setEditing({ ...it })} className="shrink-0 text-xs text-muted hover:text-content sm:text-sm">Éditer</button>
+      <button onClick={() => { setOriginalWinners(table === "competitions" ? structuredClone(it.winners_history ?? []) : null); setOriginalWinnerExclusions(table === "competitions" ? structuredClone(it.winners_history_exclusions ?? []) : null); setEditing({ ...it }); }} className="shrink-0 text-xs text-muted hover:text-content sm:text-sm">Éditer</button>
       <button onClick={() => remove(it)} className="hidden shrink-0 text-xs text-red-400 sm:block sm:text-sm">Suppr.</button>
     </div>
   );
@@ -151,6 +166,7 @@ export default function EntityManager({ spec }) {
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.map((f) => <Field key={f.key} f={f} value={editing[f.key]} onChange={(v) => setV(f.key, v)} options={rel[f.table]} />)}
+          {table === "competitions" && <CompetitionWinnerSuggestions key={editing.id || "new"} competition={editing} history={editing.winners_history} onAdd={(item) => setV("winners_history", [...(Array.isArray(editing.winners_history) ? editing.winners_history : []), item])} onAddMany={(items) => setV("winners_history", [...(Array.isArray(editing.winners_history) ? editing.winners_history : []), ...items])} />}
         </div>
         {hasSource && (
           <div className="mt-4 rounded-lg border border-line/10 p-3 text-sm">
@@ -282,6 +298,16 @@ function Field({ f, value, onChange, options }) {
       </div>
     ))}<button type="button" onClick={addPhase} className="rounded border border-line/20 px-3 py-1.5 text-xs text-muted hover:text-content">+ Ajouter une phase</button>{Object.keys(obj).length === 0 && <span className="ml-3 text-xs text-muted">Aucune zone : aucun rang ne sera coloré.</span>}</div></div>);
   }
+  if (f.type === "competitionWinners") {
+    const arr = Array.isArray(value) ? value : [];
+    const upd = (index, key, nextValue) => onChange(arr.map((item, i) => i === index ? editCompetitionWinner(item, key, nextValue) : item));
+    return <div className="sm:col-span-2">{label}<p className="mb-2 text-xs text-muted">Une ligne par saison confirmée. Source facultative : lien vers une page fiable. Ne pas renseigner une saison non attribuée.</p><div className="space-y-2">{arr.map((item, index) => <div key={index} className="grid gap-2 rounded-xl border border-line/10 bg-surface/40 p-2 sm:grid-cols-[120px_1fr_1fr_auto]">
+      <input aria-label={`Saison ${index + 1}`} value={item.season || ""} onChange={(e) => upd(index, "season", e.target.value)} placeholder="2025-2026" className={box} />
+      <input aria-label={`Vainqueur ${index + 1}`} value={item.winner || ""} onChange={(e) => upd(index, "winner", e.target.value)} placeholder="Vainqueur" className={box} />
+      <input aria-label={`Source ${index + 1}`} type="url" value={item.source || ""} onChange={(e) => upd(index, "source", e.target.value)} placeholder="Lien source (facultatif)" className={box} />
+      <button type="button" onClick={() => onChange(arr.filter((_, i) => i !== index))} className="rounded px-2 text-red-400 hover:bg-red-500/10">Supprimer</button>
+    </div>)}<button type="button" onClick={() => onChange([...arr, { season: "", winner: "", source: "" }])} className="rounded border border-line/20 px-3 py-1.5 text-xs text-muted hover:text-content">+ Ajouter un vainqueur</button></div></div>;
+  }
   if (f.type === "honours") {
     const arr = Array.isArray(value) ? value : [];
     const upd = (index, key, nextValue) => onChange(arr.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: nextValue } : item));
@@ -297,3 +323,4 @@ function Field({ f, value, onChange, options }) {
   if (f.type === "textarea") return <div>{label}<textarea value={value || ""} onChange={(e) => onChange(e.target.value)} rows={3} className={box} /></div>;
   return <div>{label}<input value={value || ""} onChange={(e) => onChange(e.target.value)} className={box} /></div>;
 }
+

@@ -5,6 +5,7 @@ import { pickContinuableRun } from "@/lib/adminSync";
 import { POST as runPipeline } from "@/app/api/admin/run-pipeline/route";
 import { runJob } from "@/lib/jobs";
 import { runExtraDivisionHistory } from "@/lib/extraDivisionHistory";
+import { runAutomaticCompetitionWinners } from "@/lib/automaticCompetitionWinners";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -31,6 +32,11 @@ export async function GET(request) {
     if (error) throw error;
     const run = pickContinuableRun(runs || [], Date.now());
     if (!run) {
+      const winners = await runAutomaticCompetitionWinners(db);
+      if (winners) {
+        await updateSiteSettings(db, { football_pipeline_continue_last: { at: new Date().toISOString(), idle: true } });
+        return Response.json({ ok: winners.ok, idle: true, winners });
+      }
       // Les imports de fond utilisent uniquement les passages libres ; les
       // reprises demandées restent prioritaires.
       const history = await runExtraDivisionHistory(db, runJob);
