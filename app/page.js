@@ -104,7 +104,7 @@ export default function Home() {
   useEffect(() => {
     let active = true;
     loadAbroadFormData(supabase).then((data) => {
-      if (active) setAbroadForm({ loading: false, error: false, ...buildAbroadForm(data) });
+      if (active) setAbroadForm({ loading: false, error: data.performancesUnavailable, ...buildAbroadForm(data) });
     }).catch(() => { if (active) setAbroadForm({ loading: false, error: true, allForm: [], form: [] }); });
     return () => { active = false; };
   }, []);
