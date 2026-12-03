@@ -8,6 +8,7 @@ import { useRankings } from "@/lib/rankings";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
 import { formatCompetitionName, getCompetitionType, isEuropeanClubCompetition } from "@/lib/competitionType";
 import { competitionPath } from "@/lib/competitionRoutes";
+import { isInternationalQualification } from "@/lib/internationalCompetitionCategory";
 import { useCompetitionHub } from "@/lib/competitionHub";
 import { useLabels } from "@/lib/labels";
 import { supabase } from "@/lib/supabaseClient";
@@ -73,6 +74,7 @@ function CompetitionsContent() {
   const [error, setError] = useState("");
   const requestedPortal = ["national", "europe", "international"].includes(searchParams.get("univers")) ? searchParams.get("univers") : "national";
   const [portal, setPortal] = useState(requestedPortal);
+  const [internationalFilter, setInternationalFilter] = useState("all");
   const rankings = useRankings();
 
   useEffect(() => { setPortal(requestedPortal); }, [requestedPortal]);
@@ -100,7 +102,7 @@ function CompetitionsContent() {
     key: portal,
     title: portal === "national" ? "Compétitions belges" : portal === "europe" ? "Coupes d’Europe" : "Compétitions de sélections",
     subtitle: portal === "national" ? "Championnats et coupe nationale." : portal === "europe" ? "Toutes les équipes engagées, avec les clubs belges mis en évidence." : "Qualifications, Nations League, Euro, Coupe du monde et amicaux.",
-    rows: comps.filter((competition) => competitionScope(competition) === portal),
+    rows: comps.filter((competition) => competitionScope(competition) === portal && (portal !== "international" || internationalFilter !== "qualifications" || isInternationalQualification(competition))),
   }];
 
   return (
@@ -138,6 +140,10 @@ function CompetitionsContent() {
         </div>
       )}
 
+      {portal === "international" && <nav aria-label="Catégories internationales" className="mb-5 flex flex-wrap gap-2">
+        {[["all", "Toutes"], ["qualifications", "Qualifications"]].map(([value, label]) => <button key={value} type="button" onClick={() => setInternationalFilter(value)} aria-pressed={internationalFilter === value} className={`rounded-full border px-4 py-2 text-xs font-bold transition ${internationalFilter === value ? "border-sky-300/60 bg-sky-400/15 text-sky-100" : "border-line/20 text-muted hover:text-white"}`}>{label}</button>)}
+      </nav>}
+
       {loading && <div className="grid gap-4 lg:grid-cols-2"><div className="h-80 animate-pulse rounded-3xl bg-surface" /><div className="h-80 animate-pulse rounded-3xl bg-surface" /></div>}
       {!loading && error && <p className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">Impossible de charger les compétitions : {error}</p>}
       {!loading && !error && comps.length === 0 && <p className="rounded-2xl border border-dashed border-line/20 bg-surface/50 p-8 text-center text-muted">Aucune compétition pour l'instant.</p>}
@@ -147,7 +153,7 @@ function CompetitionsContent() {
           {portal !== "national" && <div className="mb-3"><h2 className="text-lg font-black">{section.title}</h2><p className="mt-1 text-xs text-muted">{section.subtitle}</p></div>}
           <div className="grid gap-4 lg:grid-cols-2">{section.rows.map((competition, index) => <CompetitionCard key={competition.id} competition={competition} index={index} L={L} />)}</div>
         </section>)}
-        {!loading && !error && sections.every((section) => section.rows.length === 0) && <div className="rounded-3xl border border-dashed border-line/20 bg-surface/50 p-10 text-center"><Globe2 className="mx-auto h-8 w-8 text-muted" /><h2 className="mt-3 text-lg font-black">Aucune compétition dans cette catégorie</h2><p className="mt-1 text-sm text-muted">Revenez bientôt.<AdminHint>crée-la dans l’administration puis choisis sa portée dans le champ « Portail ».</AdminHint></p></div>}
+        {!loading && !error && sections.every((section) => section.rows.length === 0) && <div className="rounded-3xl border border-dashed border-line/20 bg-surface/50 p-10 text-center"><Globe2 className="mx-auto h-8 w-8 text-muted" /><h2 className="mt-3 text-lg font-black">{portal === "international" && internationalFilter === "qualifications" ? "Aucune qualification disponible pour le moment" : "Aucune compétition dans cette catégorie"}</h2><p className="mt-1 text-sm text-muted">Revenez bientôt.<AdminHint>crée-la dans l’administration puis choisis sa portée dans le champ « Portail ».</AdminHint></p></div>}
       </div>
     </div>
   );
