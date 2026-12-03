@@ -38,7 +38,7 @@ import { currentSeasonStart, seasonTotals } from "@/lib/belgiansRankings";
 import { isBelgianFollowed } from "@/lib/playerIdentity";
 import { clubNationalLeagues, resolvePlayerCountry, resolvePlayerLeague } from "@/lib/playerSnapshot";
 import { isNationsLeagueCompetition, nationsLeagueGroups } from "@/lib/nationsLeague";
-import { rankHomeCompetitions } from "@/lib/homeCompetitionPriority";
+import { homeCompetitionSeason, rankHomeCompetitions } from "@/lib/homeCompetitionPriority";
 import { homeCompetitionFormat, homeCurrentTournamentPhase } from "@/lib/homeCompetitionFormat";
 import { phaseLabel } from "@/lib/phaseLabels";
 import AdminHint from "@/components/AdminHint";
@@ -96,6 +96,7 @@ export default function Home() {
   const [editorial, setEditorial] = useState({ newsLoading: true, communityLoading: true, newsError: false, communityError: false, news: [], votwSessions: [], topics: [] });
   const [sportError, setSportError] = useState(false);
   const [competitionsReady, setCompetitionsReady] = useState(false);
+  const [liveCompetitionIds, setLiveCompetitionIds] = useState("");
   const [activeCompetitionId, setActiveCompetitionId] = useState("");
   const [homeNationsDivision, setHomeNationsDivision] = useState("A");
 
@@ -158,12 +159,12 @@ export default function Home() {
     const recentMatches = recentMatchResult.data || [];
     const activeCarousel = rankHomeCompetitions(carouselCompetitions.map((competition) => {
       const competitionSeasons = seasonRows.filter((season) => season.competition_id === competition.id);
-      const activeSeason = sortPublicSeasons(competitionSeasons)[0];
-      return { competition, matches: seasonScopedMatches(competitionSeasons, recentMatches.filter((match) => match.competition_id === competition.id), activeSeason?.id) };
+      const competitionMatches = recentMatches.filter((match) => match.competition_id === competition.id);
+      const activeSeason = homeCompetitionSeason(competitionSeasons, competitionMatches, now);
+      return { competition, activeSeason, matches: seasonScopedMatches(competitionSeasons, competitionMatches, activeSeason?.id) };
     }), { now, featuredId: featuredCompetitionId, configuredIds: configuredCompetitionIds.split(",").filter(Boolean) });
-    const [statsRows, ...carouselMatchResults] = await Promise.all([statsPromise, ...activeCarousel.map(({ competition }) => {
+    const [statsRows, ...carouselMatchResults] = await Promise.all([statsPromise, ...activeCarousel.map(({ competition, activeSeason }) => {
       const competitionSeasons = seasonRows.filter((season) => season.competition_id === competition.id);
-      const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       // Saisons existantes mais aucune publiée : aucun match (jamais de campagnes mélangées).
       if (!activeSeason && competitionSeasons.length) return Promise.resolve({ data: [] });
       return readAll(() => {
@@ -199,7 +200,7 @@ export default function Home() {
       players: playerResult.data || [],
       stats: statsRows,
     });
-  })().catch(() => { if (active) { setSportError(true); setData((current) => ({ ...current, loading: false })); } }); return () => { active = false; }; }, [configuredCompetitionIds, featuredCompetitionId]);
+  })().catch(() => { if (active) { setSportError(true); setData((current) => ({ ...current, loading: false })); } }); return () => { active = false; }; }, [configuredCompetitionIds, featuredCompetitionId, liveCompetitionIds]);
 
   const view = useMemo(() => {
     const now = new Date();
@@ -266,8 +267,9 @@ export default function Home() {
     const now = new Date();
     const candidates = data.competitions.filter((competition) => competition.public_visible !== false || allowedIds.has(competition.id)).map((competition) => {
       const competitionSeasons = data.seasons.filter((season) => season.competition_id === competition.id);
-      const activeSeason = sortPublicSeasons(competitionSeasons)[0];
-      const matches = mergeGroupStagePhases(competition, activeSeason?.label, seasonScopedMatches(competitionSeasons, data.matches.filter((match) => match.competition_id === competition.id), activeSeason?.id), { isKnockout: isKnockoutPhase });
+      const competitionMatches = data.matches.filter((match) => match.competition_id === competition.id);
+      const activeSeason = homeCompetitionSeason(competitionSeasons, competitionMatches, now.getTime());
+      const matches = mergeGroupStagePhases(competition, activeSeason?.label, seasonScopedMatches(competitionSeasons, competitionMatches, activeSeason?.id), { isKnockout: isKnockoutPhase });
       return { competition, activeSeason, matches };
     });
     if (allowedIds.has(FOLLOWED_BELGIANS_SLIDE_ID)) candidates.push({
@@ -320,7 +322,7 @@ export default function Home() {
   };
 
   const content = {
-    live: <LiveScoreRibbon config={sectionMap.live} competitions={publicCompetitions} clubs={data.clubs} followedClubIds={followedClubIds} />,
+    live: <LiveScoreRibbon config={sectionMap.live} competitions={publicCompetitions} clubs={data.clubs} followedClubIds={followedClubIds} onLiveCompetitionsChange={setLiveCompetitionIds} />,
     jpl: activeCompetitionSlide ? (
       <div className="overflow-hidden rounded-2xl border border-sky-400/20 bg-[linear-gradient(145deg,rgba(12,31,52,.96),rgba(5,18,34,.96))] shadow-[0_22px_60px_-45px_rgba(56,189,248,.65)]">
         <div className="border-b border-line/10 px-4 py-4 sm:px-5">

@@ -7,6 +7,7 @@ import { isMatchLive } from "@/lib/matchStatus";
 import { supabase } from "@/lib/supabaseClient";
 import { dayWindow, homeDefaultDay, matchesByDay, ribbonViewLabel } from "@/lib/liveDays";
 import { ScoreRow, isBelgiumTeam } from "./ScoreLine";
+import { liveCompetitionKey } from "@/lib/homeCompetitionPriority";
 
 // Bloc « Scores en direct » de l'accueil, refait le 30/10/2026 dans l'esprit de la
 // page Direct (avant : une grande carte vedette, une grille de 4 cartes et « +4
@@ -14,7 +15,7 @@ import { ScoreRow, isBelgiumTeam } from "./ScoreLine";
 const DAYS_BACK = 2;
 const DAYS_AHEAD = 7;
 
-export default function LiveScoreRibbon({ config = {}, competitions = [], clubs: knownClubs = {}, followedClubIds = [] }) {
+export default function LiveScoreRibbon({ config = {}, competitions = [], clubs: knownClubs = {}, followedClubIds = [], onLiveCompetitionsChange }) {
   const [matches, setMatches] = useState([]);
   const [extraClubs, setExtraClubs] = useState({});
   const [latestEvents, setLatestEvents] = useState({});
@@ -34,6 +35,8 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
       supabase.from("matches").select("*").in("competition_id", ids).gte("kickoff", start.toISOString()).lt("kickoff", end.toISOString()).order("kickoff", { ascending: true }),
       supabase.from("matches").select("*").in("competition_id", ids).eq("status", "live"),
     ]);
+    // Informer le carrousel seulement si la lecture des directs a réussi.
+    if (!liveResult.error) onLiveCompetitionsChange?.(liveCompetitionKey(liveResult.data || []));
     const merged = [...new Map([...(windowResult.data || []), ...(liveResult.data || [])].map((match) => [match.id, match])).values()];
     loadedIds.current = new Set(merged.map((match) => match.id));
     setMatches(merged);
@@ -51,7 +54,7 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
       setLatestEvents(next);
     } else setLatestEvents({});
     setLoading(false);
-  }, [competitions, knownClubs]);
+  }, [competitions, knownClubs, onLiveCompetitionsChange]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
