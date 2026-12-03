@@ -9,15 +9,20 @@ import SeasonCalendar from "@/components/football/SeasonCalendar";
 import StandingsTable from "@/components/football/StandingsTable";
 import CompetitionTransfers from "@/components/football/CompetitionTransfers";
 import CupRounds from "@/components/football/CupRounds";
+import FifaU17Fixtures from "@/components/football/FifaU17Fixtures";
+import UefaYouthDraw from "@/components/football/UefaYouthDraw";
 import NationsLeagueStandings from "@/components/football/NationsLeagueStandings";
 import GroupStandings from "@/components/football/GroupStandings";
 import CompetitionHeader from "@/components/football/CompetitionHeader";
 import CompetitionSyncButton from "@/components/football/CompetitionSyncButton";
 import Watermark from "@/components/football/Watermark";
 import { computeStandings } from "@/lib/standings";
+import { rankBelgianStandings } from "@/lib/belgianStandings";
+import { competitionTabLoading, loadCompetitionMatchesStage } from "@/lib/competitionMatchesStage";
 import { isMatchOver } from "@/lib/matchStatus";
+import { knockoutOverview } from "@/lib/knockoutOverview";
 import { isSeasonOver, nextMatchday, upcomingMatches } from "@/lib/matchdays";
-import { competitionPhases, formatCompetitionName, getCompetitionType, isEuropeanClubCompetition, isKnockoutPhase } from "@/lib/competitionType";
+import { competitionPhases, currentInternationalKnockoutPhase, formatCompetitionName, getCompetitionType, isEuropeanClubCompetition, isKnockoutPhase } from "@/lib/competitionType";
 import { competitionPath, resolveCompetitionRoute } from "@/lib/competitionRoutes";
 import { useLabels } from "@/lib/labels";
 import { useTiles } from "@/lib/tiles";
@@ -107,7 +112,8 @@ export default function CompetitionPage() {
   const [transfers, setTransfers] = useState([]);
   const [matchPlayerStats, setMatchPlayerStats] = useState([]);
   const [seasonLoading, setSeasonLoading] = useState(false); const [dataError, setDataError] = useState("");
-  const [phase, setPhase] = useState(null); const [round, setRound] = useState("all");
+  const [matchesReadyFor, setMatchesReadyFor] = useState(null);
+  const [phase, setPhase] = useState(() => searchParams.get("phase")); const [round, setRound] = useState("all");
   const [matchView, setMatchView] = useState("list");
   const matchViewChosen = useRef(false);
   const [selClub, setSelClub] = useState(null); const [posFilter, setPosFilter] = useState("all");
@@ -148,18 +154,30 @@ export default function CompetitionPage() {
     // la compétition lançait un premier chargement complet sans saison, aussitôt
     // abandonné mais payé (29 lectures de joueurs au lieu de 17 en Ligue des champions,
     // 30/10/2026).
-    setSeasons(orderedSeasons); setSeasonLabel(orderedSeasons[0]?.label || "");
+    const requestedSeason = new URL(window.location.href).searchParams.get("season");
+    setSeasons(orderedSeasons); setSeasonLabel(orderedSeasons.find((item) => item.id === requestedSeason)?.label || orderedSeasons[0]?.label || "");
     setUnpublishedSeasons(unpublished);
     setComp(c);
   })().catch(() => setComp(null)); }, [slug]);
 
   const activeSeason = seasons.find((season) => season.label === seasonLabel) || null;
+  const matchLoadKey = comp?.id ? `${comp.id}:${activeSeason?.id || "sans-saison"}` : null;
+  const matchesReady = Boolean(matchLoadKey && matchesReadyFor === matchLoadKey);
+  const { showLoader, showMatchData } = competitionTabLoading({ tab, seasonLoading, matchesReady, dataError });
   // Scores, fins de match et corrections arrivent en direct : classements et groupes sont recalculés.
   useCompetitionMatchUpdates(comp?.id, activeSeason?.id || null, setMatches);
   useEffect(() => { if (!comp?.id || (seasons.length && !activeSeason)) return; let alive = true; (async () => {
-    setSeasonLoading(true); setDataError(""); setMatches([]); setClubsMap({}); setPlayers([]); setPlayerStats([]); setPlayerMemberships([]); setTransfers([]); setMatchPlayerStats([]); setGoalEvents([]); setPhase(null); setRound("all");
-    const seasonMatches = await loadSeasonMatches(supabase, comp.id, activeSeason?.id);
-    const clubMap = await loadClubsForMatches(supabase, seasonMatches);
+    setSeasonLoading(true); setMatchesReadyFor(null); setDataError(""); setMatches([]); setClubsMap({}); setPlayers([]); setPlayerStats([]); setPlayerMemberships([]); setTransfers([]); setMatchPlayerStats([]); setGoalEvents([]); setRound("all");
+    const core = await loadCompetitionMatchesStage({
+      loadMatches: () => loadSeasonMatches(supabase, comp.id, activeSeason?.id),
+      loadClubs: (rows) => loadClubsForMatches(supabase, rows),
+      isCurrent: () => alive,
+      onReady: ({ matches: rows, clubs }) => {
+        setMatches(rows); setClubsMap(clubs); setMatchesReadyFor(matchLoadKey);
+      },
+    });
+    if (!core) return;
+    const { matches: seasonMatches, clubs: clubMap } = core;
     const activeYear = seasonKey(activeSeason?.label);
     // Lectures complètes (lib/readAll.js) : plus de 1 000 lignes en coupe d'Europe.
     // Deux vagues au lieu de cinq lectures en série (11 s sur la Ligue des
@@ -182,6 +200,7 @@ export default function CompetitionPage() {
         ? supabase.from("player_transfers").select("id,player_id,player_name,from_club_id,to_club_id,from_club_name,to_club_name,transfer_date,transfer_type").eq("season_start_year", Number(activeYear)).order("transfer_date", { ascending: false }).limit(100)
         : Promise.resolve({ data: [] }),
     ]);
+    if (!alive) return;
     if (statsResult.error) throw statsResult.error;
     if (membershipResult.error) throw membershipResult.error;
     const statsRows = preferAssignedPlayerStats(statsResult.data || []);
@@ -195,6 +214,7 @@ export default function CompetitionPage() {
       // Matchs terminés ou en cours seulement : un match à venir n'a aucune performance.
       loadMatchStatsForMatches(supabase, seasonMatches.filter((match) => ["finished", "live"].includes(match.status)).map((match) => match.id)),
     ]);
+    if (!alive) return;
     const useEvents = comp.ext?.coverage?.players === false && comp.ext?.coverage?.top_scorers === false && comp.ext?.coverage?.top_assists === false;
     const events = useEvents ? await loadGoalEventsForMatches(supabase, seasonMatches.filter((match) => match.status === "finished").map((match) => match.id)) : [];
     const missingPlayerIds = missingMatchPlayerIds(loadedPlayers, exactMatchStats);
@@ -207,8 +227,8 @@ export default function CompetitionPage() {
     const competitionClubIds = new Set(clubIds);
     const transferRows = transferResult.error ? [] : dedupeTransfers((transferResult.data || []).filter((transfer) => competitionClubIds.has(transfer.from_club_id) || competitionClubIds.has(transfer.to_club_id))).slice(0, 5);
     if (!alive) return;
-    setMatches(seasonMatches); setClubsMap(clubMap); setPlayers(playerRows); setPlayerStats(statsRows); setPlayerMemberships(membershipRows); setTransfers(transferRows); setMatchPlayerStats(exactMatchStats); setGoalEvents(events); setSeasonLoading(false);
-  })().catch((loadError) => { if (alive) { setSeasonLoading(false); setDataError(loadError.message || String(loadError)); } }); return () => { alive = false; }; }, [comp?.id, comp?.ext?.coverage?.players, comp?.ext?.coverage?.top_assists, comp?.ext?.coverage?.top_scorers, activeSeason, seasons.length, unpublishedSeasons]);
+    setPlayers(playerRows); setPlayerStats(statsRows); setPlayerMemberships(membershipRows); setTransfers(transferRows); setMatchPlayerStats(exactMatchStats); setGoalEvents(events); setSeasonLoading(false);
+  })().catch((loadError) => { if (alive) { setSeasonLoading(false); setDataError(loadError.message || String(loadError)); } }); return () => { alive = false; }; }, [comp?.id, comp?.ext?.coverage?.players, comp?.ext?.coverage?.top_assists, comp?.ext?.coverage?.top_scorers, activeSeason, seasons.length, unpublishedSeasons, matchLoadKey]);
 
   const pss = useMemo(() => {
     const activeSeason = seasonKey(seasonLabel);
@@ -224,6 +244,8 @@ export default function CompetitionPage() {
   const seasonMatches = useMemo(() => mergeGroupStagePhases(comp, seasonLabel, matches, { isKnockout: isKnockoutPhase }), [comp, seasonLabel, matches]);
   const phases = useMemo(() => competitionPhases(seasonMatches, competitionType), [seasonMatches, competitionType]);
   const primaryPhase = useMemo(() => {
+    const internationalKnockout = isInternational && isHybrid ? currentInternationalKnockoutPhase(seasonMatches) : null;
+    if (internationalKnockout && phases.includes(internationalKnockout)) return internationalKnockout;
     const def = (isCup ? phases[phases.length - 1] : phases[0]) || null;
     if (!def) return null;
     const played = (ph) => seasonMatches.some((m) => (m.phase || "—") === ph && m.status === "finished" && m.home_score != null);
@@ -238,8 +260,18 @@ export default function CompetitionPage() {
       }
     }
     return best;
-  }, [phases, isCup, seasonMatches]);
+  }, [phases, isCup, isInternational, isHybrid, seasonMatches]);
   const curPhase = phase && phases.includes(phase) ? phase : primaryPhase;
+  // Garder le contexte dans l'adresse : le retour du navigateur retrouve le
+  // même onglet et le même tour, y compris après ouverture d'une fiche match.
+  useEffect(() => {
+    if (!matchesReady || !activeSeason?.id) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    url.searchParams.set("season", activeSeason.id);
+    if (curPhase) url.searchParams.set("phase", curPhase); else url.searchParams.delete("phase");
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [matchesReady, activeSeason?.id, tab, curPhase]);
   const phaseIsKnockout = isCup || (isHybrid && isKnockoutPhase(curPhase));
   const knockoutPhases = useMemo(() => phases.filter(isKnockoutPhase), [phases]);
   const phaseMatches = useMemo(() => seasonMatches.filter((m) => (m.phase || "—") === curPhase), [seasonMatches, curPhase]);
@@ -254,7 +286,7 @@ export default function CompetitionPage() {
   // Un match compte au classement s'il est terminé, OU s'il a un score final et a
   // commencé il y a > 3 h (règle centralisée dans isMatchOver ; le direct reste exclu).
   const phaseFinished = phaseMatches.filter(isMatchOver);
-  const standings = useMemo(() => phaseIsKnockout ? [] : computeStandings(phaseFinished), [phaseFinished, phaseIsKnockout]);
+  const standings = useMemo(() => phaseIsKnockout ? [] : rankBelgianStandings(computeStandings(phaseFinished), phaseFinished, comp, seasonLabel, curPhase), [phaseFinished, phaseIsKnockout, comp, seasonLabel, curPhase]);
   const rounds = useMemo(() => { const seen = new Map(); for (const m of phaseMatches) { const k = m.round_number != null ? String(m.round_number) : (m.round_raw || "?"); if (!seen.has(k)) seen.set(k, { key: k, num: m.round_number, label: m.round_number != null ? `${L("comp.round", "Journée")} ${m.round_number}` : (m.round_raw || "Tour") }); } return [...seen.values()].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)); }, [phaseMatches]);
   const shownMatches = round === "all" ? phaseMatches : phaseMatches.filter((m) => (m.round_number != null ? String(m.round_number) : (m.round_raw || "?")) === round);
   const grouped = useMemo(() => { const g = {}; for (const m of shownMatches) { const k = m.round_number != null ? String(m.round_number) : (m.round_raw || "?"); (g[k] ||= { label: m.round_number != null ? `${L("comp.round", "Journée")} ${m.round_number}` : (m.round_raw || "Tour"), num: m.round_number, items: [] }).items.push(m); } return Object.values(g).sort((a, b) => (a.num ?? 999) - (b.num ?? 999)); }, [shownMatches]);
@@ -319,6 +351,7 @@ export default function CompetitionPage() {
   // Journée en cours → journée complète suivante ; reports, annulations et
   // directs bloqués ne retiennent jamais la carte (règle dans lib/matchdays.js).
   const nowMs = Date.now();
+  const knockout = phaseIsKnockout ? knockoutOverview(phaseMatches, nowMs) : null;
   const nextDay = nextMatchday(phaseMatches, nowMs);
   const nextRound = nextDay ? nextDay.round : Infinity;
   const upcoming = nextDay ? nextDay.matches : upcomingMatches(seasonMatches, nowMs);
@@ -452,7 +485,7 @@ export default function CompetitionPage() {
       <SeasonNotice unpublished={unpublishedSeasons} season={activeSeason} matchCount={matches.length} loading={seasonLoading} error={dataError} />
       {dataError && <p className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">Impossible de charger les données de cette saison : {dataError}</p>}
       {partialCompetition && <p className="mb-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100"><b>Données partielles.</b> Seuls les matchs de la sélection belge sont disponibles pour le moment ; le classement et le tableau complets arriveront prochainement.<AdminHint>lancer la synchronisation de base de cette compétition.</AdminHint></p>}
-      {seasonLoading && <div className="h-72 animate-pulse rounded-3xl bg-surface" />}
+      {showLoader && <div className="h-72 animate-pulse rounded-3xl bg-surface" />}
 
       {!seasonLoading && tab === "overview" && (
         <div className="space-y-6">
@@ -476,7 +509,8 @@ export default function CompetitionPage() {
               <Card title={L("cup.currentRound", "Tour sélectionné")} onSee={() => setTab("classement")}>
                 <div className="flex h-full flex-col justify-center rounded-xl border border-accent/15 bg-accent/5 p-4">
                   <div className="text-2xl font-black">{phaseLabel(curPhase) || "—"}</div>
-                  <div className="mt-2 flex gap-4 text-xs text-muted"><span><b className="text-content">{phaseMatches.length}</b> matchs</span><span><b className="text-content">{phaseFinished.length}</b> terminés</span></div>
+                  <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted"><span><b className="text-content">{phaseMatches.length}</b> matchs</span><span><b className="text-content">{phaseFinished.length}</b> terminés</span>{knockout.live.length > 0 && <span className="font-bold text-red-300">{knockout.live.length} en direct</span>}</div>
+                  {phaseMatches.length > 0 && <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Matchs terminés dans ce tour" aria-valuemin={0} aria-valuemax={phaseMatches.length} aria-valuenow={phaseFinished.length}><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, phaseFinished.length / phaseMatches.length * 100)}%` }} /></div>}
                   <p className="mt-3 text-xs text-muted">{L("cup.noPointsShort", "Format à élimination directe, sans classement à points.")}</p>
                 </div>
               </Card>
@@ -526,11 +560,11 @@ export default function CompetitionPage() {
                 </div>
               </Card>
             )}
-            <Card title={phaseIsKnockout ? `${L("comp.results", "Résultats")} — ${curPhase || L("cup.round", "Tour")}` : (lastRound >= 0 ? `${L("comp.results", "Résultats")} — ${L("comp.round", "Journée")} ${lastRound}` : L("comp.results", "Derniers résultats"))} onSee={() => setTab("matchs")}>
-              <div className="space-y-1.5">{lastResults.map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}{lastResults.length === 0 && <p className="text-sm text-muted">—</p>}</div>
+            <Card title={phaseIsKnockout ? `${knockout.live.length ? "En direct et résultats" : L("comp.results", "Résultats")} — ${phaseLabel(curPhase) || L("cup.round", "Tour")}` : (lastRound >= 0 ? `${L("comp.results", "Résultats")} — ${L("comp.round", "Journée")} ${lastRound}` : L("comp.results", "Derniers résultats"))} onSee={() => setTab("matchs")}>
+              <div className="space-y-1.5">{(knockout ? knockout.results : lastResults).map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}{(knockout ? knockout.results : lastResults).length === 0 && <p className="text-sm text-muted">Aucun résultat pour ce tour pour le moment.</p>}</div>
             </Card>
             <Card title={!phaseIsKnockout && Number.isFinite(nextRound) ? `${L("comp.upcoming", "Prochaine journée")} — J${nextRound}` : L("comp.upcoming", "Prochains matchs")} onSee={() => setTab("matchs")} bgKey="upcoming">
-              {upcoming.length ? <div className="space-y-1.5">{upcoming.map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}</div>
+              {(knockout ? knockout.upcoming : upcoming).length ? <div className="space-y-1.5">{(knockout ? knockout.upcoming : upcoming).map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}</div>
                 : <div className="flex flex-col items-center gap-2 py-10 text-muted"><Calendar className="h-6 w-6" /><span className="text-sm">{allFinished ? L("empty.season", "Saison terminée") : L("empty.upcoming", "Aucun match à venir")}</span></div>}
             </Card>
           </div>
@@ -581,8 +615,9 @@ export default function CompetitionPage() {
         </div>
       )}
 
-      {!seasonLoading && tab === "matchs" && (
+      {showMatchData && tab === "matchs" && (
         <div>
+          <div className="mb-4"><FifaU17Fixtures enabled={comp?.id === "d7088941-8ca5-4d6f-aa3d-c3724d44ba2b" && seasonLabel === "2026-2027"} matches={seasonMatches} clubs={clubsMap} /></div>
           <PhaseChips />
           <div className="mb-4 flex sm:justify-end"><div className="inline-flex w-full rounded-xl border border-line/10 bg-surface p-1 sm:w-auto"><button onClick={() => chooseMatchView("calendar")} className={`order-1 flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold sm:order-2 sm:flex-none sm:py-1.5 ${matchView === "calendar" ? "bg-accent text-white" : "text-muted hover:text-content"}`}><CalendarDays className="h-3.5 w-3.5" />Calendrier</button><button onClick={() => chooseMatchView("list")} className={`order-2 flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold sm:order-1 sm:flex-none sm:py-1.5 ${matchView === "list" ? "bg-accent text-white" : "text-muted hover:text-content"}`}><List className="h-3.5 w-3.5" />Liste</button></div></div>
           {matchView === "calendar" ? <SeasonCalendar matches={phaseMatches} clubs={clubsMap} selectedRound={round} onRoundChange={setRound} /> : <>
@@ -594,7 +629,8 @@ export default function CompetitionPage() {
         </div>
       )}
 
-      {!seasonLoading && tab === "classement" && (partialCompetition
+      {showMatchData && tab === "classement" && <div className="mb-4 space-y-4"><FifaU17Fixtures enabled={comp?.id === "d7088941-8ca5-4d6f-aa3d-c3724d44ba2b" && seasonLabel === "2026-2027"} matches={seasonMatches} clubs={clubsMap} /><UefaYouthDraw competition={comp} season={seasonLabel} /></div>}
+      {showMatchData && tab === "classement" && (partialCompetition
         ? <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-6 text-center"><div className="font-black text-amber-200">Classement indisponible pour le moment</div><p className="mt-2 text-sm text-muted">Il sera affiché dès que toutes les équipes et tous les matchs seront disponibles.<AdminHint>lancer la synchronisation complète et contrôlée depuis l’administration.</AdminHint></p></div>
         : isNationsLeague && nationsGroups.length
         ? <div className="space-y-7"><NationsLeagueStandings groups={nationsGroups} clubs={clubsMap} division={nationsDivision} onDivisionChange={setNationsDivision} />{knockoutPhases.length > 0 && <section><h2 className="mb-3 text-sm font-black uppercase tracking-wider text-muted">Phase finale et barrages</h2><CupRounds highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} matches={seasonMatches} clubs={clubsMap} phases={knockoutPhases} activePhase={knockoutPhases.includes(curPhase) ? curPhase : knockoutPhases[0]} onPhaseChange={(next) => { setPhase(next); setRound("all"); }} L={L} /></section>}</div>
@@ -606,7 +642,7 @@ export default function CompetitionPage() {
             : (groupTables.length ? <GroupStandings groups={groupTables} clubs={clubsMap} entityLabel={isInternational ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubsMap} zones={zones} L={L} entityLabel={isInternational ? "Sélection" : null} highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} />)}</div>
           : <div><PhaseChips />{groupTables.length ? <GroupStandings groups={groupTables} clubs={clubsMap} entityLabel={isInternational ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubsMap} zones={zones} L={L} entityLabel={isInternational ? "Sélection" : null} highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} />}</div>)}
 
-      {!seasonLoading && tab === "clubs" && (
+      {showMatchData && tab === "clubs" && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {clubsList.map((c) => { const belgian = europeanClubCompetition && String(c.ext?.country || "").toLowerCase() === "belgium"; return <Link key={c.id} href={clubHref(c.id)} className={`flex items-center gap-3 rounded-xl border bg-surface p-3 transition hover:border-accent/40 ${belgian ? "border-amber-300/35 ring-1 ring-amber-300/10" : "border-line/10"}`}>{c.logo_url && <img src={c.logo_url} className="h-8 w-8 object-contain" alt="" />}<span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>{belgian && <span className="shrink-0 rounded-full bg-amber-300/10 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-amber-200">🇧🇪 Belge</span>}</Link>; })}
           {clubsList.length === 0 && <p className="text-muted">{isInternational ? "Aucune sélection." : L("empty.clubs", "Aucun club.")}</p>}

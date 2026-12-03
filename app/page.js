@@ -23,6 +23,7 @@ import { useHomeConfig } from "@/lib/homeSections";
 import { useBelgiansAbroadConfig } from "@/lib/belgiansAbroad";
 import { buildAbroadForm, loadAbroadFormData } from "@/lib/abroadForm";
 import { computeStandings } from "@/lib/standings";
+import { rankBelgianStandings } from "@/lib/belgianStandings";
 import { supabase } from "@/lib/supabaseClient";
 import { readAll } from "@/lib/readAll";
 import { seasonScopedMatches, sortPublicSeasons } from "@/lib/publicSeasons";
@@ -38,7 +39,8 @@ import { isBelgianFollowed } from "@/lib/playerIdentity";
 import { clubNationalLeagues, resolvePlayerCountry, resolvePlayerLeague } from "@/lib/playerSnapshot";
 import { isNationsLeagueCompetition, nationsLeagueGroups } from "@/lib/nationsLeague";
 import { rankHomeCompetitions } from "@/lib/homeCompetitionPriority";
-import { homeCompetitionFormat } from "@/lib/homeCompetitionFormat";
+import { homeCompetitionFormat, homeCurrentTournamentPhase } from "@/lib/homeCompetitionFormat";
+import { phaseLabel } from "@/lib/phaseLabels";
 import AdminHint from "@/components/AdminHint";
 
 const normal = (value) => String(value || "").trim().toLocaleLowerCase("fr");
@@ -152,15 +154,13 @@ export default function Home() {
     const seasonRows = seasonResult.data || [];
     const requestedIds = new Set(configuredCompetitionIds.split(",").filter(Boolean));
     if (featuredCompetitionId) requestedIds.add(featuredCompetitionId);
-    const carouselCompetitions = requestedIds.size
-      ? competitionRows.filter((competition) => requestedIds.has(competition.id))
-      : competitionRows.filter((competition) => competition.public_visible !== false);
+    const carouselCompetitions = competitionRows.filter((competition) => competition.public_visible !== false || requestedIds.has(competition.id));
     const recentMatches = recentMatchResult.data || [];
     const activeCarousel = rankHomeCompetitions(carouselCompetitions.map((competition) => {
       const competitionSeasons = seasonRows.filter((season) => season.competition_id === competition.id);
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       return { competition, matches: seasonScopedMatches(competitionSeasons, recentMatches.filter((match) => match.competition_id === competition.id), activeSeason?.id) };
-    }), { now, featuredId: featuredCompetitionId });
+    }), { now, featuredId: featuredCompetitionId, configuredIds: configuredCompetitionIds.split(",").filter(Boolean) });
     const [statsRows, ...carouselMatchResults] = await Promise.all([statsPromise, ...activeCarousel.map(({ competition }) => {
       const competitionSeasons = seasonRows.filter((season) => season.competition_id === competition.id);
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
@@ -234,7 +234,7 @@ export default function Home() {
     leagueMatches.forEach((match) => phaseCounts.set(match.phase || "—", (phaseCounts.get(match.phase || "—") || 0) + 1));
     const primaryPhase = [...phaseCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
     const primaryMatches = leagueMatches.filter((match) => (match.phase || "—") === primaryPhase);
-    const standings = computeStandings(primaryMatches.filter((match) => match.status === "finished" && match.home_score != null && match.away_score != null));
+    const standings = rankBelgianStandings(computeStandings(primaryMatches.filter((match) => match.status === "finished" && match.home_score != null && match.away_score != null)), primaryMatches.filter((match) => match.status === "finished" && match.home_score != null && match.away_score != null), league, activeSeason?.label, primaryPhase);
     const leagueRecent = primaryMatches.filter((match) => match.status === "finished").sort((a, b) => new Date(b.kickoff || 0) - new Date(a.kickoff || 0)).slice(0, 5);
     const leagueUpcoming = primaryMatches.filter((match) => match.status !== "finished" && new Date(match.kickoff || 0) >= now).sort((a, b) => new Date(a.kickoff || 0) - new Date(b.kickoff || 0)).slice(0, 5);
 
@@ -264,7 +264,7 @@ export default function Home() {
     const allowedIds = new Set(configuredIds.length ? configuredIds : publicCompetitions.map((competition) => competition.id));
     if (featuredId) allowedIds.add(featuredId);
     const now = new Date();
-    const candidates = data.competitions.filter((competition) => allowedIds.has(competition.id)).map((competition) => {
+    const candidates = data.competitions.filter((competition) => competition.public_visible !== false || allowedIds.has(competition.id)).map((competition) => {
       const competitionSeasons = data.seasons.filter((season) => season.competition_id === competition.id);
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       const matches = mergeGroupStagePhases(competition, activeSeason?.label, seasonScopedMatches(competitionSeasons, data.matches.filter((match) => match.competition_id === competition.id), activeSeason?.id), { isKnockout: isKnockoutPhase });
@@ -274,7 +274,7 @@ export default function Home() {
       competition: { id: FOLLOWED_BELGIANS_SLIDE_ID, name: "Matchs des Belges suivis", position: 998 },
       matches: view.watched.map(({ match }) => match), kind: "belgians",
     });
-    return rankHomeCompetitions(candidates, { now: now.getTime(), featuredId }).map(({ competition, activeSeason, matches, kind }) => {
+    return rankHomeCompetitions(candidates, { now: now.getTime(), featuredId, configuredIds }).map(({ competition, activeSeason, matches, kind }) => {
       if (kind === "belgians") return {
         competition, href: "/matchs", kind, activeSeason: null, standings: [], recent: [],
         upcoming: view.watched.map(({ match }) => match).slice(0, 5),
@@ -282,8 +282,10 @@ export default function Home() {
       };
       const phaseCounts = new Map();
       matches.forEach((match) => { const phase = match.phase || match.round_raw || "—"; phaseCounts.set(phase, (phaseCounts.get(phase) || 0) + 1); });
-      const { cup, groupPhase, leaguePhase, knockout } = homeCompetitionFormat(competition, matches);
-      const primaryPhase = groupPhase || leaguePhase || [...phaseCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+      const { cup, groupPhase, leaguePhase, knockout: knockoutOnly } = homeCompetitionFormat(competition, matches);
+      const currentKnockoutPhase = homeCurrentTournamentPhase(competition, matches, now.getTime());
+      const knockout = knockoutOnly || Boolean(currentKnockoutPhase);
+      const primaryPhase = currentKnockoutPhase || groupPhase || leaguePhase || [...phaseCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
       const nationsLeague = isNationsLeagueCompetition(competition);
       const displayMatches = knockout || nationsLeague ? matches : (primaryPhase ? matches.filter((match) => (match.phase || match.round_raw || "—") === primaryPhase) : matches);
       const scheduleMatches = cup ? matches : displayMatches;
@@ -292,12 +294,14 @@ export default function Home() {
         competition,
         href: competitionPath(competition),
         knockout,
+        currentKnockoutPhase,
+        currentKnockoutMatches: currentKnockoutPhase ? matches.filter((match) => match.phase === currentKnockoutPhase).sort((a, b) => new Date(a.kickoff || 0) - new Date(b.kickoff || 0)).slice(0, 5) : [],
         groupPhase,
         nationsLeague,
         nationsGroups: nationsLeague ? nationsLeagueGroups(competition, activeSeason?.label, matches, data.clubs) : [],
         groups: knockout || nationsLeague ? [] : phaseGroups(competition, activeSeason?.label, displayMatches, data.clubs),
         activeSeason,
-        standings: knockout || groupPhase ? [] : computeStandings(displayMatches.filter((match) => isMatchOver(match, now) && match.away_score != null)),
+        standings: knockout || groupPhase ? [] : rankBelgianStandings(computeStandings(displayMatches.filter((match) => isMatchOver(match, now) && match.away_score != null)), displayMatches.filter((match) => isMatchOver(match, now) && match.away_score != null), competition, activeSeason?.label, primaryPhase),
         recent: finished.sort((a, b) => new Date(b.kickoff || 0) - new Date(a.kickoff || 0)).slice(0, 5),
         upcoming: scheduleMatches.filter((match) => match.status !== "finished" && new Date(match.kickoff || 0) >= now).sort((a, b) => new Date(a.kickoff || 0) - new Date(b.kickoff || 0)).slice(0, 5),
       };
@@ -332,7 +336,7 @@ export default function Home() {
           <Link href={activeCompetitionSlide.href} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-sky-300/30 bg-sky-300/[0.07] px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition hover:border-sky-300/60 sm:hidden">{activeCompetitionSlide.kind === "belgians" ? "Voir les matchs" : (sectionMap.jpl?.action || "Voir la compétition")}<ArrowRight className="h-3 w-3" /></Link>
         </div>
         <div className="grid lg:grid-cols-3">
-          {activeCompetitionSlide.kind === "belgians" ? <div className="p-4"><div className="mb-3 text-sm font-black">À suivre cette semaine</div><p className="text-xs leading-5 text-muted">Une vue rapide des rencontres des clubs où évoluent les Belges suivis par Belfoot.</p><Link href="/belges-a-l-etranger" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-300">Voir les joueurs<ArrowRight className="h-3.5 w-3.5" /></Link></div> : activeCompetitionSlide.knockout ? <div className="p-4"><div className="mb-3 flex items-center gap-2 text-sm font-black"><Trophy className="h-4 w-4 text-amber-300" />Élimination directe</div><p className="text-xs leading-5 text-muted">Les rencontres sont présentées tour par tour : aucun faux classement n'est calculé pour cette coupe.</p><Link href={activeCompetitionSlide.href} className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-300">Voir tous les tours<ArrowRight className="h-3.5 w-3.5" /></Link></div> : activeCompetitionSlide.nationsLeague ? <div className="p-4"><div className="mb-3 text-sm font-black">Classement par groupe</div><NationsLeagueStandings groups={activeCompetitionSlide.nationsGroups} clubs={data.clubs} division={homeNationsDivision} onDivisionChange={setHomeNationsDivision} compact /></div> : activeCompetitionSlide.groups?.length ? <div className="p-4"><div className="mb-3 text-sm font-black">Classement par groupe</div><GroupStandings groups={activeCompetitionSlide.groups} clubs={data.clubs} entityLabel={activeCompetitionSlide.competition.competition_scope === "international" ? "Sélection" : null} compact /></div> : <Link href={`${activeCompetitionSlide.href}?tab=classement`} className="p-4 transition hover:bg-white/[0.025]"><div className="mb-3 text-sm font-black">Classement <span className="text-muted">(Top 5)</span></div><div className="divide-y divide-line/10">{activeCompetitionSlide.standings.slice(0, 5).map((row, index) => <div key={row.club} className="flex items-center gap-2 py-2"><span className="w-5 text-center text-xs text-muted">{index + 1}</span>{data.clubs[row.club]?.logo_url && <img src={data.clubs[row.club].logo_url} className="h-5 w-5 object-contain" alt="" />}<span className="min-w-0 flex-1 truncate text-xs font-semibold">{data.clubs[row.club]?.name || "—"}</span><b className="text-xs">{row.pts}</b></div>)}{!activeCompetitionSlide.standings.length && <p className="py-2 text-xs text-muted">Classement non disponible pour ce format.</p>}</div></Link>}
+          {activeCompetitionSlide.kind === "belgians" ? <div className="p-4"><div className="mb-3 text-sm font-black">À suivre cette semaine</div><p className="text-xs leading-5 text-muted">Une vue rapide des rencontres des clubs où évoluent les Belges suivis par Belfoot.</p><Link href="/belges-a-l-etranger" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-300">Voir les joueurs<ArrowRight className="h-3.5 w-3.5" /></Link></div> : activeCompetitionSlide.knockout ? <div className="p-4"><div className="mb-3 flex items-center gap-2 text-sm font-black"><Trophy className="h-4 w-4 text-amber-300" />{activeCompetitionSlide.currentKnockoutPhase ? phaseLabel(activeCompetitionSlide.currentKnockoutPhase) : "Élimination directe"}</div>{activeCompetitionSlide.currentKnockoutMatches?.length ? <div className="space-y-1.5">{activeCompetitionSlide.currentKnockoutMatches.map((match) => <MatchRow key={match.id} m={match} clubs={data.clubs} href={`/matchs/${match.id}`} compact />)}</div> : <p className="text-xs leading-5 text-muted">Les rencontres sont présentées tour par tour.</p>}<Link href={activeCompetitionSlide.href} className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-300">Voir tous les tours<ArrowRight className="h-3.5 w-3.5" /></Link></div> : activeCompetitionSlide.nationsLeague ? <div className="p-4"><div className="mb-3 text-sm font-black">Classement par groupe</div><NationsLeagueStandings groups={activeCompetitionSlide.nationsGroups} clubs={data.clubs} division={homeNationsDivision} onDivisionChange={setHomeNationsDivision} compact /></div> : activeCompetitionSlide.groups?.length ? <div className="p-4"><div className="mb-3 text-sm font-black">Classement par groupe</div><GroupStandings groups={activeCompetitionSlide.groups} clubs={data.clubs} entityLabel={activeCompetitionSlide.competition.competition_scope === "international" ? "Sélection" : null} compact /></div> : <Link href={`${activeCompetitionSlide.href}?tab=classement`} className="p-4 transition hover:bg-white/[0.025]"><div className="mb-3 text-sm font-black">Classement <span className="text-muted">(Top 5)</span></div><div className="divide-y divide-line/10">{activeCompetitionSlide.standings.slice(0, 5).map((row, index) => <div key={row.club} className="flex items-center gap-2 py-2"><span className="w-5 text-center text-xs text-muted">{index + 1}</span>{data.clubs[row.club]?.logo_url && <img src={data.clubs[row.club].logo_url} className="h-5 w-5 object-contain" alt="" />}<span className="min-w-0 flex-1 truncate text-xs font-semibold">{data.clubs[row.club]?.name || "—"}</span><b className="text-xs">{row.pts}</b></div>)}{!activeCompetitionSlide.standings.length && <p className="py-2 text-xs text-muted">Classement non disponible pour ce format.</p>}</div></Link>}
           <div className="border-t border-line/10 p-4 lg:border-l lg:border-t-0">{activeCompetitionSlide.kind === "belgians" ? <><div className="mb-3 text-sm font-black">Belges concernés</div><div className="space-y-2">{activeCompetitionSlide.players.map((item) => <Link key={item.player.id} href={`/players/${item.player.id}`} className="flex items-center gap-2 rounded-lg p-1 transition hover:bg-white/[0.03]"><PlayerPhoto player={item.player} className="h-8 w-8 rounded-lg" /><span className="min-w-0"><span className="block truncate text-xs font-bold">{item.player.name}</span><span className="block truncate text-[10px] text-muted">{item.club?.name}</span></span></Link>)}{!activeCompetitionSlide.players.length && <p className="text-xs text-muted">Aucun joueur concerné pour le moment.</p>}</div></> : <><div className="mb-3 text-sm font-black">Derniers résultats</div><div className="space-y-1.5">{activeCompetitionSlide.recent.map((match) => <MatchRow key={match.id} m={match} clubs={data.clubs} href={`/matchs/${match.id}`} compact />)}{!activeCompetitionSlide.recent.length && <p className="text-xs text-muted">Aucun résultat disponible.</p>}</div></>}</div>
           <div className="border-t border-line/10 p-4 lg:border-l lg:border-t-0"><div className="mb-3 text-sm font-black">Prochains matchs</div><div className="space-y-1.5">{activeCompetitionSlide.upcoming.map((match) => <MatchRow key={match.id} m={match} clubs={data.clubs} href={`/matchs/${match.id}`} compact />)}{!activeCompetitionSlide.upcoming.length && <p className="text-xs text-muted">Aucun match programmé.</p>}</div></div>
         </div>

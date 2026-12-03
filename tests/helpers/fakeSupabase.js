@@ -109,7 +109,14 @@ export function createFakeSupabase(seed = {}, { maxRows = 1000, rpc = {}, unique
       update(payload) { state.op = "update"; state.payload = payload; return builder; },
       delete() { state.op = "delete"; return builder; },
       upsert(payload, options = {}) { state.op = "upsert"; state.payload = payload; state.options = options; return builder; },
-      eq(column, value) { state.filters.push((row) => readColumn(row, column) === value); return builder; },
+      eq(column, value) {
+        // Jointure `club:clubs!inner(...)` utilisée pour les convocations de
+        // match : les colonnes filtrées viennent du club référencé.
+        state.filters.push((row) => column.startsWith("club.") && name === "match_player_stats"
+          ? readColumn(table("clubs").find((club) => club.id === row.club_id) || {}, column.slice(5)) === value
+          : readColumn(row, column) === value);
+        return builder;
+      },
       neq(column, value) { state.filters.push((row) => readColumn(row, column) !== value); return builder; },
       in(column, values) { const set = new Set(values); state.filters.push((row) => set.has(readColumn(row, column))); return builder; },
       is(column, value) { state.filters.push((row) => (value === null ? readColumn(row, column) === null || readColumn(row, column) === undefined : readColumn(row, column) === value)); return builder; },

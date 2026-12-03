@@ -22,6 +22,24 @@ describe("detectNewCampaign", () => {
     expect(detectNewCampaign({ competition: U21, league: { seasons: [{ year: "x", current: true }] } }).label).toBeUndefined();
     expect(detectNewCampaign({ competition: U21, league: null }).label).toBeUndefined();
   });
+  it("repère une édition future datée lorsque l'ancienne est terminée", () => {
+    const now = Date.parse("2026-12-02T12:00:00Z");
+    const league = { seasons: [
+      { year: 2024, current: true, end: "2024-07-14" },
+      { year: 2027, current: false, start: "2027-03-01", end: "2027-11-30" },
+    ] };
+    expect(detectNewCampaign({ competition: { ...U21, ext: {} }, league, now })).toMatchObject({ label: "2027-2028", year: "2027" });
+    league.seasons[0].end = "2027-01-01";
+    expect(detectNewCampaign({ competition: U21, league, now })).toMatchObject({ label: "2024-2025", year: "2024" });
+  });
+  it("ne devine pas une date ou une saison future ambiguë", () => {
+    const now = Date.parse("2026-12-02T12:00:00Z");
+    const dated = { year: 2027, start: "2027-03-01", end: "2027-11-30", current: false };
+    expect(detectNewCampaign({ league: { seasons: [{ ...dated, end: null }] }, now }).label).toBeUndefined();
+    expect(detectNewCampaign({ league: { seasons: [{ ...dated, start: "2027-02-31" }] }, now }).label).toBeUndefined();
+    expect(detectNewCampaign({ league: { seasons: [dated, { ...dated, year: 2028 }] }, now }).skip).toMatch(/plusieurs saisons futures/);
+    expect(detectNewCampaign({ league: { seasons: [{ ...dated, current: true }, { ...dated, current: true }] }, now }).skip).toMatch(/plusieurs saisons/);
+  });
 });
 
 describe("rolloverEligibility", () => {
@@ -100,6 +118,18 @@ describe("job football.campaign-rollover", () => {
     expect(settings.autre).toEqual({ garde: true });
     expect(db.rows("matches").filter((m) => m.season_id === season.id)).toHaveLength(2);
     expect(detail).toMatch(/PRÊTE/);
+  });
+
+  it("prépare la prochaine édition datée sans remplacer la saison active", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    try {
+      registerProvider({ key: "apifootball", async fetchLeagueSeasons() { return { seasons: [{ year: 2024, current: true, end: "2024-07-14" }, { year: 2027, current: false, start: "2027-03-01", end: "2027-11-30" }] }; }, async fetchMatches() { return [fixture(1, "1", "2"), fixture(2, "2", "3")]; } });
+      const db = seed();
+      const result = await rolloverJob.run({ db, competitionId: "c-850" });
+      expect(result.meta).toMatchObject({ label: "2027-2028" });
+      expect(db.rows("seasons").find((season) => season.id === "s-27").public_active).toBe(true);
+    } finally { vi.useRealTimers(); }
   });
 
   it("campagne annoncée « en cours » mais terminée : un seul appel, ni plan ni import", async () => {

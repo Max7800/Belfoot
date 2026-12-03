@@ -117,9 +117,9 @@ describe("bail : cohérence avec les durées maximales des routes", () => {
     const routes = [];
     const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) walk(full); else if (entry.name === "route.js") routes.push(full); } };
     walk(root);
-    const executing = routes.filter((file) => /runJob\(|writeOwnedPipeline|from\("pipeline_runs"\)\.(update|insert)/.test(fs.readFileSync(file, "utf8")));
+    const executing = routes.filter((file) => /runJob\(|runExtraDivisionHistory\(|writeOwnedPipeline|from\("pipeline_runs"\)\.(update|insert)/.test(fs.readFileSync(file, "utf8")));
     expect(executing.map((file) => path.relative(root, file).replace(/\\/g, "/")).sort()).toEqual([
-      "admin/pipeline-dismiss/route.js", "admin/run-job/route.js", "admin/run-pipeline/route.js", "cron/competition-refresh/route.js", "cron/jpl-history/route.js", "cron/live-window/route.js", "cron/national-refresh/route.js", "jobs/[key]/route.js",
+      "admin/pipeline-dismiss/route.js", "admin/run-job/route.js", "admin/run-pipeline/route.js", "cron/competition-refresh/route.js", "cron/jpl-history/route.js", "cron/live-window/route.js", "cron/national-refresh/route.js", "cron/pipeline-continue/route.js", "jobs/[key]/route.js",
     ]);
     for (const file of executing) {
       const declared = fs.readFileSync(file, "utf8").match(/export const maxDuration = (\d+);/);
