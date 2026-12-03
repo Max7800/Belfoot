@@ -32,7 +32,7 @@ import { isKnockoutPhase } from "@/lib/competitionType";
 import { isMatchOver } from "@/lib/matchStatus";
 import GroupStandings from "@/components/football/GroupStandings";
 import { PUBLIC_MATCH_FIELDS, loadPlayerStatsForPlayers } from "@/lib/publicFootballData";
-import { readFollowedPlayers, readOverviewCompetitions } from "@/lib/footballOverviewReads";
+import { readFollowedPlayers, readOverviewCompetitions, readOverviewSeasons } from "@/lib/footballOverviewReads";
 import { preferAssignedPlayerStats } from "@/lib/playerStats";
 import { currentSeasonStart, seasonTotals } from "@/lib/belgiansRankings";
 import { isBelgianFollowed } from "@/lib/playerIdentity";
@@ -144,7 +144,7 @@ export default function Home() {
     const [recentMatchResult, competitionResult, seasonResult, playerResult] = await Promise.all([
       recentMatchesPromise,
       competitionPromise,
-      supabase.from("seasons").select("*"),
+      readOverviewSeasons(supabase),
       readFollowedPlayers(supabase),
     ]);
     const firstError = [recentMatchResult, competitionResult, seasonResult, playerResult].find((result) => result.error);

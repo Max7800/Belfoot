@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readFollowedPlayers, readOverviewCompetitions } from "@/lib/footballOverviewReads";
+import { readFollowedPlayers, readOverviewCompetitions, readOverviewSeasons } from "@/lib/footballOverviewReads";
 
 describe("lectures partagées de l'accueil", () => {
   it("partage les joueurs simultanément demandés, puis relit après résolution", async () => {
@@ -20,4 +20,15 @@ describe("lectures partagées de l'accueil", () => {
     await Promise.all([readFollowedPlayers(db), readOverviewCompetitions(db)]);
     expect(db.from.mock.calls.map((args) => args[0])).toEqual(["players", "competitions"]);
   });
+});
+
+it("charge aussi les saisons publiées situées après les 1000 premières lignes", async () => {
+  const seasons = Array.from({ length: 1000 }, (_, i) => ({ id: String(i).padStart(4, "0"), competition_id: "autre" }));
+  seasons.push({ id: "1000", competition_id: "mondial", label: "2026-2027", public_active: true, import_status: "active" });
+  const db = { from: vi.fn(() => ({ select() { return this; }, order() { return this; }, range(from, to) { return Promise.resolve({ data: seasons.slice(from, to + 1), error: null }); } })) };
+  const result = await readOverviewSeasons(db);
+  expect(result.error).toBeNull();
+  expect(result.data).toHaveLength(1001);
+  expect(result.data.find((season) => season.competition_id === "mondial")?.public_active).toBe(true);
+  expect(db.from).toHaveBeenCalledTimes(2);
 });
