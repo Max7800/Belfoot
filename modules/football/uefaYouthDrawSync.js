@@ -38,7 +38,7 @@ export async function syncUefaYouthDraws(db, settings, { now = new Date(), fetch
     const elapsed = now.getTime() - Date.parse(item.at);
     const state = states[item.id] || {};
     if (!Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(drawWatchEnd(item)) || now.getTime() >= drawWatchEnd(item)) return false;
-    const interval = validStoredUefaDraw(item, state.groups) ? 24 * HOUR : elapsed < 48 * HOUR ? 0.5 * HOUR : 6 * HOUR;
+    const interval = validStoredUefaDraw(item, state.groups) && !state.pending ? 24 * HOUR : elapsed < 48 * HOUR ? 0.5 * HOUR : 6 * HOUR;
     return now.getTime() - (Date.parse(state.attemptedAt) || 0) >= interval;
   }).sort((left, right) => {
     // Un tirage jamais essayé passe avant une nouvelle tentative. Sans ce tri,
@@ -53,7 +53,7 @@ export async function syncUefaYouthDraws(db, settings, { now = new Date(), fetch
   const saved = await updateSiteSettings(db, (current) => {
     const statesNow = current[UEFA_DRAW_SNAPSHOTS_KEY] || {}, state = statesNow[event.id] || {};
     if (state.attemptedAt && state.attemptedAt >= attemptedAt) return null;
-    const next = error ? { ...state, attemptedAt, error } : groups ? { attemptedAt, observedAt: attemptedAt, groups, error: null } : { ...state, attemptedAt, error: null };
+    const next = error ? { ...state, attemptedAt, error } : groups ? { attemptedAt, observedAt: attemptedAt, groups, error: null, pending: false } : { ...state, attemptedAt, error: null, pending: true };
     return { [UEFA_DRAW_SNAPSHOTS_KEY]: { ...statesNow, [event.id]: next } };
   });
   return { ok: !error, superseded: !saved, event: event.id, ...(error ? { error } : groups ? { groups: groups.length } : { pending: true }) };

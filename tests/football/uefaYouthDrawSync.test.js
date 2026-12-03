@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, selectYouthDrawEvent, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
+import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, selectYouthDrawEvent, upcomingInternationalDraws, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 const fake = vi.hoisted(() => ({ settings: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(fake.settings); if (patch) fake.settings = { ...fake.settings, ...patch }; return patch; } }));
 const { parseUefaDraw, syncUefaYouthDraws } = await import("@/modules/football/uefaYouthDrawSync");
@@ -46,6 +46,20 @@ describe("tirages UEFA de jeunes", () => {
     expect(first).toMatchObject({ event: "u19-2027-round3", pending: true });
     expect(second).toMatchObject({ event: "u17-2027-round2", pending: true });
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it("conserve le tirage complet, signale une réponse partielle et réessaie sans attendre 24 heures", async () => {
+    fake.settings = {};
+    const first = new Date("2026-12-10T10:45:00Z");
+    await syncUefaYouthDraws(null, fake.settings, { events: [event], now: first, fetcher: async () => Response.json(build()) });
+    const previous = structuredClone(fake.settings[UEFA_DRAW_SNAPSHOTS_KEY][event.id]);
+    const partialAt = new Date("2026-12-11T11:00:00Z");
+    expect(await syncUefaYouthDraws(null, fake.settings, { events: [event], now: partialAt, fetcher: async () => Response.json(build().slice(0, 3)) })).toMatchObject({ ok: true, pending: true });
+    const state = fake.settings[UEFA_DRAW_SNAPSHOTS_KEY][event.id];
+    expect(state).toMatchObject({ groups: previous.groups, observedAt: previous.observedAt, pending: true });
+    expect(upcomingInternationalDraws(partialAt.getTime(), fake.settings).find((item) => item.id === event.id).status).toBe("partial");
+    const retry = new Date("2026-12-11T17:01:00Z");
+    expect(await syncUefaYouthDraws(null, fake.settings, { events: [event], now: retry, fetcher: async () => Response.json(build()) })).toMatchObject({ groups: 7 });
+    expect(fake.settings[UEFA_DRAW_SNAPSHOTS_KEY][event.id].pending).toBe(false);
   });
   it("surveille une édition ultérieure selon sa propre date et refuse une date de fin absente", async () => {
     fake.settings = {};
