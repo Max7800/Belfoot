@@ -18,4 +18,7 @@ grant select on public.competition_auto_honours to anon, authenticated;
 grant select, insert, update, delete on public.competition_auto_honours to service_role;
 create policy competition_auto_honours_public_read on public.competition_auto_honours
   for select to anon, authenticated
-  using (exists (select 1 from public.competitions c where c.id = competition_auto_honours.competition_id and c.public_visible is not false));
+  using (
+    exists (select 1 from public.competitions c where c.id = competition_auto_honours.competition_id and c.public_visible is not false)
+    and exists (select 1 from public.seasons s where s.id = competition_auto_honours.season_id and s.competition_id = competition_auto_honours.competition_id and (s.public_active or s.import_status in ('ready', 'active')))
+  );
