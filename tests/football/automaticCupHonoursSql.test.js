@@ -13,7 +13,7 @@ describe("stockage des palmarès automatiques", () => {
         create table public.clubs (id uuid primary key);
         grant select on public.competitions, public.seasons to anon, authenticated;
       `);
-      await db.exec(readFileSync("supabase/migrations/20261204125509_competition_auto_honours.sql", "utf8"));
+      await db.exec(readFileSync("supabase/migrations/20261204130642_competition_auto_honours.sql", "utf8"));
       await db.exec(`
         insert into competitions values ('00000000-0000-0000-0000-000000000001', true), ('00000000-0000-0000-0000-000000000002', false);
         insert into seasons values ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', true, 'active'), ('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001', false, 'draft'), ('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000002', true, 'active');
