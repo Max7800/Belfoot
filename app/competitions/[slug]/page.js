@@ -105,6 +105,7 @@ export default function CompetitionPage() {
   const tiles = useTiles(tileScope);
   const [competitions, setCompetitions] = useState([]);
   const [tab, setTab] = useState("overview");
+  const [automaticHonours, setAutomaticHonours] = useState({ competitionId: null, rows: [] });
   const [seasons, setSeasons] = useState([]); const [seasonLabel, setSeasonLabel] = useState("");
   const [seasonsReadyFor, setSeasonsReadyFor] = useState(null);
   const [unpublishedSeasons, setUnpublishedSeasons] = useState(false);
@@ -134,7 +135,14 @@ export default function CompetitionPage() {
   useEffect(() => { if (tab === "stats" && anchor) { const el = document.getElementById(anchor); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); setAnchor(null); } }, [tab, anchor]);
   const goStats = (sec) => { setTab("stats"); setAnchor(sec); };
 
-  const honours = useMemo(() => competitionHonours(comp), [comp]);
+  useEffect(() => {
+    if (tab !== "palmares" || !comp?.id) return undefined;
+    let active = true;
+    supabase.from("competition_auto_honours").select("competition_id,season_label,club_id,winner_name").eq("competition_id", comp.id)
+      .then(({ data, error }) => { if (active && !error) setAutomaticHonours({ competitionId: comp.id, rows: data || [] }); });
+    return () => { active = false; };
+  }, [tab, comp?.id]);
+  const honours = useMemo(() => competitionHonours(comp, automaticHonours.competitionId === comp?.id ? automaticHonours.rows : []), [comp, automaticHonours]);
   const TABS = [["overview", L("comp.tab.overview", "Vue d'ensemble")], ["matchs", L("nav.matchs", "Matchs")], ["classement", isHybrid ? "Classement & tableau" : isCup ? L("cup.bracket", "Tableau") : L("nav.classement", "Classement")], ["clubs", isInternational ? "Sélections" : L("nav.clubs", "Clubs")], ["joueurs", L("nav.joueurs", "Joueurs")], ["stats", L("comp.tab.stats", "Stats")], ...(isInternational ? [] : [["transferts", "Transferts"]]), ...(honours ? [["palmares", "Palmarès"]] : [])];
 
   useEffect(() => {
