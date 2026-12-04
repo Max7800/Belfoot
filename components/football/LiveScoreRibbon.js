@@ -21,6 +21,8 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
   const [latestEvents, setLatestEvents] = useState({});
   const [loading, setLoading] = useState(true);
   const loadedIds = useRef(new Set());
+  const knownClubsRef = useRef(knownClubs);
+  useEffect(() => { knownClubsRef.current = knownClubs; }, [knownClubs]);
   const maxMatches = Math.min(20, Math.max(1, Number(config.max_matches) || 8));
   const competitionMap = useMemo(() => Object.fromEntries(competitions.map((competition) => [competition.id, competition])), [competitions]);
   const followed = useMemo(() => new Set(followedClubIds), [followedClubIds]);
@@ -38,7 +40,7 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
     loadedIds.current = new Set(merged.map((match) => match.id));
     setMatches(merged);
     // Clubs absents des données de l'accueil (matchs hors de ses listes) : lus ici.
-    const missing = [...new Set(merged.flatMap((match) => [match.home_club_id, match.away_club_id]).filter((id) => id && !knownClubs[id]))];
+    const missing = [...new Set(merged.flatMap((match) => [match.home_club_id, match.away_club_id]).filter((id) => id && !knownClubsRef.current[id]))];
     if (missing.length) {
       const { data } = await supabase.from("clubs").select("id,name,short_name,logo_url,team_type,national_followed,national_category").in("id", missing);
       setExtraClubs(Object.fromEntries((data || []).map((club) => [club.id, club])));
@@ -51,7 +53,7 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
       setLatestEvents(next);
     } else setLatestEvents({});
     setLoading(false);
-  }, [competitions, knownClubs]);
+  }, [competitions]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
