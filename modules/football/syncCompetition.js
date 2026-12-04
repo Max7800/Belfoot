@@ -4,6 +4,7 @@ import { classifyNationalTeams, isNationalTeamsCompetition } from "./nationalCla
 import { ensureSeason, seasonLabel, seasonYear } from "./season";
 import { isLeaseLost } from "@/lib/runLease";
 import { saveConfirmedCupWinner } from "@/lib/automaticCupHonours";
+import { saveConfirmedLeagueWinner } from "@/lib/automaticLeagueHonours";
 
 export function parseRound(raw) {
   if (!raw) return { round_raw: null, phase: null, round_number: null };
@@ -275,11 +276,13 @@ export async function syncCompetition(db, competition, ctx = {}) {
   if (!Object.hasOwn(standingsDates, selectedSeason)) {
     standingsDates[selectedSeason] = finalExt.full_competition_seasons?.[selectedSeason] || null;
   }
+  let currentStandings = null;
   if (provider.fetchStandings) {
     try {
       const standingsStartedAt = new Date().toISOString();
       const groups = normalizeStandings(await provider.fetchStandings(competition, ctx), map);
       if (groups.length) {
+        currentStandings = groups;
         finalExt = { ...finalExt, standings_by_season: { ...(finalExt.standings_by_season || {}), [selectedSeason]: groups } };
         standingsDates[selectedSeason] = standingsStartedAt;
       }
@@ -295,5 +298,7 @@ export async function syncCompetition(db, competition, ctx = {}) {
   if (completionError) throw completionError;
   try { await saveConfirmedCupWinner(db, { competition, season: { ...season, label: selectedSeason }, matches, clubMap: map }); }
   catch (error) { warnings.push(`palmarès: ${error.message}`); }
+  try { await saveConfirmedLeagueWinner(db, { competition, season: { ...season, label: selectedSeason }, matches, clubMap: map, standings: currentStandings }); }
+  catch (error) { warnings.push(`palmarès championnat: ${error.message}`); }
   return `${leagueName}: ${clubsN} clubs, ${matchN} matchs${warnings.length ? ` · avertissements: ${warnings.join("; ")}` : ""}`;
 }
