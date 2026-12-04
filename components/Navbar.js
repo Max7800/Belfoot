@@ -7,6 +7,7 @@ import { navItems } from "@/lib/modules";
 import { useThemeMode } from "./ThemeModeProvider";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
+import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
 
 export default function Navbar() {
   const { mode, setMode, allowSwitch } = useThemeMode();
@@ -15,10 +16,14 @@ export default function Navbar() {
   const [liveCount, setLiveCount] = useState(0);
   const closeMobile = () => setMobileOpen(false);
   useEffect(() => {
-    const load = () => supabase.from("matches").select("*", { count: "exact", head: true }).eq("status", "live").then(({ count }) => setLiveCount(count || 0));
+    let active = true;
+    const load = () => supabase.from("matches").select("*", { count: "exact", head: true }).eq("status", "live").then(({ count, error }) => { if (active && !error) setLiveCount(count || 0); });
+    const refresh = createRealtimeRefresh(() => document.visibilityState === "visible" ? load() : undefined);
     load();
-    const channel = supabase.channel("navbar-live-count").on("postgres_changes", { event: "*", schema: "public", table: "matches" }, load).subscribe();
-    return () => { supabase.removeChannel(channel); };
+    const channel = supabase.channel("navbar-live-count").on("postgres_changes", { event: "*", schema: "public", table: "matches" }, refresh.schedule).subscribe();
+    const visible = () => { if (document.visibilityState === "visible") refresh.schedule(); };
+    document.addEventListener("visibilitychange", visible);
+    return () => { active = false; refresh.stop(); document.removeEventListener("visibilitychange", visible); supabase.removeChannel(channel); };
   }, []);
   const label = (item) => <span className="inline-flex items-center gap-1.5">{item.label}{item.to === "/matchs" && liveCount > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-1.5 py-0.5 text-[9px] font-black text-red-400"><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />{liveCount}</span>}</span>;
   return (

@@ -6,6 +6,7 @@ import { Radio, RefreshCw } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { isMatchLive } from "@/lib/matchStatus";
 import { dayStrip, dayWindow, defaultDay, matchesByDay } from "@/lib/liveDays";
+import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
 import { ScoreRow, isBelgiumTeam } from "./ScoreLine";
 
 // Scores en direct : barre de jours J-5 à J+7 (lib/liveDays.js), lignes de score
@@ -23,7 +24,6 @@ export default function LiveMatchCenter({ competitions = [] }) {
   const [loading, setLoading] = useState(true);
   const [realtime, setRealtime] = useState("connecting");
   const [lastUpdated, setLastUpdated] = useState(null);
-  const refreshTimer = useRef(null);
   const loadedIds = useRef(new Set());
   const stripRef = useRef(null);
   const competitionMap = useMemo(() => Object.fromEntries(competitions.map((competition) => [competition.id, competition])), [competitions]);
@@ -65,13 +65,15 @@ export default function LiveMatchCenter({ competitions = [] }) {
   useEffect(() => {
     if (!competitions.length) return undefined;
     const ids = new Set(competitions.map((competition) => competition.id));
-    const scheduleLoad = () => { window.clearTimeout(refreshTimer.current); refreshTimer.current = window.setTimeout(load, 250); };
+    const refresh = createRealtimeRefresh(() => document.visibilityState === "visible" ? load() : undefined);
+    const visible = () => { if (document.visibilityState === "visible") refresh.schedule(); };
+    document.addEventListener("visibilitychange", visible);
     const channel = supabase.channel("belfoot-live-match-center")
-      .on("postgres_changes", { event: "*", schema: "public", table: "matches" }, (payload) => { if (ids.has(payload.new?.competition_id || payload.old?.competition_id)) scheduleLoad(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "matches" }, (payload) => { if (ids.has(payload.new?.competition_id || payload.old?.competition_id)) refresh.schedule(); })
       // Faits d'un match affiché seulement (avant : tout fait de n'importe quel match rechargeait la page).
-      .on("postgres_changes", { event: "*", schema: "public", table: "match_events" }, (payload) => { if (loadedIds.current.has(payload.new?.match_id || payload.old?.match_id)) scheduleLoad(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "match_events" }, (payload) => { if (loadedIds.current.has(payload.new?.match_id || payload.old?.match_id)) refresh.schedule(); })
       .subscribe((status) => setRealtime(status === "SUBSCRIBED" ? "connected" : status === "CHANNEL_ERROR" || status === "TIMED_OUT" ? "fallback" : "connecting"));
-    return () => { window.clearTimeout(refreshTimer.current); supabase.removeChannel(channel); };
+    return () => { refresh.stop(); document.removeEventListener("visibilitychange", visible); supabase.removeChannel(channel); };
   }, [competitions, load]);
   useEffect(() => {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 60000);
