@@ -14,6 +14,7 @@ import UefaYouthDraw from "@/components/football/UefaYouthDraw";
 import NationsLeagueStandings from "@/components/football/NationsLeagueStandings";
 import GroupStandings from "@/components/football/GroupStandings";
 import CompetitionHeader from "@/components/football/CompetitionHeader";
+import CompetitionHonours from "@/components/football/CompetitionHonours";
 import CompetitionSyncButton from "@/components/football/CompetitionSyncButton";
 import Watermark from "@/components/football/Watermark";
 import { computeStandings } from "@/lib/standings";
@@ -46,6 +47,7 @@ import { readAll } from "@/lib/readAll";
 import { positionLabel } from "@/lib/positions";
 import { phaseLabel } from "@/lib/phaseLabels";
 import { dedupeTransfers, transferTypeLabel } from "@/lib/transferLabels";
+import { competitionHonours } from "@/lib/competitionHonours";
 
 const POS = { Goalkeeper: 0, Defender: 1, Midfielder: 2, Attacker: 3 };
 const VARIANTS = {
@@ -132,12 +134,13 @@ export default function CompetitionPage() {
   useEffect(() => { if (tab === "stats" && anchor) { const el = document.getElementById(anchor); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); setAnchor(null); } }, [tab, anchor]);
   const goStats = (sec) => { setTab("stats"); setAnchor(sec); };
 
-  const TABS = [["overview", L("comp.tab.overview", "Vue d'ensemble")], ["matchs", L("nav.matchs", "Matchs")], ["classement", isHybrid ? "Classement & tableau" : isCup ? L("cup.bracket", "Tableau") : L("nav.classement", "Classement")], ["clubs", isInternational ? "Sélections" : L("nav.clubs", "Clubs")], ["joueurs", L("nav.joueurs", "Joueurs")], ["stats", L("comp.tab.stats", "Stats")], ...(isInternational ? [] : [["transferts", "Transferts"]])];
+  const honours = useMemo(() => competitionHonours(comp), [comp]);
+  const TABS = [["overview", L("comp.tab.overview", "Vue d'ensemble")], ["matchs", L("nav.matchs", "Matchs")], ["classement", isHybrid ? "Classement & tableau" : isCup ? L("cup.bracket", "Tableau") : L("nav.classement", "Classement")], ["clubs", isInternational ? "Sélections" : L("nav.clubs", "Clubs")], ["joueurs", L("nav.joueurs", "Joueurs")], ["stats", L("comp.tab.stats", "Stats")], ...(isInternational ? [] : [["transferts", "Transferts"]]), ...(honours ? [["palmares", "Palmarès"]] : [])];
 
   useEffect(() => {
     const requestedTab = searchParams.get("tab");
-    if (["overview", "matchs", "classement", "clubs", "joueurs", "stats", "transferts"].includes(requestedTab)) setTab(requestedTab);
-  }, [searchParams]);
+    if (["overview", "matchs", "classement", "clubs", "joueurs", "stats", "transferts", "palmares"].includes(requestedTab)) setTab(requestedTab === "palmares" && comp && !honours ? "overview" : requestedTab);
+  }, [searchParams, comp, honours]);
 
   useEffect(() => { let alive = true; (async () => {
     setComp(undefined); setSeasonsReadyFor(null); setSeasons([]); setSeasonLabel(""); setSeasonLoading(true);
@@ -471,7 +474,7 @@ export default function CompetitionPage() {
           <div className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-line/10 bg-surface2/80 p-1 shadow-[0_12px_30px_-20px_rgba(0,0,0,0.9)] backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {competitions.map((item) => {
               const active = item.id === comp.id;
-              return <Link key={item.id} href={`${competitionPath(item)}?tab=${tab}`} aria-current={active ? "page" : undefined} className={`group flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-4 ${active ? "bg-accent text-white shadow-[0_5px_18px_-8px_rgba(239,68,68,0.9)]" : "text-muted hover:bg-white/[0.05] hover:text-content"}`}>{item.logo_url && <img src={item.logo_url} className="h-5 w-5 object-contain" alt="" />}<span>{formatCompetitionName(item.header_title?.trim() || item.name)}</span></Link>;
+              return <Link key={item.id} href={`${competitionPath(item)}?tab=${tab === "palmares" && !competitionHonours(item) ? "overview" : tab}`} aria-current={active ? "page" : undefined} className={`group flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-4 ${active ? "bg-accent text-white shadow-[0_5px_18px_-8px_rgba(239,68,68,0.9)]" : "text-muted hover:bg-white/[0.05] hover:text-content"}`}>{item.logo_url && <img src={item.logo_url} className="h-5 w-5 object-contain" alt="" />}<span>{formatCompetitionName(item.header_title?.trim() || item.name)}</span></Link>;
             })}
           </div>
         </div>
@@ -479,16 +482,18 @@ export default function CompetitionPage() {
       <div className="mb-6 border-b border-line/10">
         <div className="flex items-center gap-2">
           <div className="-mx-1 min-w-0 flex-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"><div className="flex w-max gap-1">{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`shrink-0 px-3 py-2 text-sm ${tab === k ? "border-b-2 border-accent font-bold text-content" : "text-muted hover:text-content"}`}>{l}</button>)}</div></div>
-          {seasons.length > 0 && <select value={seasonLabel} onChange={(e) => { setSeasonLabel(e.target.value); setPhase(null); setRound("all"); }} className="hidden shrink-0 rounded border border-line/10 bg-surface px-2 py-1 text-xs sm:block">{seasons.map((s) => <option key={s.id}>{s.label}</option>)}</select>}
+          {tab !== "palmares" && seasons.length > 0 && <select value={seasonLabel} onChange={(e) => { setSeasonLabel(e.target.value); setPhase(null); setRound("all"); }} className="hidden shrink-0 rounded border border-line/10 bg-surface px-2 py-1 text-xs sm:block">{seasons.map((s) => <option key={s.id}>{s.label}</option>)}</select>}
           <CompetitionSyncButton competition={comp} season={seasonLabel || null} />
         </div>
-        {seasons.length > 0 && <select value={seasonLabel} onChange={(e) => { setSeasonLabel(e.target.value); setPhase(null); setRound("all"); }} className="mb-3 mt-2 w-full rounded-xl border border-line/10 bg-surface px-3 py-2 text-sm sm:hidden">{seasons.map((s) => <option key={s.id}>{s.label}</option>)}</select>}
+        {tab !== "palmares" && seasons.length > 0 && <select value={seasonLabel} onChange={(e) => { setSeasonLabel(e.target.value); setPhase(null); setRound("all"); }} className="mb-3 mt-2 w-full rounded-xl border border-line/10 bg-surface px-3 py-2 text-sm sm:hidden">{seasons.map((s) => <option key={s.id}>{s.label}</option>)}</select>}
       </div>
 
-      <SeasonNotice unpublished={unpublishedSeasons} season={activeSeason} matchCount={matches.length} loading={seasonLoading} error={dataError} />
-      {dataError && <p className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">Impossible de charger les données de cette saison : {dataError}</p>}
+      {tab !== "palmares" && <SeasonNotice unpublished={unpublishedSeasons} season={activeSeason} matchCount={matches.length} loading={seasonLoading} error={dataError} />}
+      {tab !== "palmares" && dataError && <p className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">Impossible de charger les données de cette saison : {dataError}</p>}
       {partialCompetition && <p className="mb-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100"><b>Données partielles.</b> Seuls les matchs de la sélection belge sont disponibles pour le moment ; le classement et le tableau complets arriveront prochainement.<AdminHint>lancer la synchronisation de base de cette compétition.</AdminHint></p>}
-      {showLoader && <div className="h-72 animate-pulse rounded-3xl bg-surface" />}
+      {tab !== "palmares" && showLoader && <div className="h-72 animate-pulse rounded-3xl bg-surface" />}
+
+      {tab === "palmares" && honours && <CompetitionHonours honours={honours} seasons={seasons} onOpenSeason={(label) => { setSeasonLabel(label); setPhase(null); setRound("all"); setTab("overview"); }} />}
 
       {!seasonLoading && tab === "overview" && (
         <div className="space-y-6">
