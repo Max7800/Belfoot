@@ -67,10 +67,14 @@ export default function ClubPage() {
   }, [nationalPath, authLoading, isAdmin, router]);
 
   useEffect(() => { setDetailsLoading(true); setSport(null); (async () => {
-    const { data: c } = await supabase.from("clubs").select("*").eq("id", id).maybeSingle();
+    const [clubResult, matchesResult] = await Promise.all([
+      supabase.from("clubs").select("*").eq("id", id).maybeSingle(),
+      supabase.from("matches").select("*").or(`home_club_id.eq.${id},away_club_id.eq.${id}`).order("kickoff", { ascending: false }).limit(250),
+    ]);
+    const { data: c } = clubResult;
     if (!c) { setClub(null); setDetailsLoading(false); return; }
     setClub(c);
-    const { data: m } = await supabase.from("matches").select("*").or(`home_club_id.eq.${id},away_club_id.eq.${id}`).order("kickoff", { ascending: false }).limit(250);
+    const { data: m } = matchesResult;
     const clubMatches = m || []; setMatches(clubMatches);
     const contexts = new Map();
     clubMatches.filter((match) => match.competition_id && match.season_id).forEach((match) => {

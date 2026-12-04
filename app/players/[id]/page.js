@@ -128,11 +128,16 @@ export default function PlayerPage() {
   const [showAllPerformances, setShowAllPerformances] = useState(false);
 
   useEffect(() => { let alive = true; (async () => {
-    const { data: player, error: playerError } = await supabase.from("players").select("*").eq("id", id).maybeSingle();
+    const [playerResult, membershipResult, statsResult, performancesResult] = await Promise.all([
+      supabase.from("players").select("*").eq("id", id).maybeSingle(),
+      supabase.from("player_team_seasons").select("*").eq("player_id", id).order("season_start_year", { ascending: false, nullsFirst: false }),
+      supabase.from("player_season_stats").select("*").eq("player_id", id).order("season", { ascending: false }),
+      readAll(() => supabase.from("match_player_stats").select("*").eq("player_id", id)),
+    ]);
+    const { data: player, error: playerError } = playerResult;
     if (playerError) throw playerError;
     if (!player) { if (alive) setState((current) => ({ ...current, player: null })); return; }
 
-    const membershipResult = await supabase.from("player_team_seasons").select("*").eq("player_id", id).order("season_start_year", { ascending: false, nullsFirst: false });
     const memberships = membershipResult.error ? [] : (membershipResult.data || []);
     // Club actuel : jamais une sélection (lib/playerCareer.js) — il faut donc
     // connaître le type des équipes des affectations avant de choisir.
@@ -141,11 +146,9 @@ export default function PlayerPage() {
     const currentClubId = resolveCurrentClubId({ player, memberships, clubsById: Object.fromEntries((teamRows || []).map((row) => [row.id, row])) });
     const relevantTeamIds = [...new Set([currentClubId, player.national_team_id].filter(Boolean))];
 
-    const [clubResult, nationalTeamResult, statsResult, performancesResult, clubMatchesResult] = await Promise.all([
+    const [clubResult, nationalTeamResult, clubMatchesResult] = await Promise.all([
       currentClubId ? supabase.from("clubs").select("id,name,logo_url,city,team_type,parent_club_id,national_category,ext").eq("id", currentClubId).maybeSingle() : Promise.resolve({ data: null }),
       player.national_team_id ? supabase.from("clubs").select("id,name,short_name,logo_url,team_type,national_category").eq("id", player.national_team_id).maybeSingle() : Promise.resolve({ data: null }),
-      supabase.from("player_season_stats").select("*").eq("player_id", id).order("season", { ascending: false }),
-      readAll(() => supabase.from("match_player_stats").select("*").eq("player_id", id)),
       relevantTeamIds.length ? supabase.from("matches").select("id,competition_id,home_club_id,away_club_id,home_score,away_score,kickoff,status").or(`home_club_id.in.(${relevantTeamIds.join(",")}),away_club_id.in.(${relevantTeamIds.join(",")})`).order("kickoff", { ascending: false }).limit(120) : Promise.resolve({ data: [] }),
     ]);
     if (statsResult.error) throw statsResult.error;

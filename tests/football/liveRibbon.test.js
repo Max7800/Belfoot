@@ -47,7 +47,7 @@ describe("accueil : branchements", () => {
     expect(ribbon).not.toContain("followedSide={followedSide(match)}");
   });
   it("faits en temps réel : rechargement seulement pour un match affiché", () => {
-    expect(ribbon).toContain("if (loadedIds.current.has(payload.new?.match_id || payload.old?.match_id)) scheduleReload();");
+    expect(ribbon).toContain("if (loadedIds.current.has(payload.new?.match_id || payload.old?.match_id)) refresh.schedule();");
   });
 });
 

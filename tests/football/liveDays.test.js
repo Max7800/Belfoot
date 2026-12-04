@@ -54,7 +54,7 @@ describe("composant : branchements", () => {
     expect(component).toContain("await loadEvents(nextMatches.filter(isMatchLive).map((match) => match.id));");
   });
   it("faits en temps réel : rechargement seulement pour un match affiché", () => {
-    expect(component).toContain("if (loadedIds.current.has(payload.new?.match_id || payload.old?.match_id)) scheduleLoad();");
+    expect(component).toContain("if (loadedIds.current.has(payload.new?.match_id || payload.old?.match_id)) refresh.schedule();");
   });
   it("mise en avant : la Belgique, et les clubs de Belges suivis hors des compétitions belges", () => {
     expect(component).toContain("if (isBelgiumTeam(clubs[match.home_club_id])) return \"home\";");

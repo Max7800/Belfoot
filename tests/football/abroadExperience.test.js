@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { formatProviderCountry, isRecentPerformance, loadAbroadPerformances, searchText } from "@/lib/abroadExperience";
+import { formatProviderCountry, isRecentPerformance, loadAbroadPerformances, loadOptionalAbroadPerformances, searchText } from "@/lib/abroadExperience";
 
 describe("page des Belges : recherche et performances", () => {
+  it("isole un délai dépassé sans masquer les autres erreurs", async () => {
+    const timeoutDb = { rpc: async () => ({ error: { code: "57014" } }) };
+    expect(await loadOptionalAbroadPerformances(timeoutDb, ["x"], "id"))
+      .toEqual({ data: [], limited: false, unavailable: true });
+    const otherDb = { rpc: async () => ({ error: new Error("indisponible") }) };
+    await expect(loadOptionalAbroadPerformances(otherDb, ["x"], "id")).rejects.toThrow("indisponible");
+  });
   it("ignore les accents et la casse sans modifier le nom affiché", () => {
     expect(searchText("  De Ketelaeré  ")).toBe("de ketelaere");
     expect(searchText("Àlex")).toBe(searchText("alex"));

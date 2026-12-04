@@ -16,6 +16,7 @@ import { eventDetailLabel, findMatchPlayer } from "@/lib/matchLineup";
 import { phaseLabel } from "@/lib/phaseLabels";
 import { repairMojibake } from "@/lib/mojibake";
 import { matchEventSide } from "@/lib/matchComparison";
+import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
 
 const eventIcon = (type) => ({ goal: "⚽", yellow: "🟨", red: "🟥", sub: "🔁" }[type] || "•");
 
@@ -78,8 +79,6 @@ export default function MatchPage() {
   const [activeTab, setActiveTab] = useState("summary");
   const [lastUpdated, setLastUpdated] = useState(null);
   const [realtime, setRealtime] = useState("connecting");
-  const eventRefreshTimer = useRef(null);
-  const detailRefreshTimer = useRef(null);
   const lastDetailRefresh = useRef(0);
   const L = useLabels();
 
@@ -109,15 +108,6 @@ export default function MatchPage() {
       if (!error) setPlayers((current) => ({ ...current, ...Object.fromEntries((data || []).map((player) => [player.id, player])) }));
     }
   }, [id]);
-  const scheduleEventRefresh = useCallback(() => {
-    window.clearTimeout(eventRefreshTimer.current);
-    eventRefreshTimer.current = window.setTimeout(refreshEvents, 250);
-  }, [refreshEvents]);
-  const scheduleDetailRefresh = useCallback(() => {
-    window.clearTimeout(detailRefreshTimer.current);
-    detailRefreshTimer.current = window.setTimeout(refreshDetails, 500);
-  }, [refreshDetails]);
-
   useEffect(() => { (async () => {
     const { data: match } = await supabase.from("matches").select("*").eq("id", id).maybeSingle();
     if (!match) { setM(null); return; }
@@ -142,17 +132,21 @@ export default function MatchPage() {
   })().catch(() => setM(null)); }, [id]);
 
   useEffect(() => {
+    const eventRefresh = createRealtimeRefresh(() => document.visibilityState === "visible" ? refreshEvents() : undefined);
+    const detailRefresh = createRealtimeRefresh(() => document.visibilityState === "visible" ? refreshDetails() : undefined);
+    const visible = () => { if (document.visibilityState === "visible") { eventRefresh.schedule(); detailRefresh.schedule(); } };
+    document.addEventListener("visibilitychange", visible);
     const matchChannel = supabase.channel(`match-live-${id}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${id}` }, (payload) => {
         if (payload.new?.id) { setM(payload.new); setLastUpdated(new Date()); }
       })
-      .on("postgres_changes", { event: "*", schema: "public", table: "match_events", filter: `match_id=eq.${id}` }, scheduleEventRefresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "match_lineups", filter: `match_id=eq.${id}` }, scheduleDetailRefresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "match_player_stats", filter: `match_id=eq.${id}` }, scheduleDetailRefresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "match_team_stats", filter: `match_id=eq.${id}` }, scheduleDetailRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "match_events", filter: `match_id=eq.${id}` }, eventRefresh.schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "match_lineups", filter: `match_id=eq.${id}` }, detailRefresh.schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "match_player_stats", filter: `match_id=eq.${id}` }, detailRefresh.schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "match_team_stats", filter: `match_id=eq.${id}` }, detailRefresh.schedule)
       .subscribe((status) => setRealtime(status === "SUBSCRIBED" ? "connected" : status === "CHANNEL_ERROR" || status === "TIMED_OUT" ? "fallback" : "connecting"));
-    return () => { window.clearTimeout(eventRefreshTimer.current); window.clearTimeout(detailRefreshTimer.current); supabase.removeChannel(matchChannel); };
-  }, [id, scheduleEventRefresh, scheduleDetailRefresh]);
+    return () => { eventRefresh.stop(); detailRefresh.stop(); document.removeEventListener("visibilitychange", visible); supabase.removeChannel(matchChannel); };
+  }, [id, refreshEvents, refreshDetails]);
 
   useEffect(() => {
     if (!isMatchLive(m)) return undefined;
