@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mapFixture } from "@/modules/football/apifootball";
+import { resolveMatches } from "@/modules/football/syncCompetition";
 import { rawFixture } from "../helpers/apiFootballFixtures";
 
 describe("mapFixture", () => {
@@ -41,5 +42,15 @@ describe("mapFixture", () => {
     expect(status("NS")).toBe("scheduled");
     expect(status("TBD")).toBe("scheduled");
     expect(status("PST")).toBe("postponed");
+  });
+  it("conserve le vainqueur et les tirs au but sans les confondre avec le score", () => {
+    const raw = rawFixture({ id: 20, date: "2026-05-30T19:00:00Z", status: "PEN", goals: { home: 1, away: 1 } });
+    raw.teams.home.winner = false;
+    raw.teams.away.winner = true;
+    raw.score = { penalty: { home: 0, away: 2 } };
+    expect(mapFixture(raw)).toMatchObject({ home_score: 1, away_score: 1, home_winner: false, away_winner: true, home_penalties: 0, away_penalties: 2 });
+    const [row] = resolveMatches([mapFixture(raw)], "competition", "season", { "1": "home", "2": "away" });
+    expect(row.ext).toMatchObject({ home_winner: false, away_winner: true, home_penalties: 0, away_penalties: 2 });
+    expect(mapFixture(rawFixture({ id: 21, date: "2026-05-30T19:00:00Z" }))).toMatchObject({ home_winner: null, away_winner: null, home_penalties: null, away_penalties: null });
   });
 });
