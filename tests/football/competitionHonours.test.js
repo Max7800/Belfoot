@@ -22,7 +22,23 @@ describe("palmarès de la Pro League", () => {
   it("alimente le club identifié sans doubler une entrée manuelle ni confondre les clubs disparus", () => {
     const linked = clubCompetitionHonours("1dd8dc41-0a5d-4e53-9d7e-b7024cdffca1");
     expect(linked[0].count).toBe(34);
-    expect(mergeClubHonours([{ title: "Champion de Belgique", count: 33 }, { title: "Coupe de Belgique", count: 9 }], linked)).toHaveLength(2);
+    expect(mergeClubHonours([{ title: "Champion de Belgique", count: 33 }, { title: "Coupe de Belgique", count: 9 }], linked)).toHaveLength(3);
     expect(clubCompetitionHonours("97f2b450-320e-42bd-a97d-5d29c5bf7372")).toEqual([]);
+  });
+  it("relie les éditions de coupe à la bonne compétition et aux fiches vérifiées", () => {
+    const cup = competitionHonours({ id: "dd0ab0e9-0bd4-4039-ab44-b6249650007a" });
+    expect(cup.editions).toHaveLength(71);
+    expect(cup.editions.at(-1)).toMatchObject({ season: "1911-1912", winner: "Racing Bruxelles" });
+    expect(cup.editions[0]).toMatchObject({ season: "2025-2026", winner: "Union Saint-Gilloise" });
+    expect(cup.ranking.find((item) => item.winner === "Club Bruges")?.titles).toBe(12);
+    expect(clubCompetitionHonours("6ce140ec-b484-4fcf-967f-bdd8a7322a44").find((item) => item.title === "Coupe de Belgique")?.count).toBe(4);
+    expect(clubCompetitionHonours("127e0d8c-4dba-4c5a-8364-17436f721591").map((item) => item.count)).toEqual([1, 4, 4]);
+  });
+  it("conserve les deux champions de groupe sans confondre réserve et équipe première", () => {
+    const challenger = competitionHonours({ id: "74eb8198-be11-443a-a09e-44d47233c841" });
+    expect(new Set(challenger.editions.map((row) => row.season)).size).toBe(113);
+    expect(challenger.editions.filter((row) => row.season === "1923-1924").map((row) => row.winner)).toEqual(["Anderlecht", "White Star AC"]);
+    expect(challenger.editions.find((row) => row.endYear === 1906)).toMatchObject({ winner: "Union Saint-Gilloise II", clubId: null });
+    expect(challenger.editions.find((row) => row.endYear === 2026).winner).toBe("Beveren actuel");
   });
 });
