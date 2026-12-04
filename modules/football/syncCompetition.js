@@ -3,6 +3,7 @@ import { idMapByExternalIds, upsertExternal } from "./sync";
 import { classifyNationalTeams, isNationalTeamsCompetition } from "./nationalClassification";
 import { ensureSeason, seasonLabel, seasonYear } from "./season";
 import { isLeaseLost } from "@/lib/runLease";
+import { saveConfirmedCupWinner } from "@/lib/automaticCupHonours";
 
 export function parseRound(raw) {
   if (!raw) return { round_raw: null, phase: null, round_number: null };
@@ -292,5 +293,7 @@ export async function syncCompetition(db, competition, ctx = {}) {
   const completedSeasons = { ...(finalExt.full_competition_seasons || {}), [selectedSeason]: completedAt };
   const { error: completionError } = await db.from("competitions").update({ ext: { ...finalExt, full_competition_synced_at: completedAt, full_competition_seasons: completedSeasons } }).eq("id", competition.id);
   if (completionError) throw completionError;
+  try { await saveConfirmedCupWinner(db, { competition, season: { ...season, label: selectedSeason }, matches, clubMap: map }); }
+  catch (error) { warnings.push(`palmarès: ${error.message}`); }
   return `${leagueName}: ${clubsN} clubs, ${matchN} matchs${warnings.length ? ` · avertissements: ${warnings.join("; ")}` : ""}`;
 }

@@ -52,9 +52,18 @@ export default function ClubPage() {
   const [sport, setSport] = useState(null);
   const [mobileSection, setMobileSection] = useState(null);
   const [clubTab, setClubTab] = useState("overview");
+  const [automaticHonours, setAutomaticHonours] = useState({ clubId: null, rows: [] });
   const [careerBusy, setCareerBusy] = useState(false);
   const [careerStatus, setCareerStatus] = useState("");
   const [careerCompleted, setCareerCompleted] = useState(() => new Set());
+
+  useEffect(() => {
+    if (clubTab !== "club" || !id) return undefined;
+    let active = true;
+    supabase.from("competition_auto_honours").select("competition_id,season_label,club_id,winner_name").eq("club_id", id)
+      .then(({ data, error }) => { if (active && !error) setAutomaticHonours({ clubId: id, rows: data || [] }); });
+    return () => { active = false; };
+  }, [id, clubTab]);
 
   useEffect(() => {
     const available = sections.filter((section) => section.key !== "linked" || linked.length > 0);
@@ -147,7 +156,7 @@ export default function ClubPage() {
   const currentYear = now.getUTCFullYear() - (now.getUTCMonth() < 6 ? 1 : 0);
   const { rosterYear, membershipByPlayer, squad: squadSource } = selectClubRoster({ memberships, players, requestedYear, contextYear, currentYear });
   const squad = [...squadSource].map((player) => ({ ...player, membership: membershipByPlayer.get(player.id) || null })).sort((a, b) => (POS[a.membership?.position || a.position] ?? 9) - (POS[b.membership?.position || b.position] ?? 9) || (a.name || "").localeCompare(b.name || ""));
-  const honours = mergeClubHonours(Array.isArray(club.honours) ? club.honours : [], clubCompetitionHonours(club.id));
+  const honours = mergeClubHonours(Array.isArray(club.honours) ? club.honours : [], clubCompetitionHonours(club.id, automaticHonours.clubId === club.id ? automaticHonours.rows : []));
   const website = safeWebsite(club.website_url);
   const primary = safeColor(club.primary_color, "#2563eb");
   const secondary = safeColor(club.secondary_color, "#ef4444");
