@@ -22,7 +22,7 @@ describe("palmarès de la Pro League", () => {
   it("alimente le club identifié sans doubler une entrée manuelle ni confondre les clubs disparus", () => {
     const linked = clubCompetitionHonours("1dd8dc41-0a5d-4e53-9d7e-b7024cdffca1");
     expect(linked[0].count).toBe(34);
-    expect(mergeClubHonours([{ title: "Champion de Belgique", count: 33 }, { title: "Coupe de Belgique", count: 9 }], linked)).toHaveLength(3);
+    expect(mergeClubHonours([{ title: "Champion de Belgique", count: 33 }, { title: "Coupe de Belgique", count: 9 }], linked)).toHaveLength(4);
     expect(clubCompetitionHonours("97f2b450-320e-42bd-a97d-5d29c5bf7372").find((item) => item.title === "Champion de Belgique")).toMatchObject({ count: 2, heritageLabel: "KSK Beveren historique · matricule 2300" });
   });
   it("relie les éditions de coupe à la bonne compétition et aux fiches vérifiées", () => {
@@ -49,5 +49,21 @@ describe("palmarès de la Pro League", () => {
     expect(clubCompetitionHonours("c855c329-2811-40fd-b777-1195f31bf677").find((x) => x.title === "Champion de Belgique")).toMatchObject({ count: 4, heritageLabel: "" });
     expect(clubCompetitionHonours("ca7a476c-ee5c-4f42-b022-506d73e6d07e").find((x) => x.title === "Champion de Belgique")).toMatchObject({ count: 7, heritageLabel: "" });
     expect(clubCompetitionHonours("c23fc43c-25af-4ecc-9268-13262e8e29f4").find((x) => x.title === "Champion de Belgique")).toMatchObject({ count: 2, heritageLabel: "" });
+  });
+  it("reprend les trois palmarès européens et les relie aux clubs identifiés", () => {
+    const champions = competitionHonours({ id: "a9fdcedd-0bcd-42ed-8457-a401aa365556" });
+    const europa = competitionHonours({ id: "a8408beb-72fb-48b1-b53b-e6d923f045e1" });
+    const conference = competitionHonours({ id: "c22aa24a-5b40-4d2d-a438-77812b451871" });
+    expect(champions.editions).toHaveLength(71);
+    expect(champions.editions.at(-1)).toMatchObject({ season: "1955-1956", winner: "Real Madrid" });
+    expect(champions.editions[0]).toMatchObject({ season: "2025-2026", winner: "Paris Saint-Germain" });
+    expect(champions.ranking.find((item) => item.winner === "Real Madrid").titles).toBe(15);
+    expect(europa.editions).toHaveLength(55);
+    expect(europa.editions.at(-1)).toMatchObject({ season: "1971-1972", winner: "Tottenham" });
+    expect(europa.editions[0].winner).toBe("Aston Villa");
+    expect(europa.ranking.find((item) => item.winner === "Séville").titles).toBe(7);
+    expect(conference.editions).toHaveLength(5);
+    expect(conference.editions[0].winner).toBe("Crystal Palace");
+    expect(clubCompetitionHonours("1dd8dc41-0a5d-4e53-9d7e-b7024cdffca1").find((item) => item.title === "Ligue Europa")).toMatchObject({ count: 1, seasons: ["1982-1983"] });
   });
 });
