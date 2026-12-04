@@ -31,7 +31,7 @@ function CompetitionCard({ competition, index, L }) {
   const isHybrid = competition.display_type === "hybrid";
   const isEuropean = isEuropeanClubCompetition(competition);
   const isInternational = competitionScope(competition) === "international";
-  const banner = competition.portal_background_url || competition.banner_url || "/competition-banner.png";
+  const banner = competition.portal_background_url || competition.banner_url || "/competition-banner.webp";
   const title = formatCompetitionName(competition.portal_title?.trim() || competition.header_title?.trim() || competition.name);
   const subtitle = competition.portal_subtitle?.trim() || competition.header_subtitle?.trim() || (isCup ? L("competitions.cupFallback", "La coupe, sans droit à l'erreur.") : isHybrid ? "Une phase de ligue avant les soirées à élimination directe." : L("competitions.leagueFallback", "Une saison entière pour écrire la hiérarchie."));
   const country = competition.ext?.country;

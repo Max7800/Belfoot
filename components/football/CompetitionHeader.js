@@ -5,7 +5,7 @@ import { frenchNationName } from "@/lib/frenchNations";
 // Header overlay : bannière décorative, contenu dynamique. Générique (aucune compé en dur).
 const FLAG = { Belgium: "🇧🇪", France: "🇫🇷", England: "🏴", Spain: "🇪🇸", Italy: "🇮🇹", Germany: "🇩🇪", Netherlands: "🇳🇱", Portugal: "🇵🇹" };
 export default function CompetitionHeader({ comp, seasonLabel, kicker }) {
-  const banner = comp.banner_url || "/competition-banner.png";
+  const banner = comp.banner_url || "/competition-banner.webp";
   const european = isEuropeanClubCompetition(comp);
   const international = comp.competition_scope === "international";
   const flagUrl = european || international ? null : comp.ext?.country_flag;
