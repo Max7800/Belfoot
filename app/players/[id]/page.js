@@ -352,7 +352,12 @@ export default function PlayerPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <BackButton fallback="/belges-a-l-etranger" className="mb-5" />
+      <nav aria-label="Fil d’Ariane" className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+        <Link href="/" className="hover:text-content">Accueil</Link><span aria-hidden="true">›</span>
+        <Link href="/recherche" className="hover:text-content">Joueurs</Link>
+        {state.club && <><span aria-hidden="true">›</span><Link href={`/clubs/${state.club.id}`} className="font-semibold hover:text-content">{state.club.name}</Link></>}
+        <span aria-hidden="true">›</span><span aria-current="page" className="font-semibold text-content">{p.name}</span>
+      </nav>
 
       <section className="relative overflow-hidden rounded-3xl border border-line/10 bg-gradient-to-br from-surface via-surface2/70 to-bg p-5 shadow-[0_24px_70px_-48px_rgba(0,0,0,.95)] sm:p-7">
         <div className="pointer-events-none absolute right-0 top-0 h-48 w-48 rounded-full bg-accent/10 blur-3xl" />
@@ -377,11 +382,11 @@ export default function PlayerPage() {
 
       <div className="mt-4"><DiscussButton refType="player" refId={p.id} title={`Discussion : ${p.name}`} label="Discuter de ce joueur" categorySlug="belges-etranger" /></div>
 
-      <section hidden={profileSection !== "overview" && profileSection !== "stats"} className="mt-5 overflow-hidden rounded-2xl border border-accent/20 bg-gradient-to-r from-accent/[0.12] via-surface to-surface p-4">
+      {profileSection === "stats" && <section className="mt-5 overflow-hidden rounded-2xl border border-accent/20 bg-gradient-to-r from-accent/[0.12] via-surface to-surface p-4">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3"><div className="mr-auto"><div className="text-[10px] font-black uppercase tracking-[.18em] text-accent">Saison {view.seasonLabel || "en cours"}</div><p className="mt-1 text-xs text-muted">Dernière saison connue : compétitions officielles de club importées.</p></div><div className="flex gap-5 text-center"><div><b className="block text-xl">{view.totals.minutes}</b><span className="text-[9px] font-bold uppercase tracking-wider text-muted">Minutes</span></div><div><b className="block text-xl">{view.totals.appearances ? Math.round(view.totals.minutes / view.totals.appearances) : 0}</b><span className="text-[9px] font-bold uppercase tracking-wider text-muted">Min./match</span></div></div>{p.synced_at && <span className="w-full border-t border-line/10 pt-2 text-[10px] text-muted sm:ml-auto sm:w-auto sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">Actualisé le {new Date(p.synced_at).toLocaleDateString("fr-BE", { day: "numeric", month: "long" })}</span>}</div>
-      </section>
+      </section>}
 
-      <section hidden={profileSection !== "overview" && profileSection !== "stats"} className="mt-5"><div className="mb-3 flex items-center gap-2"><Sparkles className="h-5 w-5 text-accent" /><h2 className="text-lg font-black">Statistiques {view.seasonLabel ? `${view.seasonLabel}` : "de la saison"}</h2></div><PlayerStatsWidget stats={view.latestStats} performances={view.latestPerformances} matches={state.matches} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} goalkeeper={/^(g|gk|goalkeeper|gardien)$/i.test(String(p.position || "").trim())} /></section>
+      {profileSection === "stats" && <section className="mt-5"><div className="mb-3 flex items-center gap-2"><Sparkles className="h-5 w-5 text-accent" /><h2 className="text-lg font-black">Statistiques {view.seasonLabel ? `${view.seasonLabel}` : "de la saison"}</h2></div><PlayerStatsWidget stats={view.latestStats} performances={view.latestPerformances} matches={state.matches} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} goalkeeper={/^(g|gk|goalkeeper|gardien)$/i.test(String(p.position || "").trim())} /></section>}
 
       {state.stats.length > 0 && <section hidden={profileSection !== "stats"} className="mt-5"><h2 className="mb-3 text-sm font-black uppercase tracking-wider text-muted">Saison par saison</h2><SeasonStats stats={state.stats} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} /></section>}
 

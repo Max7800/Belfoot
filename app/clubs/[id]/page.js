@@ -50,6 +50,7 @@ export default function ClubPage() {
   const [linked, setLinked] = useState([]);
   const [sport, setSport] = useState(null);
   const [mobileSection, setMobileSection] = useState(null);
+  const [clubTab, setClubTab] = useState("overview");
   const [careerBusy, setCareerBusy] = useState(false);
   const [careerStatus, setCareerStatus] = useState("");
   const [careerCompleted, setCareerCompleted] = useState(() => new Set());
@@ -165,12 +166,20 @@ export default function ClubPage() {
   };
   const counts = { honours: honours.length, squad: squad.length, linked: linked.length, last: finished.length, next: upcoming.length };
   const visibleSections = sections.filter((section) => section.key !== "linked" || linked.length > 0);
+  const tabGroups = [
+    { key: "squad", label: "Effectif", sections: ["squad", "linked"] },
+    { key: "matches", label: "Matchs", sections: ["last", "next"] },
+    { key: "stats", label: "Statistiques", sections: ["ranking", "stats"] },
+    { key: "club", label: "Club", sections: ["identity", "stadium", "honours"] },
+  ].filter((tab) => tab.sections.some((key) => visibleSections.some((section) => section.key === key)));
+  const activeTab = tabGroups.find((tab) => tab.key === clubTab);
+  const activeSections = activeTab ? visibleSections.filter((section) => activeTab.sections.includes(section.key)) : [];
   const sectionEnabled = (key) => visibleSections.some((section) => section.key === key);
   const nextFixture = sectionEnabled("next") ? nextClubFixture(seasonMatches) : null;
   const showRanking = sectionEnabled("ranking") && Boolean(sport?.row);
   const showSquad = sectionEnabled("squad") && squad.length > 0;
   const showOverview = showRanking || showSquad || nextFixture;
-  const activeMobileSection = visibleSections.find((section) => section.key === mobileSection) || visibleSections[0];
+  const activeMobileSection = activeSections.find((section) => section.key === mobileSection) || activeSections[0];
   const clubsHref = sport?.competition ? `${competitionPath(sport.competition)}?tab=clubs` : "/competitions";
 
   // « Synchroniser ce club » : matchs de la compétition, effectif et entraîneur
@@ -235,7 +244,10 @@ export default function ClubPage() {
         <div className="relative flex items-center gap-3 sm:gap-4">{club.logo_url && <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-black/15 p-2 sm:h-20 sm:w-20"><img src={club.logo_url} className="h-full w-full object-contain" alt="" /></div>}<div className="min-w-0"><div className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted">{club.nickname || club.city || "Club"}</div><h1 className="truncate text-2xl font-black sm:text-4xl">{club.name}</h1>{coach && <div className="mt-1.5 flex items-center gap-2 text-xs text-muted sm:mt-2 sm:text-sm">{coach.photo_url && <img src={coach.photo_url} className="h-6 w-6 rounded-full object-cover" alt="" />}<span className="truncate">Entraîneur : <b className="text-content">{coach.name}</b></span></div>}</div></div>
       </div>
       {detailsLoading ? <p role="status" className="py-6 text-sm text-muted">Chargement des informations du club…</p> : <>
-      {showOverview && <section aria-label="Aperçu de la saison" className="mb-5 rounded-3xl border border-line/10 bg-surface/70 p-4 sm:p-5">
+      <nav aria-label="Sections de la fiche club" className="mb-5 flex gap-2 overflow-x-auto pb-1">
+        {[{ key: "overview", label: "Aperçu" }, ...tabGroups].map((tab) => <button key={tab.key} type="button" aria-pressed={clubTab === tab.key} onClick={() => setClubTab(tab.key)} className={`shrink-0 rounded-full border px-4 py-2 text-sm font-bold transition ${clubTab === tab.key ? "border-accent bg-accent/15 text-accent" : "border-line/15 bg-surface text-muted hover:text-content"}`}>{tab.label}</button>)}
+      </nav>
+      {clubTab === "overview" && showOverview && <section aria-label="Aperçu de la saison" className="mb-5 rounded-3xl border border-line/10 bg-surface/70 p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-accent">En bref</p><h2 className="mt-1 text-lg font-black">La saison du club</h2></div>{sport?.competition?.name && <p className="text-xs text-muted">{sport.competition.name}{sport.season?.label ? ` · ${sport.season.label}` : ""}</p>}</div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {showRanking && <div className="rounded-2xl border border-line/10 bg-bg/35 p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted">Classement calculé</p><p className="mt-2 text-xl font-black">{sport.standings.findIndex((row) => row.club === id) + 1}<span className="text-xs">e</span> <span className="text-sm font-semibold text-muted">· {sport.row.pts} points</span></p><p className="mt-1 text-[11px] text-muted">{phaseLabel(sport.phase)}</p></div>}
@@ -244,17 +256,19 @@ export default function ClubPage() {
           {matchClubsError && <p className="text-xs text-muted">Certains noms d’équipes n’ont pas pu être chargés. Réessaie en actualisant la page.</p>}
         </div>
       </section>}
+      {clubTab === "overview" && sectionEnabled("last") && finished.length > 0 && <section className="mb-5 rounded-3xl border border-line/10 bg-surface/70 p-4 sm:p-5"><div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-lg font-black">Derniers matchs</h2><button type="button" onClick={() => setClubTab("matches")} className="text-sm font-bold text-accent">Voir les matchs</button></div><div className="space-y-2">{finished.slice(0, 3).map((match) => <MatchRow key={match.id} m={match} clubs={clubsMap} href={`/matchs/${match.id}`} />)}</div></section>}
+      {clubTab === "overview" && showSquad && <section className="mb-5 rounded-3xl border border-line/10 bg-surface/70 p-4 sm:p-5"><div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-lg font-black">Aperçu de l’effectif</h2><button type="button" onClick={() => setClubTab("squad")} className="text-sm font-bold text-accent">Voir l’effectif</button></div><div className="grid gap-2 sm:grid-cols-3">{squad.slice(0, 3).map((player) => <Link key={player.id} href={`/players/${player.id}`} className="flex items-center gap-3 rounded-xl border border-line/10 bg-bg/35 p-3 hover:border-accent/40">{player.photo_url && <img src={player.photo_url} alt="" className="h-10 w-10 rounded-full object-cover" />}<span className="min-w-0"><b className="block truncate text-sm">{player.name}</b><span className="text-xs text-muted">{positionLabel(player.membership?.position || player.position)}</span></span></Link>)}</div></section>}
       <div className="mb-5"><DiscussButton refType="club" refId={club.id} title={`Discussion : ${club.name}`} label={club.team_type === "national" ? "Discuter de cette sélection" : "Discuter de ce club"} categorySlug="football-belge" /></div>
       {isAdmin && <div className="mb-5 rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-4"><div className="flex flex-wrap items-center gap-3"><div className="min-w-0 flex-1"><div className="text-[10px] font-black uppercase tracking-[.18em] text-amber-200">Outil administrateur</div><p className="mt-1 text-xs leading-5 text-muted">« Synchroniser ce club » : matchs, effectif et entraîneur de la saison. « Actualiser les joueurs » : carrière et statistiques de chaque joueur de l’effectif, par lots.</p></div><button type="button" onClick={syncThisClub} disabled={careerBusy || !sport?.competition?.provider} className="inline-flex items-center gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-xs font-bold text-content disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${careerBusy ? "animate-spin" : ""}`} />Synchroniser ce club</button><button type="button" onClick={refreshClubCareers} disabled={careerBusy || !sport?.competition?.provider} className="inline-flex items-center gap-2 rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs font-bold text-amber-100 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${careerBusy ? "animate-spin" : ""}`} />Actualiser les joueurs du club</button></div>{careerStatus && <p className="mt-3 rounded-lg border border-line/10 bg-bg/35 px-3 py-2 text-xs text-muted">{careerStatus}</p>}</div>}
-      <div className="sm:hidden">
+      {clubTab !== "overview" && <div className="sm:hidden">
         <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {visibleSections.map((section) => <button key={section.key} type="button" aria-pressed={activeMobileSection?.key === section.key} onClick={() => setMobileSection(section.key)} className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition ${activeMobileSection?.key === section.key ? "border-accent bg-accent/15 text-accent" : "border-line/15 bg-surface text-muted"}`}>{section.label}{counts[section.key] != null ? ` · ${counts[section.key]}` : ""}</button>)}
+          {activeSections.map((section) => <button key={section.key} type="button" aria-pressed={activeMobileSection?.key === section.key} onClick={() => setMobileSection(section.key)} className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition ${activeMobileSection?.key === section.key ? "border-accent bg-accent/15 text-accent" : "border-line/15 bg-surface text-muted"}`}>{section.label}{counts[section.key] != null ? ` · ${counts[section.key]}` : ""}</button>)}
         </div>
         {activeMobileSection && <section className="overflow-hidden rounded-2xl border border-line/10 bg-surface"><div className="border-b border-line/10 px-4 py-3"><h2 className="font-black">{activeMobileSection.label}{counts[activeMobileSection.key] != null && <span className="ml-2 text-xs font-normal text-muted">({counts[activeMobileSection.key]})</span>}</h2></div><div className="p-4">{content[activeMobileSection.key]}</div></section>}
-      </div>
-      <div className="hidden sm:block">
-        {visibleSections.map((section) => <CollapsibleSection key={section.key} id={`club-${section.key}`} title={section.label} count={counts[section.key]}>{content[section.key]}</CollapsibleSection>)}
-      </div>
+      </div>}
+      {clubTab !== "overview" && <div className="hidden sm:block">
+        {activeSections.map((section) => <CollapsibleSection key={section.key} id={`club-${section.key}`} title={section.label} count={counts[section.key]}>{content[section.key]}</CollapsibleSection>)}
+      </div>}
       </>}
     </div>
   );
