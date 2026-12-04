@@ -503,7 +503,7 @@ export default function CompetitionPage() {
 
       {tab === "palmares" && honours && <CompetitionHonours honours={honours} seasons={seasons} onOpenSeason={(label) => { setSeasonLabel(label); setPhase(null); setRound("all"); setTab("overview"); }} />}
 
-      {!seasonLoading && tab === "overview" && (
+      {showMatchData && tab === "overview" && (
         <div className="space-y-6">
           <div className="grid gap-4 lg:grid-cols-3">
             {partialCompetition ? (
@@ -587,11 +587,11 @@ export default function CompetitionPage() {
 
           <div>
             <div className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-muted"><span className="h-3 w-1 rounded bg-accent" />{L("comp.leaders", "Les leaders")}</div>
-            <div className="grid gap-3 sm:grid-cols-3">
+            {seasonLoading ? <p className="rounded-xl border border-line/10 bg-surface p-4 text-sm text-muted" role="status">Chargement des statistiques des joueurs…</p> : dataError ? <p className="rounded-xl border border-line/10 bg-surface p-4 text-sm text-muted">Statistiques des joueurs indisponibles pour le moment.</p> : <><div className="grid gap-3 sm:grid-cols-3">
               {fromEvents ? ["scorers", "assists"].map((key) => { const row = eventLeaders[key][0]; const variant = key === "scorers" ? "topscorer" : "topassist"; return <LeaderCard key={key} title={key === "scorers" ? "Buteurs · indicatif" : "Passeurs · indicatif"} x={row ? { p: { name: row.name, club_id: row.clubId }, st: {} } : null} unit={row?.total} onClick={() => goStats(key === "scorers" ? "buteurs" : "passeurs")} variant={variant} />; }) : <><LeaderCard title={L("comp.topscorer", "Meilleur buteur")} x={topScorer} unit={topScorer?.st.goals} onClick={() => goStats("buteurs")} variant="topscorer" /><LeaderCard title={L("comp.topassist", "Meilleur passeur")} x={topAssist} unit={topAssist?.st.assists} onClick={() => goStats("passeurs")} variant="topassist" /></>}
               <LeaderCard title={L("comp.cleansheets", "Matchs sans encaisser")} x={topCS} unit={topCS?.v} onClick={() => goStats("cleansheets")} variant="cleansheet" />
             </div>
-            {fromEvents ? <p className="mt-2 rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs text-muted">Classements indicatifs issus des événements enregistrés, susceptibles d’être incomplets. Les buts contre leur camp sont exclus.</p> : !withStats.length && <p className="mt-2 rounded-xl border border-dashed border-line/15 bg-surface/30 px-3 py-2 text-xs text-muted">Les fonds personnalisés restent visibles. Les noms et chiffres apparaîtront après l’import des effectifs et des statistiques.</p>}
+            {fromEvents ? <p className="mt-2 rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs text-muted">Classements indicatifs issus des événements enregistrés, susceptibles d’être incomplets. Les buts contre leur camp sont exclus.</p> : !withStats.length && <p className="mt-2 rounded-xl border border-dashed border-line/15 bg-surface/30 px-3 py-2 text-xs text-muted">Les fonds personnalisés restent visibles. Les noms et chiffres apparaîtront après l’import des effectifs et des statistiques.</p>}</>}
           </div>
 
           {transfers.length > 0 && <div>
@@ -625,7 +625,7 @@ export default function CompetitionPage() {
           <div className="grid grid-cols-2 gap-2 border-t border-line/10 pt-4 text-center text-xs text-muted sm:grid-cols-4">
             <div><b className="block text-base text-content">{clubsList.length}</b>{isInternational ? "sélections" : L("nav.clubs", "clubs")}</div>
             <div><b className="block text-base text-content">{seasonMatches.length}</b>{L("nav.matchs", "matchs")}</div>
-            <div><b className="block text-base text-content">{rosterPlayers.length}</b>{L("nav.joueurs", "joueurs")}</div>
+            <div><b className="block text-base text-content">{seasonLoading || dataError ? "—" : rosterPlayers.length}</b>{L("nav.joueurs", "joueurs")}</div>
             <div><b className="block text-base text-content">{seasons.length}</b>saisons</div>
           </div>
         </div>

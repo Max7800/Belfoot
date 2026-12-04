@@ -55,10 +55,11 @@ describe("chargement anticipé du calendrier", () => {
 
 
 describe("affichage pendant le chargement", () => {
-  it.each(["matchs", "classement", "clubs"])("affiche %s dès la fin de lecture des matchs", (tab) => {
+  it.each(["overview", "matchs", "classement", "clubs"])("affiche %s dès la fin de lecture des matchs", (tab) => {
     expect(competitionTabLoading({ tab, seasonLoading: true, matchesReady: true, dataError: "" })).toEqual({ showLoader: false, showMatchData: true });
   });
   it("garde les statistiques en attente et ne masque pas une erreur de calendrier", () => {
+    expect(competitionTabLoading({ tab: "overview", seasonLoading: true, matchesReady: false, dataError: "" })).toEqual({ showLoader: true, showMatchData: false });
     expect(competitionTabLoading({ tab: "stats", seasonLoading: true, matchesReady: true, dataError: "" }).showLoader).toBe(true);
     expect(competitionTabLoading({ tab: "matchs", seasonLoading: false, matchesReady: false, dataError: "Erreur" })).toEqual({ showLoader: false, showMatchData: false });
     expect(competitionTabLoading({ tab: "matchs", seasonLoading: false, matchesReady: false, dataError: "" }).showLoader).toBe(true);
