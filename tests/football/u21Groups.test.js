@@ -275,6 +275,6 @@ describe("page compétition — câblage", () => {
     expect((source.match(/<GroupStandings groups=\{groupTables\}/g) || []).length).toBe(3);
     expect(source).toMatch(/const \{ seasons: orderedSeasons, unpublished \} = publicSeasonState\(se\.data \|\| \[\]\)/);
     expect(source).toMatch(/<SeasonNotice unpublished=\{unpublishedSeasons\} season=\{activeSeason\} matchCount=\{matches\.length\} loading=\{seasonLoading\} error=\{dataError\} \/>/);
-    expect(source).toMatch(/useCompetitionMatchUpdates\(comp\?\.id, activeSeason\?\.id \|\| null, setMatches\)/);
+    expect(source).toMatch(/useCompetitionMatchUpdates\(seasonsReadyFor === comp\?\.id \? comp\?\.id : null, activeSeason\?\.id \|\| null, setMatches\)/);
   });
 });

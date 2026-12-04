@@ -18,7 +18,7 @@ import CompetitionSyncButton from "@/components/football/CompetitionSyncButton";
 import Watermark from "@/components/football/Watermark";
 import { computeStandings } from "@/lib/standings";
 import { rankBelgianStandings } from "@/lib/belgianStandings";
-import { competitionTabLoading, loadCompetitionMatchesStage } from "@/lib/competitionMatchesStage";
+import { canLoadCompetitionSeason, competitionTabLoading, loadCompetitionMatchesStage } from "@/lib/competitionMatchesStage";
 import { isMatchOver } from "@/lib/matchStatus";
 import { knockoutOverview } from "@/lib/knockoutOverview";
 import { isSeasonOver, nextMatchday, upcomingMatches } from "@/lib/matchdays";
@@ -104,6 +104,7 @@ export default function CompetitionPage() {
   const [competitions, setCompetitions] = useState([]);
   const [tab, setTab] = useState("overview");
   const [seasons, setSeasons] = useState([]); const [seasonLabel, setSeasonLabel] = useState("");
+  const [seasonsReadyFor, setSeasonsReadyFor] = useState(null);
   const [unpublishedSeasons, setUnpublishedSeasons] = useState(false);
   const [goalEvents, setGoalEvents] = useState([]);
   const [matches, setMatches] = useState([]);
@@ -138,35 +139,37 @@ export default function CompetitionPage() {
     if (["overview", "matchs", "classement", "clubs", "joueurs", "stats", "transferts"].includes(requestedTab)) setTab(requestedTab);
   }, [searchParams]);
 
-  useEffect(() => { (async () => {
+  useEffect(() => { let alive = true; (async () => {
+    setComp(undefined); setSeasonsReadyFor(null); setSeasons([]); setSeasonLabel(""); setSeasonLoading(true);
     setDataError("");
     setPlayerStats([]);
     setMatchPlayerStats([]);
     const { data: competitionRows, error: competitionError } = await supabase.from("competitions").select("*");
     if (competitionError) throw competitionError;
+    if (!alive) return;
     setCompetitions([...(competitionRows || [])].filter((item) => item.public_visible !== false).sort((a, b) => (a.position ?? 999) - (b.position ?? 999) || (a.name || "").localeCompare(b.name || "")));
     const c = resolveCompetitionRoute(competitionRows || [], slug);
     if (!c) { setComp(null); return; }
+    // Afficher l'identité et commencer le téléchargement de l'image sans
+    // attendre les saisons ; le chargement des matchs reste verrouillé.
+    setComp(c);
     const se = await supabase.from("seasons").select("*").eq("competition_id", c.id);
     if (se.error) throw se.error;
+    if (!alive) return;
     const { seasons: orderedSeasons, unpublished } = publicSeasonState(se.data || []);
-    // Compétition et saisons posées ensemble (un seul rendu) : posée avant les saisons,
-    // la compétition lançait un premier chargement complet sans saison, aussitôt
-    // abandonné mais payé (29 lectures de joueurs au lieu de 17 en Ligue des champions,
-    // 30/10/2026).
     const requestedSeason = new URL(window.location.href).searchParams.get("season");
     setSeasons(orderedSeasons); setSeasonLabel(orderedSeasons.find((item) => item.id === requestedSeason)?.label || orderedSeasons[0]?.label || "");
     setUnpublishedSeasons(unpublished);
-    setComp(c);
-  })().catch(() => setComp(null)); }, [slug]);
+    setSeasonsReadyFor(c.id);
+  })().catch(() => { if (alive) setComp(null); }); return () => { alive = false; }; }, [slug]);
 
   const activeSeason = seasons.find((season) => season.label === seasonLabel) || null;
   const matchLoadKey = comp?.id ? `${comp.id}:${activeSeason?.id || "sans-saison"}` : null;
   const matchesReady = Boolean(matchLoadKey && matchesReadyFor === matchLoadKey);
   const { showLoader, showMatchData } = competitionTabLoading({ tab, seasonLoading, matchesReady, dataError });
   // Scores, fins de match et corrections arrivent en direct : classements et groupes sont recalculés.
-  useCompetitionMatchUpdates(comp?.id, activeSeason?.id || null, setMatches);
-  useEffect(() => { if (!comp?.id || (seasons.length && !activeSeason)) return; let alive = true; (async () => {
+  useCompetitionMatchUpdates(seasonsReadyFor === comp?.id ? comp?.id : null, activeSeason?.id || null, setMatches);
+  useEffect(() => { if (!canLoadCompetitionSeason({ competitionId: comp?.id, seasonsReadyFor, seasons, activeSeason })) return; let alive = true; (async () => {
     setSeasonLoading(true); setMatchesReadyFor(null); setDataError(""); setMatches([]); setClubsMap({}); setPlayers([]); setPlayerStats([]); setPlayerMemberships([]); setTransfers([]); setMatchPlayerStats([]); setGoalEvents([]); setRound("all");
     const core = await loadCompetitionMatchesStage({
       loadMatches: () => loadSeasonMatches(supabase, comp.id, activeSeason?.id),
@@ -228,7 +231,7 @@ export default function CompetitionPage() {
     const transferRows = transferResult.error ? [] : dedupeTransfers((transferResult.data || []).filter((transfer) => competitionClubIds.has(transfer.from_club_id) || competitionClubIds.has(transfer.to_club_id))).slice(0, 5);
     if (!alive) return;
     setPlayers(playerRows); setPlayerStats(statsRows); setPlayerMemberships(membershipRows); setTransfers(transferRows); setMatchPlayerStats(exactMatchStats); setGoalEvents(events); setSeasonLoading(false);
-  })().catch((loadError) => { if (alive) { setSeasonLoading(false); setDataError(loadError.message || String(loadError)); } }); return () => { alive = false; }; }, [comp?.id, comp?.ext?.coverage?.players, comp?.ext?.coverage?.top_assists, comp?.ext?.coverage?.top_scorers, activeSeason, seasons.length, unpublishedSeasons, matchLoadKey]);
+  })().catch((loadError) => { if (alive) { setSeasonLoading(false); setDataError(loadError.message || String(loadError)); } }); return () => { alive = false; }; }, [comp?.id, comp?.ext?.coverage?.players, comp?.ext?.coverage?.top_assists, comp?.ext?.coverage?.top_scorers, activeSeason, seasons, seasonsReadyFor, unpublishedSeasons, matchLoadKey]);
 
   const pss = useMemo(() => {
     const activeSeason = seasonKey(seasonLabel);

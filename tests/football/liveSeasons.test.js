@@ -110,7 +110,7 @@ describe("actualisation en direct — fusion des mises à jour Realtime", () => 
 describe("actualisation en direct — câblage des pages (même mécanisme partout)", () => {
   const read = (file) => fs.readFileSync(file, "utf8");
   it("page compétition, Classement et Matchs utilisent le même abonnement Realtime", () => {
-    expect(read("app/competitions/[slug]/page.js")).toMatch(/useCompetitionMatchUpdates\(comp\?\.id, activeSeason\?\.id \|\| null, setMatches\)/);
+    expect(read("app/competitions/[slug]/page.js")).toMatch(/useCompetitionMatchUpdates\(seasonsReadyFor === comp\?\.id \? comp\?\.id : null, activeSeason\?\.id \|\| null, setMatches\)/);
     expect(read("app/classement/page.js")).toMatch(/useCompetitionMatchUpdates\(cid, activeSeason\?\.id \|\| null, setMatches\)/);
     expect(read("app/matchs/page.js")).toMatch(/useCompetitionMatchUpdates\(cid, activeSeason\?\.id \|\| null, setMatches\)/);
     const hook = read("lib/useCompetitionMatchUpdates.js");
