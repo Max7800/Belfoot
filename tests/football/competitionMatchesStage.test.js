@@ -1,11 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
-import { competitionTabLoading, loadCompetitionMatchesStage } from "@/lib/competitionMatchesStage";
+import { canLoadCompetitionSeason, competitionTabLoading, loadCompetitionMatchesStage } from "@/lib/competitionMatchesStage";
 
 const deferred = () => {
   let resolve;
   const promise = new Promise((done) => { resolve = done; });
   return { promise, resolve };
 };
+
+describe("chargement des saisons", () => {
+  it("attend les saisons de la bonne compétition avant de charger ses matchs", () => {
+    expect(canLoadCompetitionSeason({ competitionId: "b", seasonsReadyFor: "a", seasons: [], activeSeason: null })).toBe(false);
+    expect(canLoadCompetitionSeason({ competitionId: "b", seasonsReadyFor: null, seasons: [], activeSeason: null })).toBe(false);
+    expect(canLoadCompetitionSeason({ competitionId: "b", seasonsReadyFor: "b", seasons: [{ id: "s" }], activeSeason: null })).toBe(false);
+    expect(canLoadCompetitionSeason({ competitionId: "b", seasonsReadyFor: "b", seasons: [{ id: "s" }], activeSeason: { id: "s" } })).toBe(true);
+    expect(canLoadCompetitionSeason({ competitionId: "b", seasonsReadyFor: "b", seasons: [], activeSeason: null })).toBe(true);
+  });
+});
 
 describe("chargement anticipé du calendrier", () => {
   it("publie les matchs seulement avec leurs clubs", async () => {
