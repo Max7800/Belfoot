@@ -23,7 +23,7 @@ describe("palmarès de la Pro League", () => {
     const linked = clubCompetitionHonours("1dd8dc41-0a5d-4e53-9d7e-b7024cdffca1");
     expect(linked[0].count).toBe(34);
     expect(mergeClubHonours([{ title: "Champion de Belgique", count: 33 }, { title: "Coupe de Belgique", count: 9 }], linked)).toHaveLength(3);
-    expect(clubCompetitionHonours("97f2b450-320e-42bd-a97d-5d29c5bf7372")).toEqual([]);
+    expect(clubCompetitionHonours("97f2b450-320e-42bd-a97d-5d29c5bf7372").find((item) => item.title === "Champion de Belgique")).toMatchObject({ count: 2, heritageLabel: "KSK Beveren historique · matricule 2300" });
   });
   it("relie les éditions de coupe à la bonne compétition et aux fiches vérifiées", () => {
     const cup = competitionHonours({ id: "dd0ab0e9-0bd4-4039-ab44-b6249650007a" });
@@ -40,5 +40,14 @@ describe("palmarès de la Pro League", () => {
     expect(challenger.editions.filter((row) => row.season === "1923-1924").map((row) => row.winner)).toEqual(["Anderlecht", "White Star AC"]);
     expect(challenger.editions.find((row) => row.endYear === 1906)).toMatchObject({ winner: "Union Saint-Gilloise II", clubId: null });
     expect(challenger.editions.find((row) => row.endYear === 2026).winner).toBe("Beveren actuel");
+  });
+  it("sépare les titres du club actuel et ceux rattachés à son histoire", () => {
+    const rwdm = clubCompetitionHonours("3d6a316c-4a4e-4456-9e9b-00c73116b8bc");
+    expect(rwdm.find((x) => x.title === "Champion de Belgique")).toMatchObject({ count: 1, heritageLabel: "RWDM historique · matricule 47" });
+    expect(rwdm.filter((x) => x.title === "Champion de D2 belge").map((x) => [x.count, x.heritageLabel])).toEqual([[1, ""], [2, "RWDM historique · matricule 47"]]);
+    expect(clubCompetitionHonours("63f47d26-ec35-4af6-9e01-56cf57f87cae").find((x) => x.title === "Champion de Belgique")).toMatchObject({ count: 4, heritageLabel: "Lierse historique · matricule 30" });
+    expect(clubCompetitionHonours("c855c329-2811-40fd-b777-1195f31bf677").find((x) => x.title === "Champion de Belgique")).toMatchObject({ count: 4, heritageLabel: "" });
+    expect(clubCompetitionHonours("ca7a476c-ee5c-4f42-b022-506d73e6d07e").find((x) => x.title === "Champion de Belgique")).toMatchObject({ count: 7, heritageLabel: "" });
+    expect(clubCompetitionHonours("c23fc43c-25af-4ecc-9268-13262e8e29f4").find((x) => x.title === "Champion de Belgique")).toMatchObject({ count: 2, heritageLabel: "" });
   });
 });
