@@ -29,9 +29,15 @@ describe("page des Belges : recherche et performances", () => {
     const db = { rpc: async (_name, { p_player_ids }) => { calls.push(p_player_ids); return { data: p_player_ids.map((id) => ({ id })) }; } };
     const ids = Array.from({ length: 81 }, (_, i) => String(i));
     const result = await loadAbroadPerformances(db, [...ids, ids[0]], "fields");
-    expect(calls.map((x) => x.length)).toEqual([80, 1]);
+    expect(calls.map((x) => x.length)).toEqual([10, 10, 10, 10, 10, 10, 10, 10, 1]);
     expect(result.data).toHaveLength(81);
     expect(result.limited).toBe(false);
+  });
+  it("conserve les lots disponibles si un autre dépasse le délai", async () => {
+    const db = { rpc: async (_name, { p_player_ids }) => p_player_ids.includes("10") ? { error: { code: "57014" } } : { data: p_player_ids.map((id) => ({ id })) } };
+    const result = await loadAbroadPerformances(db, Array.from({ length: 20 }, (_, i) => String(i)), "id");
+    expect(result.data).toHaveLength(10);
+    expect(result.limited).toBe(true);
   });
   it("ne lance jamais plus de deux lots de performances en même temps", async () => {
     let active = 0; let maximum = 0;
