@@ -9,7 +9,9 @@ export function parseFifaOfficialCalendar(payload, target, edition, now = Date.n
   for (const row of payload.Results) {
     if (String(row?.IdCompetition) !== target.id || String(row?.IdSeason) !== edition.id || !row.IdMatch || ids.has(String(row.IdMatch))) throw new Error("Édition FIFA incorrecte ou match dupliqué");
     ids.add(String(row.IdMatch));
-    if (!row.TimeDefined || !Number.isFinite(Date.parse(row.Date)) || Date.parse(row.Date) < now || !row.Home?.IdTeam || !row.Away?.IdTeam) continue;
+    // Garder aussi les affiches déjà jouées : leurs liens restent consultables
+    // après le coup d'envoi et servent à identifier la bonne saison.
+    if (!row.TimeDefined || !Number.isFinite(Date.parse(row.Date)) || !row.Home?.IdTeam || !row.Away?.IdTeam) continue;
     const fixture = { id: String(row.IdMatch), stageId: String(row.IdStage || ""), stageLabel: fifaStageLabel(english(row.StageName), english(row.GroupName)), kickoff: row.Date,
       home: { id: String(row.Home.IdTeam), name: english(row.Home.TeamName) }, away: { id: String(row.Away.IdTeam), name: english(row.Away.TeamName) } };
     if (validFifaCalendarFixture(fixture)) fixtures.push(fixture);
@@ -39,7 +41,7 @@ export async function syncFifaOfficialCalendar(db, settings, { now = new Date(),
     if (!(current[FIFA_EDITION_DISCOVERY_KEY]?.[target.id]?.editions || []).some((item) => item.id === edition.id && item.start === edition.start && item.end === edition.end)) return null;
     const currentStates = current[FIFA_CALENDARS_KEY] || {}, state = currentStates[key] || {};
     if (state.attemptedAt && state.attemptedAt >= attemptedAt) return null;
-    const next = error ? { ...state, attemptedAt, error } : fixtures.length ? { attemptedAt, observedAt: attemptedAt, fixtures, error: null } : { ...state, attemptedAt, pending: true, error: null };
+    const next = error ? { ...state, attemptedAt, error } : fixtures.length ? { attemptedAt, observedAt: attemptedAt, edition, fixtures, pending: !fixtures.some((fixture) => Date.parse(fixture.kickoff) >= now.getTime()), error: null } : { ...state, attemptedAt, pending: true, error: null };
     return { [FIFA_CALENDARS_KEY]: { ...currentStates, [key]: next } };
   });
   return { ok: !error, superseded: !saved, competition: target.label, edition: edition.id, ...(error ? { error } : fixtures.length ? { fixtures: fixtures.length } : { pending: true }) };

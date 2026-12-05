@@ -34,6 +34,28 @@ describe("calendrier FIFA découvert", () => {
     expect(result.ok).toBe(false);
     expect(fake.settings[FIFA_CALENDARS_KEY][fifaCalendarKey(target.id, edition.id)].fixtures[0].id).toBe("old");
   });
+  it("conserve une affiche après son coup d'envoi et après la fin de la fenêtre de découverte", async () => {
+    fake.settings = { [FIFA_EDITION_DISCOVERY_KEY]: { [target.id]: { editions: [edition] } } };
+    const afterKickoff = new Date("2027-09-29T16:00:00Z");
+    const result = await syncFifaOfficialCalendar(null, fake.settings, { now: afterKickoff, targets: [target], fetcher: async () => Response.json({ Results: [row] }) });
+    expect(result).toMatchObject({ ok: true, fixtures: 1 });
+    const snapshot = fake.settings[FIFA_CALENDARS_KEY][fifaCalendarKey(target.id, edition.id)];
+    expect(snapshot).toMatchObject({ edition, pending: true });
+    fake.settings[FIFA_EDITION_DISCOVERY_KEY][target.id].editions = [];
+    expect(findFifaCalendarFixture(fifaCalendarSource(target.id, edition.id), "123", fake.settings)).toMatchObject({ season: "2027-2028", fixture: { id: "123" } });
+    expect(findFifaCalendarFixture(fifaCalendarSource(target.id, "999"), "123", fake.settings)).toBeNull();
+  });
+  it("remplace les affiches par la réponse FIFA complète et conserve le dernier état en cas de réponse vide", async () => {
+    fake.settings = { [FIFA_EDITION_DISCOVERY_KEY]: { [target.id]: { editions: [edition] } } };
+    await syncFifaOfficialCalendar(null, fake.settings, { now, targets: [target], fetcher: async () => Response.json({ Results: [row] }) });
+    const later = new Date(now.getTime() + 7 * 3600000);
+    const changed = { ...row, IdMatch: "456" };
+    await syncFifaOfficialCalendar(null, fake.settings, { now: later, targets: [target], fetcher: async () => Response.json({ Results: [changed] }) });
+    expect(fake.settings[FIFA_CALENDARS_KEY][fifaCalendarKey(target.id, edition.id)].fixtures.map((f) => f.id)).toEqual(["456"]);
+    const last = new Date(later.getTime() + 7 * 3600000);
+    await syncFifaOfficialCalendar(null, fake.settings, { now: last, targets: [target], fetcher: async () => Response.json({ Results: [] }) });
+    expect(fake.settings[FIFA_CALENDARS_KEY][fifaCalendarKey(target.id, edition.id)].fixtures.map((f) => f.id)).toEqual(["456"]);
+  });
 });
 
 describe("qualifications FIFA", () => {
