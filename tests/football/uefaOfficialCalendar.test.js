@@ -25,6 +25,11 @@ describe("UEFA official calendar", () => {
     expect(validUefaCalendarFixture(event, fixtures[0], groups)).toBe(true);
     expect(validUefaCalendarFixture(event, { ...fixtures[0], away: teams[0] }, groups)).toBe(false);
   });
+  it("accepts only the configured tournament phase", () => {
+    const finals = { ...event, phase: "TOURNAMENT" };
+    expect(parseUefaCalendar([{ ...row, competitionPhase: "TOURNAMENT" }], finals, groups)).toHaveLength(1);
+    expect(() => parseUefaCalendar([row], finals, groups)).toThrow();
+  });
   it("rejects another round, season, or duplicate IDs", () => {
     expect(() => parseUefaCalendar([{ ...row, round: { id: "56" } }], event, groups)).toThrow();
     expect(() => parseUefaCalendar([{ ...row, seasonYear: "2027" }], event, groups)).toThrow();

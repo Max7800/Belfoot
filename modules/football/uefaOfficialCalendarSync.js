@@ -7,7 +7,7 @@ export function parseUefaCalendar(rows, event, groups) {
   if (!Array.isArray(rows) || !validStoredUefaDraw(event, groups)) throw new Error("Calendrier ou tirage UEFA invalide");
   const fixtures = [], ids = new Set();
   for (const row of rows) {
-    if (String(row?.competition?.id) !== event.uefaCompetition || String(row?.seasonYear) !== event.uefaSeason || String(row?.round?.id) !== event.round || row?.competitionPhase !== "QUALIFYING") throw new Error("Édition ou tour UEFA incorrect");
+    if (String(row?.competition?.id) !== event.uefaCompetition || String(row?.seasonYear) !== event.uefaSeason || String(row?.round?.id) !== event.round || row?.competitionPhase !== (event.phase || "QUALIFYING")) throw new Error("Édition ou tour UEFA incorrect");
     if (!row.id || ids.has(String(row.id))) throw new Error("Identifiant UEFA absent ou dupliqué");
     ids.add(String(row.id));
     if (!["UPCOMING", "SCHEDULED"].includes(row.status)) continue;

@@ -4,7 +4,7 @@ const fake = vi.hoisted(() => ({ settings: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(fake.settings); if (patch) fake.settings = { ...fake.settings, ...patch }; return patch; } }));
 const { parseUefaDraw, syncUefaYouthDraws } = await import("@/modules/football/uefaYouthDrawSync");
 const event = INTERNATIONAL_DRAW_EVENTS.find((item) => item.category === "u19");
-const youthEvents = INTERNATIONAL_DRAW_EVENTS.filter((item) => item.category !== "senior");
+const youthEvents = INTERNATIONAL_DRAW_EVENTS.filter((item) => ["u17", "u19"].includes(item.category));
 const build = () => Array.from({ length: 7 }, (_, group) => {
   const teams = Array.from({ length: 4 }, (_, index) => {
     const n = group * 4 + index;
@@ -112,4 +112,14 @@ describe("tirage des qualifications de l'Euro senior", () => {
     expect(await syncUefaYouthDraws(null, fake.settings, { events: [senior], now: new Date("2026-12-07T17:02:00Z"), fetcher: async () => Response.json(incomplete) })).toMatchObject({ pending: true });
     expect(fake.settings[UEFA_DRAW_SNAPSHOTS_KEY][senior.id].groups).toEqual(previous.groups);
   });
+});
+
+
+it("valide séparément la phase finale de l'Euro U21", () => {
+  const final = INTERNATIONAL_DRAW_EVENTS.find((item) => item.category === "u21");
+  const rows = build().slice(0, 4);
+  for (const row of rows) Object.assign(row.group, { roundId: final.round, competitionId: final.uefaCompetition, seasonYear: final.uefaSeason, phase: "TOURNAMENT" });
+  expect(parseUefaDraw(rows, final)).toHaveLength(4);
+  rows[0].group.phase = "QUALIFYING";
+  expect(() => parseUefaDraw(rows, final)).toThrow();
 });

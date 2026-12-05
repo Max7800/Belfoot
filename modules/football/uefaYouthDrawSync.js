@@ -9,7 +9,7 @@ export function parseUefaDraw(rows, event) {
   const groups = [], ids = [], codes = [];
   for (const row of target) {
     const g = row.group;
-    if (String(g.competitionId) !== event.uefaCompetition || String(g.seasonYear) !== event.uefaSeason || g.phase !== "QUALIFYING" || !g.id || !g.translations?.name?.FR || !Array.isArray(g.teams) || !Array.isArray(row.items)) throw new Error("Groupe UEFA incohérent");
+    if (String(g.competitionId) !== event.uefaCompetition || String(g.seasonYear) !== event.uefaSeason || g.phase !== (event.phase || "QUALIFYING") || !g.id || !g.translations?.name?.FR || !Array.isArray(g.teams) || !Array.isArray(row.items)) throw new Error("Groupe UEFA incohérent");
     if (g.teams.length !== row.items.length || g.teams.length < (event.minTeams ?? 3)) return null;
     if (g.teams.length > (event.maxTeams ?? 4)) throw new Error("Groupe UEFA incohérent");
     const teams = row.items.map(({ team }) => {
@@ -26,7 +26,7 @@ export function parseUefaDraw(rows, event) {
 }
 async function readStandings(event, fetcher) {
   const url = new URL("https://standings.uefa.com/v1/standings");
-  url.search = new URLSearchParams({ competitionId: event.uefaCompetition, seasonYear: event.uefaSeason, phase: "QUALIFYING" }).toString();
+  url.search = new URLSearchParams({ competitionId: event.uefaCompetition, seasonYear: event.uefaSeason, phase: event.phase || "QUALIFYING" }).toString();
   const response = await fetcher(url.toString(), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12000) });
   if (!response.ok || !response.body || Number(response.headers.get("content-length")) > MAX_BYTES) throw new Error(`UEFA indisponible (${response.status})`);
   const reader = response.body.getReader(), chunks = []; let size = 0;
@@ -36,7 +36,7 @@ async function readStandings(event, fetcher) {
 }
 export async function syncUefaYouthDraws(db, settings, { now = new Date(), fetcher = fetch, events = INTERNATIONAL_DRAW_EVENTS } = {}) {
   const states = settings?.[UEFA_DRAW_SNAPSHOTS_KEY] || {};
-  const event = events.filter((item) => ["senior", "u17", "u19"].includes(item.category)).filter((item) => {
+  const event = events.filter((item) => ["senior", "u17", "u19", "u21"].includes(item.category)).filter((item) => {
     const elapsed = now.getTime() - Date.parse(item.at);
     const state = states[item.id] || {};
     if (!Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(drawWatchEnd(item)) || now.getTime() >= drawWatchEnd(item)) return false;
