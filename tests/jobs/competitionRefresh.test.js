@@ -21,6 +21,12 @@ describe("surveillance des prochains tours", () => {
     expect(awaitingNextKnockoutRound("cup", finished, [], now + 49 * 3600000)).toBe(false);
     expect(awaitingNextKnockoutRound("cup", [{ ...finished[0], phase: "Final" }], [], now)).toBe(false);
   });
+  it("continue la recherche lorsque le tour suivant est partiellement publié", () => {
+    const round = Array.from({ length: 8 }, (_, i) => ({ ...finished[0], home_club_id: `h${i}`, away_club_id: `a${i}` }));
+    const future = Array.from({ length: 4 }, (_, i) => ({ competition_id: "cup", phase: "Quarter-finals", status: "scheduled", kickoff: "2026-12-07T18:00:00Z", home_club_id: `q${i}`, away_club_id: `r${i}` }));
+    expect(awaitingNextKnockoutRound("cup", round, future.slice(0, 2), now)).toBe(true);
+    expect(awaitingNextKnockoutRound("cup", round, future, now)).toBe(false);
+  });
 });
 import { coachRefreshCandidate } from "@/lib/campaignRollover";
 

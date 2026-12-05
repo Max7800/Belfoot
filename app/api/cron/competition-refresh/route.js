@@ -180,9 +180,9 @@ export async function GET(request) {
     const statsFrom = new Date(now.getTime() - statsLookbackDays * 86400000).toISOString();
     const seasonIds = allowed.map((target) => target.season.id);
     const [upcomingResult, liveResult, finishedResult] = await Promise.all([
-      readAll(() => db.from("matches").select("id,competition_id,season_id,kickoff,phase,status").in("season_id", seasonIds).gte("kickoff", from).lte("kickoff", drawWatchTo)),
+      readAll(() => db.from("matches").select("id,competition_id,season_id,kickoff,phase,status,home_club_id,away_club_id").in("season_id", seasonIds).gte("kickoff", from).lte("kickoff", drawWatchTo)),
       db.from("matches").select("competition_id,season_id").in("season_id", seasonIds).eq("status", "live"),
-      readAll(() => db.from("matches").select("id,competition_id,season_id,kickoff,phase").in("season_id", seasonIds).eq("status", "finished").gte("kickoff", statsFrom)),
+      readAll(() => db.from("matches").select("id,competition_id,season_id,kickoff,phase,home_club_id,away_club_id").in("season_id", seasonIds).eq("status", "finished").gte("kickoff", statsFrom)),
     ]);
     if (upcomingResult.error) throw upcomingResult.error;
     if (liveResult.error) throw liveResult.error;
