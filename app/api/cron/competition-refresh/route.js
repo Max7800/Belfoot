@@ -2,7 +2,7 @@ import { runJob } from "@/lib/jobs";
 import { getAdmin } from "@/lib/supabaseAdmin";
 import { assertImportTargetAllowed } from "@/lib/importPlan";
 import { JOB_CATALOG } from "@/lib/jobCatalog";
-import { REFRESH_TIME_BUDGET_MS, refreshTargets } from "@/lib/competitionRefresh";
+import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, refreshTargets } from "@/lib/competitionRefresh";
 import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readAll } from "@/lib/readAll";
@@ -176,17 +176,18 @@ export async function GET(request) {
     // ── Fenêtre « jour de match » (passage 1) ────────────────────────────────
     const from = new Date(now.getTime() - windowAfter * 3600000).toISOString();
     const to = new Date(now.getTime() + windowBefore * 3600000).toISOString();
+    const drawWatchTo = new Date(now.getTime() + Math.max(windowBefore, 30 * 24) * 3600000).toISOString();
     const statsFrom = new Date(now.getTime() - statsLookbackDays * 86400000).toISOString();
     const seasonIds = allowed.map((target) => target.season.id);
     const [upcomingResult, liveResult, finishedResult] = await Promise.all([
-      db.from("matches").select("competition_id,season_id").in("season_id", seasonIds).gte("kickoff", from).lte("kickoff", to),
+      readAll(() => db.from("matches").select("id,competition_id,season_id,kickoff,phase,status").in("season_id", seasonIds).gte("kickoff", from).lte("kickoff", drawWatchTo)),
       db.from("matches").select("competition_id,season_id").in("season_id", seasonIds).eq("status", "live"),
-      readAll(() => db.from("matches").select("id,competition_id,season_id,kickoff").in("season_id", seasonIds).eq("status", "finished").gte("kickoff", statsFrom)),
+      readAll(() => db.from("matches").select("id,competition_id,season_id,kickoff,phase").in("season_id", seasonIds).eq("status", "finished").gte("kickoff", statsFrom)),
     ]);
     if (upcomingResult.error) throw upcomingResult.error;
     if (liveResult.error) throw liveResult.error;
     if (finishedResult.error) throw finishedResult.error;
-    const inWindow = new Set([...(upcomingResult.data || []), ...(liveResult.data || [])].map((match) => match.competition_id));
+    const inWindow = new Set([...(upcomingResult.data || []).filter((match) => Date.parse(match.kickoff) <= Date.parse(to)), ...(liveResult.data || [])].map((match) => match.competition_id));
     const finishedIds = {};
     for (const match of finishedResult.data || []) {
       (finishedIds[match.competition_id] ||= []).push(match.id);
@@ -196,9 +197,11 @@ export async function GET(request) {
     const dueResults = [];
     for (const competition of comps) {
       const windowActive = inWindow.has(competition.id);
+      const awaitingDraw = awaitingNextKnockoutRound(competition.id, finishedResult.data || [], upcomingResult.data || [], now.getTime());
       const last = refreshState[competition.id] ? new Date(refreshState[competition.id]).getTime() : 0;
       const ageHours = (now.getTime() - last) / 3600000;
-      if (ageHours >= (windowActive ? refreshWindow : refreshIdle)) dueResults.push({ competition, windowActive, ageHours });
+      const interval = awaitingDraw ? Math.min(DRAW_REFRESH_HOURS, windowActive ? refreshWindow : refreshIdle) : (windowActive ? refreshWindow : refreshIdle);
+      if (ageHours >= interval) dueResults.push({ competition, windowActive, awaitingDraw, ageHours });
     }
     dueResults.sort((a, b) => Number(b.windowActive) - Number(a.windowActive) || b.ageHours - a.ageHours);
 
@@ -226,7 +229,7 @@ export async function GET(request) {
         ok: true, dryRun: true, calendarSeason, window: { from, to },
         eligible: comps.length, inWindow: [...inWindow].length, excluded: skipped,
         seasons: Object.fromEntries(allowed.map((target) => [target.competition.name, target.season.label])),
-        results: { due: dueResults.length, picked: pickedResults.map((item) => ({ competition: item.competition.name, season: seasonOf[item.competition.id].label, windowActive: item.windowActive, ageHours: Math.round(item.ageHours) })) },
+        results: { due: dueResults.length, picked: pickedResults.map((item) => ({ competition: item.competition.name, season: seasonOf[item.competition.id].label, windowActive: item.windowActive, awaitingDraw: item.awaitingDraw, ageHours: Math.round(item.ageHours) })) },
         stats: { due: dueStats.length, picked: pickedStats.map((item) => ({ competition: item.competition.name, resuming: item.resuming, clubIndex: Number(statsState[item.competition.id]?.clubIndex) || 0 })) },
       });
     }
@@ -257,17 +260,17 @@ export async function GET(request) {
     let used = 0;
     let timeLimited = 0;
     const results = [];
-    for (const { competition, windowActive } of pickedResults) {
+    for (const { competition, windowActive, awaitingDraw } of pickedResults) {
       if (used + perSyncCalls > reservedCalls) break;
       if (outOfTime()) { timeLimited = pickedResults.length - results.filter((r) => r.pass === "results").length; break; }
       try {
         const result = await runJob("football.sync", { db, competitionId: competition.id, season: seasonOf[competition.id].label, requestLimit: perSyncCalls, apifootballKey: process.env.APIFOOTBALL_KEY, thesportsdbKey: process.env.THESPORTSDB_KEY });
         used += perSyncCalls;
         refreshState[competition.id] = now.toISOString();
-        results.push({ pass: "results", competition: competition.name, season: seasonOf[competition.id].label, windowActive, ok: true, result });
+        results.push({ pass: "results", competition: competition.name, season: seasonOf[competition.id].label, windowActive, awaitingDraw, ok: true, result });
         await persistState();
       } catch (error) {
-        results.push({ pass: "results", competition: competition.name, windowActive, ok: false, error: String(error?.message || error).slice(0, 300) });
+        results.push({ pass: "results", competition: competition.name, windowActive, awaitingDraw, ok: false, error: String(error?.message || error).slice(0, 300) });
       }
     }
 

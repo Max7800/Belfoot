@@ -1,6 +1,27 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
-import { refreshSeasonFor, refreshTargets } from "@/lib/competitionRefresh";
+import { awaitingNextKnockoutRound, refreshSeasonFor, refreshTargets } from "@/lib/competitionRefresh";
+
+describe("surveillance des prochains tours", () => {
+  const now = Date.parse("2026-12-05T12:00:00Z");
+  const finished = [{ competition_id: "cup", phase: "Round of 16", kickoff: "2026-12-04T20:00:00Z" }];
+  it("surveille une coupe ou un tournoi dont le prochain tour manque", () => {
+    expect(awaitingNextKnockoutRound("cup", finished, [], now)).toBe(true);
+    expect(awaitingNextKnockoutRound("other", finished, [], now)).toBe(false);
+    expect(awaitingNextKnockoutRound("cup", [{ ...finished[0], phase: "Regular Season" }], [], now)).toBe(false);
+  });
+  it("revient à la cadence normale si le tour est encore en cours ou si le suivant est connu", () => {
+    const fixture = { competition_id: "cup", phase: "Round of 16", status: "scheduled", kickoff: "2026-12-06T18:00:00Z" };
+    expect(awaitingNextKnockoutRound("cup", finished, [fixture], now)).toBe(false);
+    expect(awaitingNextKnockoutRound("cup", finished, [{ ...fixture, status: "live", kickoff: "2026-12-05T11:00:00Z" }], now)).toBe(false);
+    expect(awaitingNextKnockoutRound("cup", finished, [{ ...fixture, phase: "Quarter-finals" }], now)).toBe(false);
+    expect(awaitingNextKnockoutRound("cup", finished, [{ ...fixture, competition_id: "other" }], now)).toBe(true);
+  });
+  it("limite la surveillance à 48 h et n'attend pas de tour après une finale", () => {
+    expect(awaitingNextKnockoutRound("cup", finished, [], now + 49 * 3600000)).toBe(false);
+    expect(awaitingNextKnockoutRound("cup", [{ ...finished[0], phase: "Final" }], [], now)).toBe(false);
+  });
+});
 import { coachRefreshCandidate } from "@/lib/campaignRollover";
 
 // La vraie route du cron competition-refresh, sur un faux Supabase. runJob est
@@ -64,6 +85,18 @@ describe("refreshTargets — règle pure", () => {
 });
 
 describe("cron competition-refresh — toutes les compétitions visibles", () => {
+  it("recherche le prochain tour après quatre heures pour les coupes belge, UEFA et FIFA", async () => {
+    const cups = [comp("bel", "Coupe belge", "belgique"), comp("uefa", "Coupe UEFA", "europe"), comp("fifa", "Tournoi FIFA", "international")];
+    const seasons = cups.map((c) => season(`s-${c.id}`, c.id, "2026-2027"));
+    const plan = planFor(Object.fromEntries(cups.map((c) => [c.id, allow("2026-2027", "base")])));
+    const matches = cups.map((c) => ({ ...finished(`m-${c.id}`, `s-${c.id}`, c.id, 12), phase: "Round of 16" }));
+    const refreshState = Object.fromEntries(cups.map((c) => [c.id, new Date(NOW - 5 * H).toISOString()]));
+    state.db = seed({ competitions: cups, seasons, plan, matches, refreshState });
+    const picked = (await tick(true)).results.picked;
+    expect(picked.map((item) => item.competition).sort()).toEqual(["Coupe UEFA", "Coupe belge", "Tournoi FIFA"].sort());
+    expect(picked.every((item) => item.awaitingDraw)).toBe(true);
+    expect(state.runs).toEqual([]);
+  });
   it("rattrape les statistiques d'une sélection couverte après un match sans lancer ses entraîneurs", async () => {
     const covered = comp("c-u17", "Qualifs U17", "international", { ext: { coverage: { players: true } } });
     const seasons = [season("s-u17", "c-u17", "2026-2027")];
