@@ -4,6 +4,7 @@ import { UEFA_DISCOVERY_KEY, parseUefaEditionMatches, syncUefaEditionDiscovery }
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (db, update) => {
   const patch = update(db.settings); if (!patch) return null; Object.assign(db.settings, patch); return db.settings;
 } }));
+vi.mock("@/modules/football/uefaSeasonMapping", () => ({ resolveUefaSeasonMappings: async () => ({ TOURNAMENT: { status: "pending" } }) }));
 
 const target = { id: "13", category: "u21" }, year = 2027, now = new Date("2026-12-05T18:00:00Z");
 // Métadonnées observées sur le match UEFA Belgique–Allemagne U21, id 2050943.

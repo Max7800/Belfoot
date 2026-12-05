@@ -1,4 +1,5 @@
 import { updateSiteSettings } from "@/lib/siteSettings";
+import { resolveUefaSeasonMappings } from "./uefaSeasonMapping";
 
 // Identifiants UEFA observés dans les flux déjà suivis ; aucune équivalence
 // API-Football ou saison publique n'est déduite d'un numéro d'édition UEFA.
@@ -51,18 +52,25 @@ async function readMatches(target, year, fetcher) {
 
 export async function syncUefaEditionDiscovery(db, settings, { now = new Date(), fetcher = fetch, targets = UEFA_DISCOVERY_TARGETS } = {}) {
   const states = settings?.[UEFA_DISCOVERY_KEY] || {}, year = now.getUTCFullYear();
-  const choices = targets.flatMap((target) => Array.from({ length: 5 }, (_, i) => ({ target, year: year + i, key: `${target.id}:${year + i}` })));
+  const choices = Array.from({ length: 5 }, (_, i) => targets.map((target) => ({ target, year: year + i, key: `${target.id}:${year + i}` }))).flat();
   const chosen = choices.filter(({ key }) => now.getTime() - (Date.parse(states[key]?.attemptedAt) || 0) >= DAY)
     .sort((a, b) => (Date.parse(states[a.key]?.attemptedAt) || 0) - (Date.parse(states[b.key]?.attemptedAt) || 0))[0];
   if (!chosen) return { skipped: true };
-  const { target, key } = chosen, attemptedAt = now.toISOString(); let rounds, error;
-  try { rounds = parseUefaEditionMatches(await readMatches(target, chosen.year, fetcher), target, chosen.year); }
+  const { target, key } = chosen, attemptedAt = now.toISOString(); let rounds, mappings, mappingError, error;
+  try {
+    const rows = await readMatches(target, chosen.year, fetcher);
+    rounds = parseUefaEditionMatches(rows, target, chosen.year);
+    if (rounds.length) {
+      try { mappings = await resolveUefaSeasonMappings(db, target, rows); }
+      catch (e) { mappingError = String(e?.message || "Rapprochement Belfoot indisponible").slice(0, 200); }
+    }
+  }
   catch (e) { error = String(e?.message || "Catalogue UEFA indisponible").slice(0, 200); }
   const saved = await updateSiteSettings(db, (current) => {
     const currentStates = current[UEFA_DISCOVERY_KEY] || {}, state = currentStates[key] || {};
     if (state.attemptedAt && state.attemptedAt >= attemptedAt) return null;
-    const next = error ? { ...state, attemptedAt, error } : rounds.length ? { attemptedAt, observedAt: attemptedAt, category: target.category, rounds, pending: false, error: null } : { ...state, attemptedAt, category: target.category, pending: true, error: null };
+    const next = error ? { ...state, attemptedAt, error } : rounds.length ? { attemptedAt, observedAt: attemptedAt, category: target.category, rounds, mappings: mappings || state.mappings || {}, mappingError: mappingError || null, pending: false, error: null } : { ...state, attemptedAt, category: target.category, pending: true, error: null };
     return { [UEFA_DISCOVERY_KEY]: { ...currentStates, [key]: next } };
   });
-  return { ok: !error, superseded: !saved, competition: target.id, year: chosen.year, ...(error ? { error } : rounds.length ? { rounds: rounds.length } : { pending: true }) };
+  return { ok: !error && !mappingError, superseded: !saved, competition: target.id, year: chosen.year, ...(error ? { error } : rounds.length ? { rounds: rounds.length, mappings, ...(mappingError ? { mappingError } : {}) } : { pending: true }) };
 }
