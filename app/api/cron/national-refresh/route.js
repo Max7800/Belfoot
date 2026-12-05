@@ -9,6 +9,7 @@ import { syncFifaTournamentSquad } from "@/modules/football/fifaTournamentSquads
 import { syncU21Draw } from "@/modules/football/uefaDrawSync";
 import { syncFifaU17Fixtures } from "@/modules/football/fifaU17FixturesSync";
 import { syncUefaYouthDraws } from "@/modules/football/uefaYouthDrawSync";
+import { syncFifaEditionDiscovery } from "@/modules/football/fifaEditionDiscovery";
 import { syncUefaOfficialCalendar } from "@/modules/football/uefaOfficialCalendarSync";
 
 export const dynamic = "force-dynamic";
@@ -143,6 +144,9 @@ export async function GET(request) {
     const uefaCalendarPromise = syncUefaOfficialCalendar(db, settings?.data || {}, { now })
       .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
 
+    const fifaEditionsPromise = syncFifaEditionDiscovery(db, settings?.data || {}, { now })
+      .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
+
     let used = 0;
     const results = [];
     const callsPerSelection = 5; // fiche + matchs (2 saisons) + effectif, avec marge
@@ -173,17 +177,17 @@ export async function GET(request) {
     // Direct : active le live_enabled des compétitions INTERNATIONALES avec un match de
     // sélection suivie proche, et le désactive sur celles sans match proche (ménage après
     // rassemblement). On ne touche qu'aux compétitions de sélections, jamais aux clubs.
-    const [liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar] = await Promise.all([
-      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise,
+    const [liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, fifaEditions] = await Promise.all([
+      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise, fifaEditionsPromise,
     ]);
 
     const attempted = results.filter((result) => !result.skipped);
     return Response.json({
-      ok: attempted.every((result) => result.ok) && [rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar].every((result) => result?.ok !== false),
+      ok: attempted.every((result) => result.ok) && [rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, fifaEditions].every((result) => result?.ok !== false),
       season, window: { from, to },
       followed: teams.length, due: due.length, heldAfterCollision, refreshed: attempted.filter((result) => result.ok).length,
       skipped: results.filter((result) => result.skipped).length,
-      estimatedCalls: used, liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, results,
+      estimatedCalls: used, liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, fifaEditions, results,
     }, { status: attempted.length === 0 || attempted.some((result) => result.ok) ? 200 : 500 });
   } catch (error) {
     return Response.json({ ok: false, error: String(error?.message || error).slice(0, 500) }, { status: 500 });
