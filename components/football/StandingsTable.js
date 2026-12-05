@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import { legendZones, zoneAt } from "@/lib/standingsZones";
+import StandingMovement from "./StandingMovement";
 
-export default function StandingsTable({ standings, clubs, zones = [], L = (k, d) => d, entityLabel = null, highlight = () => false }) {
+export default function StandingsTable({ standings, clubs, zones = [], L = (k, d) => d, entityLabel = null, highlight = () => false, movement = null }) {
   const zoneFor = (pos) => zoneAt(zones, pos);
   const name = (id) => clubs[id]?.name || "—";
   return (
@@ -19,6 +20,7 @@ export default function StandingsTable({ standings, clubs, zones = [], L = (k, d
                   <td className="p-2.5 text-left">
                     <span className="inline-flex items-center gap-2">
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-xs font-black" style={z ? { borderColor: `${z.color}80`, background: `${z.color}22`, color: z.color } : { borderColor: "rgba(148,163,184,0.5)", background: "rgba(148,163,184,0.2)", color: "rgb(226,232,240)" }}>{i + 1}</span>
+                      <StandingMovement movement={movement?.changes[r.club]} />
                       <Link href={`/clubs/${r.club}`} className={`inline-flex items-center gap-2 font-semibold hover:text-accent ${hl ? "text-amber-100" : ""}`}>{clubs[r.club]?.logo_url && <img src={clubs[r.club].logo_url} className="h-6 w-6 object-contain" alt="" />}{name(r.club)}{hl && <span className="text-xs" title="Club belge">🇧🇪</span>}</Link>
                     </span>
                   </td>
@@ -30,6 +32,7 @@ export default function StandingsTable({ standings, clubs, zones = [], L = (k, d
           </tbody>
         </table>
       </div>
+      {movement && <p className="mt-2 text-xs text-muted">Évolution depuis le début de la journée {movement.round}.</p>}
       {zones?.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted">
           {legendZones(zones).map((z, i) => <span key={i} className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded" style={{ background: z.color }} />{z.label}</span>)}

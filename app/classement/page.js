@@ -18,6 +18,7 @@ import { zonesForPhase } from "@/lib/standingsZones";
 import { loadClubsForMatches, loadPublicSeasonState, loadSeasonMatches } from "@/lib/publicFootballData";
 import { phaseLabel } from "@/lib/phaseLabels";
 import { publicPageStatus } from "@/lib/publicPageStatus";
+import { standingsMovement } from "@/lib/standingsMovement";
 
 export default function ClassementPage() {
   const L = useLabels();
@@ -62,6 +63,7 @@ export default function ClassementPage() {
   const phaseMatches = useMemo(() => seasonMatches.filter((m) => (m.phase || "—") === cur), [seasonMatches, cur]);
   const phaseIsKnockout = isCup || (type === "hybrid" && isKnockoutPhase(cur));
   const standings = useMemo(() => phaseIsKnockout ? [] : rankBelgianStandings(computeStandings(phaseMatches.filter((m) => isMatchOver(m))), phaseMatches.filter((m) => isMatchOver(m)), comp, activeSeason?.label, cur), [phaseMatches, phaseIsKnockout, comp, activeSeason?.label, cur]);
+  const movement = useMemo(() => standingsMovement(phaseMatches.filter((m) => isMatchOver(m)), standings, comp, activeSeason?.label, cur), [phaseMatches, standings, comp, activeSeason?.label, cur]);
   const groups = useMemo(() => phaseIsKnockout ? [] : phaseGroups(comp, activeSeason?.label, phaseMatches, clubs), [phaseIsKnockout, comp, activeSeason?.label, phaseMatches, clubs]);
   const zones = zonesForPhase(comp, activeSeason, cur, primaryPhase);
   return (
@@ -88,7 +90,7 @@ export default function ClassementPage() {
           {phases.length > 1 && <div className="mb-4 flex flex-wrap gap-1">{phases.map((p) => <button key={p} onClick={() => setPhase(p)} className={`rounded-full border px-3 py-1 text-xs ${cur === p ? "border-accent bg-accent/10 text-accent" : "border-line/20 text-muted"}`}>{phaseLabel(p)}</button>)}</div>}
           {type === "hybrid" && phaseIsKnockout
             ? <CupRounds matches={seasonMatches} clubs={clubs} phases={phases.filter(isKnockoutPhase)} activePhase={cur} onPhaseChange={setPhase} showPhaseSelector={false} L={L} />
-            : groups.length ? <GroupStandings groups={groups} clubs={clubs} entityLabel={comp?.competition_scope === "international" ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubs} zones={zones} L={L} />}
+            : groups.length ? <GroupStandings groups={groups} clubs={clubs} entityLabel={comp?.competition_scope === "international" ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubs} zones={zones} L={L} movement={movement} />}
         </>
       )}
     </div>

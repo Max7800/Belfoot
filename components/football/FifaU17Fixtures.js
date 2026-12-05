@@ -3,19 +3,25 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { frenchNationName } from "@/lib/frenchNations";
 import { FIFA_U17_FIXTURES_KEY, FIFA_U17_PUBLIC_SOURCE, FIFA_U17_STAGES, fifaFixtureInMatches, validFifaStage } from "@/lib/fifaU17Fixtures";
+import { readPublicSettings } from "@/lib/sharedPublicSettings";
 
 const displayName = (name) => frenchNationName(({ "Côte d'Ivoire": "Ivory Coast", "Republic of Ireland": "Ireland", "Korea Republic": "South Korea" })[name] || name);
 
-export default function FifaU17Fixtures({ enabled, matches = [], clubs = {}, belgiumOnly = false }) {
+export function useFifaU17Fixtures(enabled) {
   const [snapshot, setSnapshot] = useState(null);
   useEffect(() => {
     let active = true;
     setSnapshot(null);
-    if (enabled) supabase.from("site_settings").select("data").eq("id", 1).maybeSingle().then(({ data, error }) => {
-      if (active && !error) setSnapshot(data?.data?.[FIFA_U17_FIXTURES_KEY] || null);
+    if (enabled) readPublicSettings(supabase).then((data) => {
+      if (active) setSnapshot(data?.[FIFA_U17_FIXTURES_KEY] || null);
     }).catch(() => { if (active) setSnapshot(null); });
     return () => { active = false; };
   }, [enabled]);
+  return snapshot;
+}
+
+export default function FifaU17Fixtures({ enabled, matches = [], clubs = {}, belgiumOnly = false }) {
+  const snapshot = useFifaU17Fixtures(enabled);
   if (!enabled || !snapshot?.observedAt) return null;
   const stages = Object.entries(FIFA_U17_STAGES).flatMap(([id, info]) => {
     const items = snapshot.stages?.[id];

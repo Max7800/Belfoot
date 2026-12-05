@@ -9,7 +9,8 @@ import SeasonCalendar from "@/components/football/SeasonCalendar";
 import StandingsTable from "@/components/football/StandingsTable";
 import CompetitionTransfers from "@/components/football/CompetitionTransfers";
 import CupRounds from "@/components/football/CupRounds";
-import FifaU17Fixtures from "@/components/football/FifaU17Fixtures";
+import FifaU17Fixtures, { useFifaU17Fixtures } from "@/components/football/FifaU17Fixtures";
+import { withFifaU17Kickoffs } from "@/lib/fifaU17Fixtures";
 import UefaYouthDraw from "@/components/football/UefaYouthDraw";
 import NationsLeagueStandings from "@/components/football/NationsLeagueStandings";
 import GroupStandings from "@/components/football/GroupStandings";
@@ -19,6 +20,8 @@ import CompetitionSyncButton from "@/components/football/CompetitionSyncButton";
 import Watermark from "@/components/football/Watermark";
 import { computeStandings } from "@/lib/standings";
 import { rankBelgianStandings } from "@/lib/belgianStandings";
+import { standingsMovement } from "@/lib/standingsMovement";
+import StandingMovement from "@/components/football/StandingMovement";
 import { canLoadCompetitionSeason, competitionTabLoading, loadCompetitionMatchesStage } from "@/lib/competitionMatchesStage";
 import { isMatchOver } from "@/lib/matchStatus";
 import { knockoutOverview } from "@/lib/knockoutOverview";
@@ -123,6 +126,7 @@ export default function CompetitionPage() {
   const [selClub, setSelClub] = useState(null); const [posFilter, setPosFilter] = useState("all");
   const [anchor, setAnchor] = useState(null);
   const { snapshot: fifaSquad } = useFifaTournamentSquad({ teamId: FIFA_U17_TEAM_ID, competitionId: comp?.id, season: seasonLabel });
+  const fifaFixtures = useFifaU17Fixtures(comp?.id === "d7088941-8ca5-4d6f-aa3d-c3724d44ba2b" && seasonLabel === "2026-2027");
   const [nationsDivision, setNationsDivision] = useState("A");
   const competitionType = getCompetitionType(comp, matches);
   const isCup = competitionType === "cup";
@@ -255,7 +259,18 @@ export default function CompetitionPage() {
     return { ...matchTotals, ...seasonTotals };
   }, [playerStats, matchPlayerStats, seasonLabel]);
   // Phases de groupes éclatées par l'API (U21 2023) : regroupées pour l'affichage.
-  const seasonMatches = useMemo(() => mergeGroupStagePhases(comp, seasonLabel, matches, { isKnockout: isKnockoutPhase }), [comp, seasonLabel, matches]);
+  const seasonMatches = useMemo(() => {
+    const snapshot = comp?.id === "d7088941-8ca5-4d6f-aa3d-c3724d44ba2b" && seasonLabel === "2026-2027" ? fifaFixtures : null;
+    return mergeGroupStagePhases(comp, seasonLabel, withFifaU17Kickoffs(matches, clubsMap, snapshot), { isKnockout: isKnockoutPhase });
+  }, [comp, seasonLabel, matches, clubsMap, fifaFixtures]);
+  const fifaTimeCorrected = useMemo(() => {
+    if (!fifaFixtures) return false;
+    const original = new Map(matches.map((match) => [match.id, match.kickoff]));
+    return seasonMatches.some((match) => {
+      const before = Date.parse(original.get(match.id)); const after = Date.parse(match.kickoff);
+      return Number.isFinite(before) && Number.isFinite(after) && before !== after;
+    });
+  }, [fifaFixtures, matches, seasonMatches]);
   const phases = useMemo(() => competitionPhases(seasonMatches, competitionType), [seasonMatches, competitionType]);
   const primaryPhase = useMemo(() => {
     const internationalKnockout = isInternational && isHybrid ? currentInternationalKnockoutPhase(seasonMatches) : null;
@@ -301,6 +316,7 @@ export default function CompetitionPage() {
   // commencé il y a > 3 h (règle centralisée dans isMatchOver ; le direct reste exclu).
   const phaseFinished = phaseMatches.filter(isMatchOver);
   const standings = useMemo(() => phaseIsKnockout ? [] : rankBelgianStandings(computeStandings(phaseFinished), phaseFinished, comp, seasonLabel, curPhase), [phaseFinished, phaseIsKnockout, comp, seasonLabel, curPhase]);
+  const movement = useMemo(() => standingsMovement(phaseFinished, standings, comp, seasonLabel, curPhase), [phaseFinished, standings, comp, seasonLabel, curPhase]);
   const rounds = useMemo(() => { const seen = new Map(); for (const m of phaseMatches) { const k = m.round_number != null ? String(m.round_number) : (m.round_raw || "?"); if (!seen.has(k)) seen.set(k, { key: k, num: m.round_number, label: m.round_number != null ? `${L("comp.round", "Journée")} ${m.round_number}` : (m.round_raw || "Tour") }); } return [...seen.values()].sort((a, b) => (a.num ?? 999) - (b.num ?? 999)); }, [phaseMatches]);
   const shownMatches = round === "all" ? phaseMatches : phaseMatches.filter((m) => (m.round_number != null ? String(m.round_number) : (m.round_raw || "?")) === round);
   const grouped = useMemo(() => { const g = {}; for (const m of shownMatches) { const k = m.round_number != null ? String(m.round_number) : (m.round_raw || "?"); (g[k] ||= { label: m.round_number != null ? `${L("comp.round", "Journée")} ${m.round_number}` : (m.round_raw || "Tour"), num: m.round_number, items: [] }).items.push(m); } return Object.values(g).sort((a, b) => (a.num ?? 999) - (b.num ?? 999)); }, [shownMatches]);
@@ -498,6 +514,7 @@ export default function CompetitionPage() {
 
       {tab !== "palmares" && <SeasonNotice unpublished={unpublishedSeasons} season={activeSeason} matchCount={matches.length} loading={seasonLoading} error={dataError} />}
       {tab !== "palmares" && dataError && <p className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">Impossible de charger les données de cette saison : {dataError}</p>}
+      {tab !== "palmares" && fifaTimeCorrected && <p className="mb-5 rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs text-muted">Les horaires de cette page suivent le programme officiel FIFA. Certaines fiches de match peuvent encore afficher l’ancien horaire du fournisseur.</p>}
       {partialCompetition && <p className="mb-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100"><b>Données partielles.</b> Seuls les matchs de la sélection belge sont disponibles pour le moment ; le classement et le tableau complets arriveront prochainement.<AdminHint>lancer la synchronisation de base de cette compétition.</AdminHint></p>}
       {tab !== "palmares" && showLoader && <div className="h-72 animate-pulse rounded-3xl bg-surface" />}
 
@@ -544,6 +561,7 @@ export default function CompetitionPage() {
                         return (
                           <div key={r.club} className={`flex min-w-0 items-center gap-2 px-1.5 py-2 ${bel ? "bg-gradient-to-r from-red-500/[0.18] via-amber-300/[0.07] to-transparent shadow-[inset_3px_0_0_rgba(252,211,77,.9)]" : ""}`}>
                             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-black tabular-nums" style={{ background: `${z.color}26`, color: z.color, boxShadow: `inset 0 0 0 1px ${z.color}55` }}>{pos}</span>
+                            <StandingMovement movement={movement?.changes[r.club]} />
                             {clubsMap[r.club]?.logo_url && <img src={clubsMap[r.club].logo_url} className="h-6 w-6 shrink-0 object-contain" alt="" />}
                             <Link href={clubHref(r.club)} className={`min-w-0 flex-1 truncate font-semibold hover:text-accent ${bel ? "text-amber-100" : ""}`}>{clubName(r.club)}</Link>
                             {bel && <span className="shrink-0 text-xs" title="Club belge">🇧🇪</span>}
@@ -564,6 +582,7 @@ export default function CompetitionPage() {
                         {standings.slice(0, 5).map((r, i) => { const z = zoneFor(i + 1); return (
                           <div key={r.club} className="group flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.035] bg-gradient-to-r from-white/[0.045] to-transparent px-2 py-1.5 transition hover:border-accent/20 hover:bg-white/[0.06]">
                             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-xs font-black" style={z ? { borderColor: `${z.color}80`, background: `${z.color}22`, color: z.color } : { borderColor: "rgba(148,163,184,0.5)", background: "rgba(148,163,184,0.2)", color: "rgb(226,232,240)" }}>{i + 1}</span>
+                            <StandingMovement movement={movement?.changes[r.club]} />
                             {clubsMap[r.club]?.logo_url && <img src={clubsMap[r.club].logo_url} className="h-6 w-6 shrink-0 object-contain" alt="" />}
                             <Link href={clubHref(r.club)} className="min-w-0 flex-1 truncate font-semibold hover:text-accent">{clubName(r.club)}</Link>
                             <FormDots res={clubForm(phaseFinished, r.club)} />
@@ -573,6 +592,7 @@ export default function CompetitionPage() {
                     )}
                   </div>
                   {europeanClubCompetition ? <div className="mt-3 rounded-lg border border-amber-300/15 bg-amber-300/[0.05] px-2.5 py-2 text-[10px] text-muted"><b className="text-amber-200">9–24</b> disputent les barrages. Le classement complet reste disponible dans l’onglet dédié.</div> : zones.length > 0 && <div className="mt-3 flex flex-wrap gap-x-2 gap-y-1 border-t border-line/10 pt-2 text-[10px] text-muted">{legendZones(zones).map((z, i) => <span key={i} className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full" style={{ background: z.color }} />{z.label}</span>)}</div>}
+                  {movement && <p className="mt-2 text-[10px] text-muted">Évolution depuis le début de la journée {movement.round}.</p>}
                 </div>
               </Card>
             )}
@@ -655,8 +675,8 @@ export default function CompetitionPage() {
         : isHybrid
           ? <div><PhaseChips />{phaseIsKnockout
             ? <CupRounds highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} matches={seasonMatches} clubs={clubsMap} phases={knockoutPhases} activePhase={curPhase} onPhaseChange={(next) => { setPhase(next); setRound("all"); }} showPhaseSelector={false} L={L} />
-            : (groupTables.length ? <GroupStandings groups={groupTables} clubs={clubsMap} entityLabel={isInternational ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubsMap} zones={zones} L={L} entityLabel={isInternational ? "Sélection" : null} highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} />)}</div>
-          : <div><PhaseChips />{groupTables.length ? <GroupStandings groups={groupTables} clubs={clubsMap} entityLabel={isInternational ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubsMap} zones={zones} L={L} entityLabel={isInternational ? "Sélection" : null} highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} />}</div>)}
+            : (groupTables.length ? <GroupStandings groups={groupTables} clubs={clubsMap} entityLabel={isInternational ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubsMap} zones={zones} L={L} movement={movement} entityLabel={isInternational ? "Sélection" : null} highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} />)}</div>
+          : <div><PhaseChips />{groupTables.length ? <GroupStandings groups={groupTables} clubs={clubsMap} entityLabel={isInternational ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubsMap} zones={zones} L={L} movement={movement} entityLabel={isInternational ? "Sélection" : null} highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} />}</div>)}
 
       {showMatchData && tab === "clubs" && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

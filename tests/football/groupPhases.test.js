@@ -127,7 +127,7 @@ describe("mergeGroupStagePhases — rien n'est regroupé hors de ce cas", () => 
 describe("pages — câblage (dérivé mémoïsé, jamais dans l'état)", () => {
   const read = (file) => fs.readFileSync(file, "utf8");
   it("page compétition, Classement et accueil appliquent le regroupement", () => {
-    expect(read("app/competitions/[slug]/page.js")).toContain("const seasonMatches = useMemo(() => mergeGroupStagePhases(comp, seasonLabel, matches, { isKnockout: isKnockoutPhase }), [comp, seasonLabel, matches]);");
+    expect(read("app/competitions/[slug]/page.js")).toContain("mergeGroupStagePhases(comp, seasonLabel, withFifaU17Kickoffs(matches, clubsMap, snapshot), { isKnockout: isKnockoutPhase })");
     expect(read("app/classement/page.js")).toContain("const seasonMatches = useMemo(() => mergeGroupStagePhases(comp, activeSeason?.label, matches, { isKnockout: isKnockoutPhase }), [comp, activeSeason?.label, matches]);");
     expect(read("app/page.js")).toContain("mergeGroupStagePhases(competition, activeSeason?.label, seasonScopedMatches(");
   });
