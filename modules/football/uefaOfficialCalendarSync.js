@@ -13,7 +13,9 @@ export function parseUefaCalendar(rows, event, groups) {
     if (!isGroup && !(event.knockout && UEFA_KNOCKOUT_STAGES[stage] && ["KNOCK_OUT", "FINAL"].includes(row?.round?.mode))) throw new Error("Tour UEFA inattendu");
     if (!row.id || ids.has(String(row.id))) throw new Error("Identifiant UEFA absent ou dupliqué");
     ids.add(String(row.id));
-    if (!["UPCOMING", "SCHEDULED"].includes(row.status)) continue;
+    // Garder les affiches confirmées une fois le match joué pour préserver les
+    // liens officiels lorsque les tours suivants arrivent dans le calendrier.
+    if (!["UPCOMING", "SCHEDULED", "LIVE", "FINISHED"].includes(row.status)) continue;
     if (!row.kickOffTime?.dateTime || /T00:00:00(?:\.000)?Z$/.test(row.kickOffTime.dateTime)) continue;
     const group = isGroup ? groups.find((item) => item.id === String(row.group?.id)) : null;
     const teams = isGroup ? group?.teams || [] : groups.flatMap((item) => item.teams);

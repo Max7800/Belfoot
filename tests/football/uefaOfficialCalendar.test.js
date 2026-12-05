@@ -42,7 +42,7 @@ describe("UEFA official calendar", () => {
   });
   it("only accepts confirmed fixtures belonging to the validated group", () => {
     const fixtures = parseUefaCalendar([row, { ...row, id: "m2", awayTeam: { id: "4", countryCode: "ENG" } }, { ...row, id: "m3", kickOffTime: { dateTime: "2027-03-20T00:00:00Z" } }, { ...row, id: "m4", status: "FINISHED" }], event, groups);
-    expect(fixtures).toHaveLength(1);
+    expect(fixtures.map((fixture) => fixture.id)).toEqual(["m1", "m4"]);
     expect(validUefaCalendarFixture(event, fixtures[0], groups)).toBe(true);
     expect(validUefaCalendarFixture(event, { ...fixtures[0], away: teams[0] }, groups)).toBe(false);
   });
@@ -73,6 +73,17 @@ describe("UEFA official calendar", () => {
     const db = dbWithDraw();
     expect(await syncUefaOfficialCalendar(db, db.settings, { now, fetcher, events: [event] })).toMatchObject({ ok: true, fixtures: 1 });
     expect(db.settings[UEFA_CALENDARS_KEY].test.fixtures[0].id).toBe("m1");
+  });
+  it("conserve une affiche terminée quand un nouveau tour est publié", async () => {
+    const finals = { ...event, phase: "TOURNAMENT", knockout: true }, db = dbWithDraw();
+    const finished = { ...row, competitionPhase: "TOURNAMENT", status: "FINISHED" };
+    const quarter = { ...finished, id: "m2", status: "UPCOMING", round: { id: "60", mode: "KNOCK_OUT", metaData: { type: "QUARTER_FINALS" } }, group: null };
+    const result = await syncUefaOfficialCalendar(db, db.settings, { now, events: [finals], fetcher: async () => response([finished, quarter]) });
+    expect(result).toMatchObject({ ok: true, fixtures: 2 });
+    expect(db.settings[UEFA_CALENDARS_KEY].test.fixtures.map((fixture) => fixture.id)).toEqual(["m1", "m2"]);
+  });
+  it("conserve l'affiche pendant le direct", () => {
+    expect(parseUefaCalendar([{ ...row, status: "LIVE" }], event, groups)).toHaveLength(1);
   });
   it("keeps the previous schedule on an upstream error", async () => {
     const db = dbWithDraw();
