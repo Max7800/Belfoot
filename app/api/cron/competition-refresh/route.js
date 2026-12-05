@@ -275,7 +275,7 @@ export async function GET(request) {
     }
 
     // ── Renouvellement automatique des campagnes (AVANT les statistiques) ───
-    // Jusqu'à « prête » seulement : l'activation reste un clic de l'administrateur.
+    // Publication automatique après vérification de la saison et du calendrier.
     // Placé avant le passage statistiques : celui-ci traite des lots à chaque
     // passage (≈ 10–30 s) et dépassait le seuil de démarrage ; le renouvellement
     // n'était plus jamais lancé (constaté le 26/10/2026). Les statistiques, elles,
@@ -283,7 +283,7 @@ export async function GET(request) {
     let rollover = null;
     if (!detailsOnly && Date.now() - startedAt <= ROLLOVER_START_BEFORE_MS) {
       // Compétitions visibles suivies + compétitions SURVEILLÉES (même masquées,
-      // même sans saison publiée) : nouvelles campagnes importées jusqu'à « prête ».
+      // même sans saison publiée) : nouvelles campagnes importées et contrôlées.
       const followedIds = new Set((visible || []).map((competition) => competition.id));
       const watchedIds = watchedCompetitionIds(rolloverPlan).filter((id) => !followedIds.has(id));
       let watched = [];
@@ -302,7 +302,7 @@ export async function GET(request) {
           outcome = { ok: false, error: String(error?.message || error).slice(0, 300) };
         }
         // Tentative mémorisée même en échec : pas de nouvel essai avant 24 h
-        // (72 h si le calendrier de la campagne était attendu).
+        // (6 h si le calendrier de la campagne était attendu).
         rolloverState[candidate.id] = { checkedAt: now.toISOString(), ...outcome };
         rollover = { competition: candidate.name, ...outcome };
         await persistState();

@@ -21,7 +21,7 @@ describe("surveillance des campagnes", () => {
     expect(rolloverEligibleCompetitions([hidden], { competitions: { euro: { enabled: true } } })).toEqual([]);
   });
   it("choisit la vérification la plus ancienne et respecte les délais d'attente", () => {
-    const state = { jeunes: { checkedAt: "2026-12-03T23:00:00Z" }, euro: { checkedAt: "2026-12-01T12:00:00Z", status: "waiting" } };
+    const state = { jeunes: { checkedAt: "2026-12-03T23:00:00Z" }, euro: { checkedAt: "2026-12-03T22:00:00Z", status: "waiting" } };
     expect(rolloverCandidate([visible, hidden], plan, state, now)).toBeNull();
     expect(rolloverCandidate([visible, hidden], plan, state, now + 24 * 3600000)?.id).toBe("euro");
   });

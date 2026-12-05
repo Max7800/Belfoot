@@ -17,8 +17,8 @@ describe("règles de surveillance", () => {
     expect(rolloverEligibility(EURO_Q, planWith({ enabled: true, watch: true, auto_rollover: false }))).toMatch(/désactivé/);
     expect(rolloverEligibility({ ...EURO_Q, provider: "thesportsdb" }, planWith({ enabled: true, watch: true }))).toMatch(/fournisseur/);
   });
-  it("visible non surveillée : exigence « importée en entier » inchangée", () => {
-    expect(rolloverEligibility({ ...EURO_Q, public_visible: true }, planWith({ enabled: true }))).toBe("compétition jamais importée en entier");
+  it("une compétition visible et autorisée est surveillée même sans import complet préalable", () => {
+    expect(rolloverEligibility({ ...EURO_Q, public_visible: true }, planWith({ enabled: true }))).toBeNull();
   });
   it("campagne marquée importée mais SANS match : à réimporter (calendrier attendu)", () => {
     const competition = { ...EURO_Q, ext: { full_competition_seasons: { "2027-2028": "2026-12-01T00:00:00Z" } } };
@@ -29,9 +29,9 @@ describe("règles de surveillance", () => {
   });
   it("calendrier attendu : nouvel essai tous les 3 jours au lieu de chaque jour", () => {
     const now = Date.parse("2026-12-10T12:00:00Z");
-    expect(WAITING_RETRY_HOURS).toBe(72);
-    expect(rolloverDue({ checkedAt: new Date(now - 30 * H).toISOString(), status: "waiting" }, now)).toBe(false);
-    expect(rolloverDue({ checkedAt: new Date(now - 73 * H).toISOString(), status: "waiting" }, now)).toBe(true);
+    expect(WAITING_RETRY_HOURS).toBe(6);
+    expect(rolloverDue({ checkedAt: new Date(now - 5 * H).toISOString(), status: "waiting" }, now)).toBe(false);
+    expect(rolloverDue({ checkedAt: new Date(now - 7 * H).toISOString(), status: "waiting" }, now)).toBe(true);
     expect(rolloverDue({ checkedAt: new Date(now - 25 * H).toISOString(), status: "ready" }, now)).toBe(true);
   });
   it("liste des surveillées : autorisées seulement", () => {
@@ -75,7 +75,7 @@ describe("cron competition-refresh — compétitions surveillées", () => {
     expect(state()["c-960"]).toMatchObject({ ok: true, status: "waiting", label: "2027-2028", detail: "Euro Q : en attente", checkedAt: new Date(NOW).toISOString() });
   });
   it("calendrier attendu : pas de nouvel essai avant 72 h", async () => {
-    cron.db = seedCron({ rollover: { "c-144": { checkedAt: new Date(NOW - H).toISOString(), ok: true }, "c-960": { checkedAt: new Date(NOW - 30 * H).toISOString(), ok: true, status: "waiting" } } });
+    cron.db = seedCron({ rollover: { "c-144": { checkedAt: new Date(NOW - H).toISOString(), ok: true }, "c-960": { checkedAt: new Date(NOW - 5 * H).toISOString(), ok: true, status: "waiting" } } });
     await tick();
     expect(rolloverRuns()).toEqual([]);
   });
@@ -108,7 +108,7 @@ describe("vue d'ensemble — compétitions surveillées", () => {
   });
   it("calendrier attendu : information ; contrôles incomplets : avertissement", async () => {
     const waiting = await buildSyncOverview(base({ "c-960": { ok: true, status: "waiting", label: "2027-2028" } }));
-    expect(waiting.alerts).toContainEqual({ level: "info", text: "Euro Championship - Qualification : campagne 2027-2028 annoncée par l'API, calendrier pas encore publié (nouvel essai sous 72 h)." });
+    expect(waiting.alerts).toContainEqual({ level: "info", text: "Euro Championship - Qualification : campagne 2027-2028 annoncée par l'API, calendrier pas encore publié (nouvel essai sous 6 h)." });
     const incomplete = await buildSyncOverview(base({ "c-960": { ok: true, status: "incomplete", label: "2027-2028" } }));
     expect(incomplete.alerts).toContainEqual({ level: "warning", text: "Euro Championship - Qualification : campagne 2027-2028 importée mais contrôles de publication incomplets." });
   });

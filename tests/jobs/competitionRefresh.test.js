@@ -213,11 +213,12 @@ describe("cron competition-refresh — toutes les compétitions visibles", () =>
     expect((await tick(true)).results.picked.map((p) => [p.competition, p.season, p.windowActive])).toEqual([["UEFA U21 Qualification", "2027-2028", true]]);
   });
 
-  it("aucune saison publiée : rien n'est lancé", async () => {
+  it("sans saison publiée, la surveillance des nouvelles campagnes reste active", async () => {
     state.db = seed({ competitions: [U21], seasons: [season("s-u21", "c-850", "2027-2028", "draft")], plan: basePlan });
     const body = await tick();
-    expect(body).toMatchObject({ ok: true, skipped: true });
-    expect(state.runs).toEqual([]);
+    expect(body.ok).toBe(true);
+    expect(state.runs.some((run) => run.key === "football.campaign-rollover" && run.competitionId === "c-850")).toBe(true);
+    expect(state.runs.some((run) => run.key === "football.sync")).toBe(false);
   });
 
   it("mode simulation : saisons retenues exposées, aucun job lancé", async () => {

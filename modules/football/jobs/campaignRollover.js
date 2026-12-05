@@ -4,8 +4,8 @@
 // match) : autorisation dans le plan pour CETTE compétition, import complet
 // au niveau choisi pour la compétition (« Archive résultats » par défaut,
 // ~4 appels), contrôles de publication et marquage
-// « prête ». Jamais d'activation ni de publication : la saison par défaut et la
-// visibilité d'une compétition surveillée restent des choix de l'administrateur.
+// contrôles puis publication automatique si les données de base sont sûres.
+// Les détails et effectifs peuvent continuer à se compléter après publication.
 //
 // Résultat structuré (meta.status, enregistré par le cron) : ineligible,
 // no-campaign, up-to-date, not-prepared, waiting (calendrier pas encore publié),
@@ -29,6 +29,33 @@ async function campaignMatchCount(db, competitionId, label) {
   return count || 0;
 }
 
+async function publishIfEnabled(db, competition, season, config, league, existingReport = null) {
+  if (!config?.enabled || config.auto_publish === false || (competition.public_visible === false && config.watch !== true)) return null;
+  const report = existingReport || await auditSeasonReadiness(db, season.id);
+  // Les feuilles et les statistiques des matchs futurs ne peuvent pas encore
+  // exister : la publication du calendrier dépend de ces contrôles de base.
+  const required = new Set(["whitelist", "migrations", "matches", "clubs"]);
+  const failedChecks = report.checks.filter((check) => required.has(check.key) && !check.ok);
+  if (failedChecks.length || [...required].some((key) => !report.checks.some((check) => check.key === key))) {
+    const failed = failedChecks.map((check) => `${check.label} (${check.detail})`).join(", ") || "contrôle du calendrier indisponible";
+    return result("incomplete", `${competition.name} : publication automatique en attente des contrôles (${failed}).`, { label: season.label, hidden: competition.public_visible === false });
+  }
+  const announced = (league?.seasons || []).find((item) => String(item.year) === season.label.slice(0, 4));
+  const announcedEnd = Date.parse(`${String(announced?.end || "").slice(0, 10)}T23:59:59Z`);
+  if (!Number.isFinite(announcedEnd) || announcedEnd < Date.now()) return result("activation-waiting", `${competition.name} : saison ${season.label} préparée ; dates fournisseur insuffisantes pour une publication automatique.`, { label: season.label, hidden: competition.public_visible === false });
+  const { data: active, error: activeError } = await db.from("seasons").select("id,label").eq("competition_id", competition.id).eq("public_active", true).maybeSingle();
+  if (activeError) throw activeError;
+  if (active && active.id !== season.id && active.label < season.label) {
+    const previous = (league?.seasons || []).find((item) => String(item.year) === active.label.slice(0, 4));
+    const end = Date.parse(`${String(previous?.end || "").slice(0, 10)}T23:59:59Z`);
+    if (!Number.isFinite(end) || end >= Date.now()) return result("activation-waiting", `${competition.name} : saison ${season.label} préparée ; bascule en attente de la fin confirmée de ${active.label}.`, { label: season.label, hidden: competition.public_visible === false });
+  }
+  const { data, error } = await db.rpc("auto_publish_competition_season", { target_season: season.id });
+  if (error) throw error;
+  if (data !== "published") throw new Error("Publication automatique non confirmée.");
+  return result("published", `${competition.name} : calendrier ${season.label} publié automatiquement après contrôle${report.ok ? "" : " ; effectifs et détails restent à compléter"}.`, { label: season.label, hidden: false, detailsPending: !report.ok });
+}
+
 const campaignRolloverJob = {
   key: "football.campaign-rollover",
   async run({ db, competitionId, ...ctx }) {
@@ -48,7 +75,18 @@ const campaignRolloverJob = {
     const importedMatches = announced ? await campaignMatchCount(db, competition.id, announced) : null;
     const detection = detectNewCampaign({ competition, league, importedMatches });
     if (!detection.label) return result("no-campaign", `${competition.name} : ${detection.skip}.`);
-    if (detection.upToDate) return result("up-to-date", `${competition.name} : ${detection.skip}.`, { label: detection.label });
+    if (detection.upToDate) {
+      const { data: existing, error: existingError } = await db.from("seasons").select("id,label,import_status,public_active").eq("competition_id", competition.id).eq("label", detection.label).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing && (existing.public_active || existing.import_status === "ready")) {
+        if (!existing.public_active || hidden) {
+          const publication = await publishIfEnabled(db, competition, existing, rawPlan.competitions?.[competition.id], league);
+          if (publication) return publication;
+        }
+        return result("up-to-date", `${competition.name} : ${detection.skip}.`, { label: detection.label });
+      }
+      // Import achevé mais contrôle interrompu ou incomplet : reprendre.
+    }
     // Campagne terminée encore annoncée « en cours » : rien à importer.
     if (detection.ended) return result("no-campaign", `${competition.name} : ${detection.skip}.`, { label: detection.label });
 
@@ -77,6 +115,8 @@ const campaignRolloverJob = {
     if (!season) return result("incomplete", `${competition.name} : campagne ${detection.label} importée (${imported}) mais saison introuvable.`, { label: detection.label, hidden });
     const report = await auditSeasonReadiness(db, season.id);
     if (!report.ok) {
+      const publication = await publishIfEnabled(db, competition, season, rawPlan.competitions?.[competition.id], league, report);
+      if (publication) return publication;
       const failed = report.checks.filter((check) => check.blocking && !check.ok).map((check) => `${check.label} (${check.detail})`).join(", ");
       return result("incomplete", `${competition.name} : campagne ${detection.label} importée, contrôles incomplets (${failed}) — non publiée. ${imported}`, { label: detection.label, hidden });
     }
@@ -84,6 +124,8 @@ const campaignRolloverJob = {
       const { error: readyError } = await db.from("seasons").update({ import_status: "ready" }).eq("id", season.id).eq("public_active", false);
       if (readyError) throw readyError;
     }
+    const publication = await publishIfEnabled(db, competition, season, rawPlan.competitions?.[competition.id], league, report);
+    if (publication) return publication;
     const nextStep = hidden
       ? "compétition encore MASQUÉE : à publier (la rendre visible, puis activer la saison depuis la page Saisons)"
       : "à activer depuis la page Saisons";

@@ -18,10 +18,10 @@ describe("campagne terminée : en attente de la suivante", () => {
     expect(detectNewCampaign({ competition: EURO_QUALIF, league: league({ year: 2026, end: "2026-10-27" }), now: NOW })).toEqual({ label: "2026-2027", year: "2026" });
     expect(detectNewCampaign({ competition: EURO_QUALIF, league: league({ year: 2026, end: null }), now: NOW })).toEqual({ label: "2026-2027", year: "2026" });
   });
-  it("déjà importée : reste « à jour » ; importée vide mais terminée : plus de nouvel essai", () => {
+  it("une ancienne campagne terminée reste en attente de la suivante", () => {
     const imported = { ...EURO_QUALIF, ext: { full_competition_seasons: { "2023-2024": true } } };
     const past = league({ year: 2023, end: "2024-03-26" });
-    expect(detectNewCampaign({ competition: imported, league: past, importedMatches: 239, now: NOW })).toMatchObject({ upToDate: true });
+    expect(detectNewCampaign({ competition: imported, league: past, importedMatches: 239, now: NOW })).toMatchObject({ ended: true });
     expect(detectNewCampaign({ competition: imported, league: past, importedMatches: 0, now: NOW })).toMatchObject({ ended: true });
     expect(detectNewCampaign({ competition: imported, league: league({ year: 2023, end: "2027-01-01" }), importedMatches: 0, now: NOW })).toMatchObject({ refill: true });
   });

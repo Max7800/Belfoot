@@ -8,7 +8,7 @@ import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 const U21 = { id: "c-850", name: "UEFA U21 Qualification", provider: "apifootball", source: "apifootball", external_id: "850", public_visible: true, competition_type: "hybrid", competition_scope: "international", ext: { providerType: "Cup", full_competition_seasons: { "2027-2028": "2026-10-18T09:40:30Z" } } };
 const LEAGUE = (current) => ({ name: "UEFA U21", type: "Cup", seasons: [{ year: 2027, current: current === 2027 }, { year: 2029, current: current === 2029 }] });
-const PLAN = { version: 4, seasons: [{ label: "2024-2025", enabled: false }, { label: "2025-2026", enabled: true }, { label: "2026-2027", enabled: true }, { label: "2027-2028", role: "added", enabled: true }], competitions: { "c-850": { enabled: true, expected_clubs: 52, expected_matches: 250, seasons: { "2027-2028": { enabled: true, scope: "base" } } }, "c-144": { enabled: true, seasons: {} } }, nationalTeams: {} };
+const PLAN = { version: 4, seasons: [{ label: "2024-2025", enabled: false }, { label: "2025-2026", enabled: true }, { label: "2026-2027", enabled: true }, { label: "2027-2028", role: "added", enabled: true }], competitions: { "c-850": { enabled: true, auto_publish: false, expected_clubs: 52, expected_matches: 250, seasons: { "2027-2028": { enabled: true, scope: "base" } } }, "c-144": { enabled: true, seasons: {} } }, nationalTeams: {} };
 
 describe("detectNewCampaign", () => {
   it("nouvelle saison « en cours » non importée : campagne à préparer (convention des libellés)", () => {
@@ -32,6 +32,11 @@ describe("detectNewCampaign", () => {
     league.seasons[0].end = "2027-01-01";
     expect(detectNewCampaign({ competition: U21, league, now })).toMatchObject({ label: "2024-2025", year: "2024" });
   });
+  it("repère une Coupe du monde annoncée plusieurs années avant son début", () => {
+    const now = Date.parse("2026-12-02T12:00:00Z");
+    const league = { seasons: [{ year: 2026, current: true, end: "2026-07-19" }, { year: 2030, current: false, start: "2030-06-01", end: "2030-07-31" }] };
+    expect(detectNewCampaign({ competition: { ext: {} }, league, now })).toMatchObject({ label: "2030-2031", year: "2030" });
+  });
   it("ne devine pas une date ou une saison future ambiguë", () => {
     const now = Date.parse("2026-12-02T12:00:00Z");
     const dated = { year: 2027, start: "2027-03-01", end: "2027-11-30", current: false };
@@ -46,7 +51,7 @@ describe("rolloverEligibility", () => {
   it("suivie en entier, visible, autorisée : éligible", () => { expect(rolloverEligibility(U21, PLAN)).toBeNull(); });
   it("masquée, jamais importée en entier, non autorisée, désactivée ou hors API-Football : non", () => {
     expect(rolloverEligibility({ ...U21, public_visible: false }, PLAN)).toMatch(/masquée/);
-    expect(rolloverEligibility({ ...U21, ext: {} }, PLAN)).toMatch(/jamais importée/);
+    expect(rolloverEligibility({ ...U21, ext: {} }, PLAN)).toBeNull();
     expect(rolloverEligibility(U21, { ...PLAN, competitions: { "c-850": { enabled: false } } })).toMatch(/non autorisée/);
     expect(rolloverEligibility(U21, { ...PLAN, competitions: { "c-850": { enabled: true, auto_rollover: false } } })).toMatch(/désactivé/);
     expect(rolloverEligibility({ ...U21, provider: "thesportsdb" }, PLAN)).toMatch(/fournisseur/);
@@ -181,12 +186,46 @@ describe("job football.campaign-rollover", () => {
     expect(db.rows("seasons").find((s) => s.label === "2029-2030")?.import_status).not.toBe("ready");
   });
 
+  it("reprend une campagne importée mais dont les contrôles avaient échoué", async () => {
+    const db = seed(PLAN, { competition_type: "league", ext: { ...U21.ext, providerType: "League" } });
+    expect((await rolloverJob.run({ db, competitionId: "c-850" })).meta.status).toBe("incomplete");
+    db.rows("competitions")[0].competition_type = "cup";
+    calls = [];
+    expect((await rolloverJob.run({ db, competitionId: "c-850" })).meta.status).toBe("ready");
+    expect(calls).toEqual(["leagues", "fixtures:2029-2030"]);
+    expect(db.rows("matches")).toHaveLength(2);
+  });
+
+  it("publie le calendrier surveillé après la fin confirmée de la campagne précédente", async () => {
+    registerProvider({ key: "apifootball", async fetchLeagueSeasons() { return { seasons: [{ year: 2027, current: false, end: "2028-07-01" }, { year: 2029, current: true, end: "2029-12-31" }] }; }, async fetchMatches() { return [fixture(1, "1", "2"), fixture(2, "2", "3")]; } });
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2029-01-01"));
+    try {
+      const config = { ...PLAN.competitions["c-850"], watch: true, watch_scope: "complete" };
+      delete config.auto_publish;
+      const db = seed({ ...PLAN, competitions: { ...PLAN.competitions, "c-850": config } }, { public_visible: false, ext: { providerType: "Cup" } });
+      db.rows("schema_migrations").push(...["0024_player_team_seasons", "0033_history_foundations", "0034_match_sync_state", "0035_match_team_stats"].map((version) => ({ module: "football", version })));
+      db.rpc = vi.fn(async () => ({ data: "published", error: null }));
+      const outcome = await rolloverJob.run({ db, competitionId: "c-850" });
+      expect(outcome.meta).toMatchObject({ status: "published", detailsPending: true });
+      expect(db.rpc).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("ne remplace pas une saison active dont la fin n'est pas confirmée", async () => {
+    const config = { ...PLAN.competitions["c-850"], watch: true };
+    delete config.auto_publish;
+    const db = seed({ ...PLAN, competitions: { ...PLAN.competitions, "c-850": config } }, { public_visible: false, ext: { providerType: "Cup" } });
+    db.rpc = vi.fn();
+    expect((await rolloverJob.run({ db, competitionId: "c-850" })).meta.status).toBe("activation-waiting");
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
   it("saison annoncée sans calendrier : « en attente », pas de contrôle ni de « prête »", async () => {
     registerProvider({ key: "apifootball", async fetchLeagueSeasons() { return LEAGUE(2029); }, async fetchMatches() { return []; } });
     const db = seed();
     const outcome = await rolloverJob.run({ db, competitionId: "c-850" });
     expect(outcome.meta).toMatchObject({ status: "waiting", label: "2029-2030" });
-    expect(outcome.detail).toMatch(/aucun match publié — nouvel essai dans 72 h/);
+    expect(outcome.detail).toMatch(/aucun match publié — nouvel essai dans 6 h/);
     expect(db.rows("seasons").find((s) => s.label === "2029-2030")?.import_status).not.toBe("ready");
   });
 
