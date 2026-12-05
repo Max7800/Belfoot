@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { frenchNationName } from "@/lib/frenchNations";
-import { FIFA_U17_FIXTURES_KEY, FIFA_U17_OFFICIAL_SOURCE, FIFA_U17_PUBLIC_SOURCE, FIFA_U17_STAGES, fifaFixtureInMatches, validFifaStage } from "@/lib/fifaU17Fixtures";
+import { FIFA_U17_FIXTURES_KEY, FIFA_U17_OFFICIAL_SOURCE, FIFA_U17_PUBLIC_SOURCE, FIFA_U17_STAGES, fifaFixtureLink, validFifaStage } from "@/lib/fifaU17Fixtures";
 import { readPublicSettings } from "@/lib/sharedPublicSettings";
 import { officialFixturePath } from "@/lib/officialFixtures";
 import Link from "next/link";
@@ -28,7 +28,7 @@ export default function FifaU17Fixtures({ enabled, matches = [], clubs = {}, bel
   const stages = Object.entries(FIFA_U17_STAGES).flatMap(([id, info]) => {
     const items = snapshot.stages?.[id];
     if (!validFifaStage(id, items)) return [];
-    const missing = items.filter((fixture) => (!belgiumOnly || [fixture.home.name, fixture.away.name].includes("Belgium")) && !fifaFixtureInMatches(fixture, matches, clubs));
+    const missing = items.filter((fixture) => (!belgiumOnly || [fixture.home.name, fixture.away.name].includes("Belgium")) && !["linked", "time_conflict"].includes(fifaFixtureLink(fixture, id, matches, clubs).status));
     return missing.length ? [{ ...info, id, matches: missing, observedAt: snapshot.stageObservedAt?.[id] || snapshot.observedAt }] : [];
   });
   if (!stages.length) return null;

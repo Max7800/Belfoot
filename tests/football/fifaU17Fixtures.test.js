@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fifaFixtureInMatches, fifaU17BracketExtras, withFifaU17Kickoffs, FIFA_U17_FIXTURES_KEY } from "@/lib/fifaU17Fixtures";
+import { fifaFixtureInMatches, fifaFixtureLink, fifaU17BracketExtras, withFifaU17Kickoffs, FIFA_U17_FIXTURES_KEY } from "@/lib/fifaU17Fixtures";
 
 const state = vi.hoisted(() => ({ current: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(state.current); if (patch) state.current = { ...state.current, ...patch }; return patch; } }));
@@ -30,12 +30,24 @@ describe("calendrier officiel FIFA du Mondial U17", () => {
   it("utilise l'horaire FIFA pour un match programmé reconnu, sans modifier les scores ni les matchs terminés", () => {
     const fixtures = parseFifaU17Calendar(calendar())["292957"];
     const clubs = { a: { name: "Belgique U17" }, b: { name: "Arabie saoudite U17" } };
-    const match = { home_club_id: "a", away_club_id: "b", kickoff: "2026-11-30T15:00:00Z", status: "scheduled", home_score: null };
+    const match = { id: "match", phase: "Round of 32", home_club_id: "a", away_club_id: "b", kickoff: "2026-11-30T15:00:00Z", status: "scheduled", home_score: null };
     const snapshot = { observedAt: "2026-11-29T00:00:00Z", stages: { "292957": fixtures } };
     expect(withFifaU17Kickoffs([match], clubs, snapshot)[0]).toMatchObject({ kickoff: fixtures[0].kickoff, home_score: null });
     expect(withFifaU17Kickoffs([{ ...match, status: "finished" }], clubs, snapshot)[0].kickoff).toBe(match.kickoff);
     expect(withFifaU17Kickoffs([match], clubs, { ...snapshot, stages: { "292957": fixtures.slice(0, 1) } })[0].kickoff).toBe(match.kickoff);
     expect(match.kickoff).toBe("2026-11-30T15:00:00Z");
+  });
+  it("conserve l'affiche officielle lorsque les fiches sont ambiguës ou concernent un autre tour", () => {
+    const fixtures = parseFifaU17Calendar(calendar())["292957"];
+    const official = fixtures[0];
+    const clubs = { a: { name: "Belgique U17" }, b: { name: "Arabie saoudite U17" } };
+    const match = { id: "one", phase: "Round of 32", home_club_id: "a", away_club_id: "b", kickoff: "2026-11-30T15:00:00Z", status: "scheduled" };
+    const snapshot = { observedAt: "2026-11-29T00:00:00Z", stages: { "292957": fixtures } };
+    expect(fifaFixtureLink(official, "292957", [{ ...match, phase: "Round of 16" }], clubs).status).toBe("missing");
+    const duplicates = [match, { ...match, id: "two" }];
+    expect(fifaFixtureLink(official, "292957", duplicates, clubs).status).toBe("ambiguous");
+    expect(withFifaU17Kickoffs(duplicates, clubs, snapshot)).toEqual(duplicates);
+    expect(fifaU17BracketExtras(duplicates, clubs, snapshot).matches.some((row) => row.officialId === official.id)).toBe(true);
   });
   it("complète le tableau avec les seules affiches FIFA manquantes, sans créer de fausse fiche", () => {
     const fixtures = [
