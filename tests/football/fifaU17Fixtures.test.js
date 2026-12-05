@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fifaFixtureInMatches, withFifaU17Kickoffs, FIFA_U17_FIXTURES_KEY } from "@/lib/fifaU17Fixtures";
+import { fifaFixtureInMatches, fifaU17BracketExtras, withFifaU17Kickoffs, FIFA_U17_FIXTURES_KEY } from "@/lib/fifaU17Fixtures";
 
 const state = vi.hoisted(() => ({ current: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(state.current); if (patch) state.current = { ...state.current, ...patch }; return patch; } }));
@@ -36,6 +36,19 @@ describe("calendrier officiel FIFA du Mondial U17", () => {
     expect(withFifaU17Kickoffs([{ ...match, status: "finished" }], clubs, snapshot)[0].kickoff).toBe(match.kickoff);
     expect(withFifaU17Kickoffs([match], clubs, { ...snapshot, stages: { "292957": fixtures.slice(0, 1) } })[0].kickoff).toBe(match.kickoff);
     expect(match.kickoff).toBe("2026-11-30T15:00:00Z");
+  });
+  it("complète le tableau avec les seules affiches FIFA manquantes, sans créer de fausse fiche", () => {
+    const fixtures = [
+      ["Italie", "Brésil"], ["Japon", "France"], ["Mali", "Sénégal"], ["Espagne", "Argentine"],
+    ].map(([home, away], i) => ({ id: `m${i}`, kickoff: "2026-12-07T14:00:00Z", home: { id: `h${i}`, name: home }, away: { id: `a${i}`, name: away } }));
+    const clubs = { it: { name: "Italie U17" }, br: { name: "Brésil U17" }, jp: { name: "Japon U17" }, fr: { name: "France U17" } };
+    const matches = [{ id: "existant", home_club_id: "it", away_club_id: "br", kickoff: "2026-12-07T15:00:00Z", phase: "Quarter-finals" }];
+    const snapshot = { observedAt: "2026-12-05T00:00:00Z", stages: { "292953": fixtures } };
+    const result = fifaU17BracketExtras(matches, clubs, snapshot);
+    expect(result.matches).toHaveLength(3);
+    expect(result.matches.find((row) => row.id === "fifa-u17-match:m1")).toMatchObject({ home_club_id: "jp", away_club_id: "fr", officialFixture: true, phase: "Quarter-finals" });
+    expect(Object.values(result.clubs).map((club) => club.name)).toContain("Mali U17");
+    expect(fifaU17BracketExtras(matches, clubs, { ...snapshot, stages: { "292953": fixtures.slice(0, 3) } }).matches).toEqual([]);
   });
   it("conserve le dernier instantané lors d'une panne et limite les appels", async () => {
     state.current = {};

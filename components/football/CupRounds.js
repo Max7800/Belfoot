@@ -6,6 +6,7 @@ import MatchRow from "./MatchRow";
 import { isMatchFinished } from "@/lib/matchStatus";
 import { phaseLabel } from "@/lib/phaseLabels";
 import { confirmedBracketPairs } from "@/lib/bracketConnections";
+import { collapseTwoLeggedTies } from "@/lib/cupTies";
 
 const STAGES = [
   { rank: 0, test: /(knockout(?: round)? play-?offs?|barrages?)/i, label: "Barrages" },
@@ -20,34 +21,6 @@ function stageMeta(phase) {
   return STAGES.find((stage) => stage.test.test(phase || "") && !stage.reject?.test(phase || "")) || null;
 }
 
-function collapseTwoLeggedTies(rows) {
-  const ties = new Map();
-  rows.forEach((match) => {
-    const clubs = [match.home_club_id, match.away_club_id].filter(Boolean).sort();
-    const key = clubs.length === 2 ? clubs.join(":") : match.id;
-    const tie = ties.get(key) || [];
-    tie.push(match);
-    ties.set(key, tie);
-  });
-  return [...ties.values()].map((legs) => {
-    const ordered = [...legs].sort((a, b) => new Date(a.kickoff || 0) - new Date(b.kickoff || 0));
-    if (ordered.length === 1) return ordered[0];
-    const first = ordered[0];
-    const latest = ordered[ordered.length - 1];
-    const scoreFor = (clubId) => ordered.reduce((total, leg) => total
-      + Number(leg.home_club_id === clubId ? leg.home_score : leg.away_club_id === clubId ? leg.away_score : 0), 0);
-    return {
-      ...latest,
-      id: latest.id,
-      home_club_id: first.home_club_id,
-      away_club_id: first.away_club_id,
-      home_score: scoreFor(first.home_club_id),
-      away_score: scoreFor(first.away_club_id),
-      status: ordered.every(isMatchFinished) ? "finished" : latest.status,
-      legCount: ordered.length,
-    };
-  }).sort((a, b) => new Date(a.kickoff || 0) - new Date(b.kickoff || 0));
-}
 
 function orderedBracketStages(matches, phases) {
   const grouped = new Map();
@@ -87,10 +60,10 @@ function BracketCard({ match, clubs, top, cardHeight, leftConnector, rightConnec
     {rightConnector && <span className="absolute -right-5 top-1/2 w-5 border-t border-sky-400/35" />}
     {pairHeight > 0 && <span className="absolute -right-5 top-1/2 border-r border-sky-400/35" style={{ height: pairHeight }} />}
     {match.legCount > 1 && <span className="absolute -top-2 right-2 z-10 rounded-full border border-sky-300/25 bg-surface2 px-2 py-0.5 text-[8px] font-black uppercase tracking-wider text-sky-200">Cumul · {match.legCount} manches</span>}
-    <Link href={`/matchs/${match.id}`} className="block overflow-hidden rounded-xl border border-line/15 bg-[linear-gradient(145deg,rgba(18,31,50,.98),rgba(7,17,31,.98))] shadow-sm transition hover:border-sky-300/45">
+    {(() => { const Card = match.officialFixture ? "div" : Link; return <Card {...(!match.officialFixture ? { href: `/matchs/${match.id}` } : { title: "Affiche officielle FIFA, fiche de match pas encore disponible" })} className="block overflow-hidden rounded-xl border border-line/15 bg-[linear-gradient(145deg,rgba(18,31,50,.98),rgba(7,17,31,.98))] shadow-sm transition hover:border-sky-300/45">
       {team(home, match.home_score, "home", match.home_club_id)}
       <div className="border-t border-line/10">{team(away, match.away_score, "away", match.away_club_id)}</div>
-    </Link>
+    </Card>; })()}
   </div>;
 }
 
@@ -122,15 +95,19 @@ function Bracket({ stages, mobile = false, selected, highlight = () => false }) 
   </div>;
 }
 
-export default function CupRounds({ matches, clubs, phases, activePhase, onPhaseChange, showPhaseSelector = true, L = (key, fallback) => fallback, highlight = () => false }) {
+export default function CupRounds({ matches, clubs, phases, activePhase, onPhaseChange, showPhaseSelector = true, L = (key, fallback) => fallback, highlight = () => false, bracketExtras = null }) {
   const selected = activePhase || phases[phases.length - 1] || null;
   const rows = matches.filter((match) => (match.phase || "—") === selected).sort((a, b) => new Date(a.kickoff || 0) - new Date(b.kickoff || 0));
-  const bracketStages = orderedBracketStages(matches, phases).map((stage) => ({ ...stage, clubs }));
+  const bracketMatches = [...matches, ...(bracketExtras?.matches || [])];
+  const bracketPhases = [...new Set([...phases, ...(bracketExtras?.matches || []).map((match) => match.phase)])];
+  const bracketClubs = { ...clubs, ...(bracketExtras?.clubs || {}) };
+  const bracketStages = orderedBracketStages(bracketMatches, bracketPhases).map((stage) => ({ ...stage, clubs: bracketClubs }));
 
   return <div>
     <div className="mb-4 rounded-2xl border border-accent/20 bg-accent/5 p-4">
       <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent"><Trophy className="h-4 w-4" />{L("cup.format", "Tableau à élimination directe")}</div>
       <p className="mt-1 text-sm text-muted">{L("cup.noStandings", "Suivez le parcours des équipes jusqu'à la finale. Faites défiler le tableau horizontalement sur mobile.")}</p>
+      {!!bracketExtras?.matches?.length && <p className="mt-2 text-xs text-muted">Certaines affiches proviennent du programme officiel FIFA ; leur fiche et leur score apparaîtront après import.</p>}
     </div>
 
     {bracketStages.length >= 2 && <>
