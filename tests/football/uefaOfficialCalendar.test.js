@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseUefaCalendar, syncUefaOfficialCalendar } from "@/modules/football/uefaOfficialCalendarSync";
-import { UEFA_CALENDARS_KEY, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
+import { UEFA_CALENDARS_KEY, validUefaCalendarFixture, findUefaOfficialFixture } from "@/lib/uefaOfficialCalendar";
+import { findLinkedMatch } from "@/lib/officialFixtures";
 import { UEFA_DRAW_SNAPSHOTS_KEY } from "@/lib/internationalDrawWatch";
 
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (db, update) => {
@@ -19,6 +20,26 @@ const dbWithDraw = () => ({ settings: { [UEFA_DRAW_SNAPSHOTS_KEY]: { test: { obs
 const response = (rows) => new Response(JSON.stringify(rows), { status: 200 });
 
 describe("UEFA official calendar", () => {
+  it("relie une affiche officielle U21 à la phase de groupes Belfoot sans confusion de tour", () => {
+    // Affiche Italie–Finlande et identités issues du calendrier U21 enregistré en production.
+    const make = (id, label, values) => ({ id, label, teams: values.map(([teamId, code, name]) => ({ id: teamId, code, name })) });
+    const draw = [
+      make("2012762", "Groupe A", [["200039", "ENG", "Angleterre"], ["200043", "FRA", "France"], ["200109", "POL", "Pologne"], ["200147", "SRB", "Serbie"]]),
+      make("2012763", "Groupe B", [["200002", "ALB", "Albanie"], ["200122", "ESP", "Espagne"], ["200042", "FIN", "Finlande"], ["200066", "ITA", "Italie"]]),
+      make("2012764", "Groupe C", [["256370", "CRO", "Croatie"], ["258837", "CZE", "Tchéquie"], ["200049", "GRE", "Grèce"], ["200110", "POR", "Portugal"]]),
+      make("2012765", "Groupe D", [["200013", "BEL", "Belgique"], ["200047", "GER", "Allemagne"], ["200095", "NED", "Pays-Bas"], ["200101", "NOR", "Norvège"]]),
+    ];
+    const fixture = { id: "2050921", groupId: "2012763", kickoff: "2027-06-16T16:00:00Z", home: draw[1].teams[3], away: draw[1].teams[2] };
+    const settings = { [UEFA_DRAW_SNAPSHOTS_KEY]: { "euro-u21-2027-finals": { groups: draw } }, [UEFA_CALENDARS_KEY]: { "euro-u21-2027-finals": { observedAt: "2026-12-05T14:03:00Z", fixtures: [fixture] } } };
+    const found = findUefaOfficialFixture("uefa-euro-u21-2027-finals", fixture.id, settings);
+    expect(found).toMatchObject({ stageLabel: "Groupe B", apiCompetition: "38", season: "2026-2027", groupStage: true });
+    const match = { id: "candidate", kickoff: fixture.kickoff, phase: "Group Stage", home_club_id: "ita", away_club_id: "fin" };
+    const clubs = { ita: { name: "Italie U21" }, fin: { name: "Finlande U21" } };
+    expect(findLinkedMatch(found, [match], clubs)).toEqual({ status: "linked", id: "candidate" });
+    expect(findLinkedMatch(found, [{ ...match, phase: "Final" }], clubs).status).toBe("missing");
+    expect(findLinkedMatch(found, [match, { ...match, id: "duplicate" }], clubs).status).toBe("ambiguous");
+    expect(findLinkedMatch(found, [{ ...match, kickoff: "2027-06-16T18:00:00Z" }], clubs).status).toBe("time_conflict");
+  });
   it("only accepts confirmed fixtures belonging to the validated group", () => {
     const fixtures = parseUefaCalendar([row, { ...row, id: "m2", awayTeam: { id: "4", countryCode: "ENG" } }, { ...row, id: "m3", kickOffTime: { dateTime: "2027-03-20T00:00:00Z" } }, { ...row, id: "m4", status: "FINISHED" }], event, groups);
     expect(fixtures).toHaveLength(1);
