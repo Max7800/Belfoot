@@ -7,6 +7,7 @@ import { isMatchFinished } from "@/lib/matchStatus";
 import { phaseLabel } from "@/lib/phaseLabels";
 import { confirmedBracketPairs } from "@/lib/bracketConnections";
 import { collapseTwoLeggedTies } from "@/lib/cupTies";
+import { officialFixturePath } from "@/lib/officialFixtures";
 
 const STAGES = [
   { rank: 0, test: /(knockout(?: round)? play-?offs?|barrages?)/i, label: "Barrages" },
@@ -60,10 +61,10 @@ function BracketCard({ match, clubs, top, cardHeight, leftConnector, rightConnec
     {rightConnector && <span className="absolute -right-5 top-1/2 w-5 border-t border-sky-400/35" />}
     {pairHeight > 0 && <span className="absolute -right-5 top-1/2 border-r border-sky-400/35" style={{ height: pairHeight }} />}
     {match.legCount > 1 && <span className="absolute -top-2 right-2 z-10 rounded-full border border-sky-300/25 bg-surface2 px-2 py-0.5 text-[8px] font-black uppercase tracking-wider text-sky-200">Cumul · {match.legCount} manches</span>}
-    {(() => { const Card = match.officialFixture ? "div" : Link; return <Card {...(!match.officialFixture ? { href: `/matchs/${match.id}` } : { title: "Affiche officielle FIFA, fiche de match pas encore disponible" })} className="block overflow-hidden rounded-xl border border-line/15 bg-[linear-gradient(145deg,rgba(18,31,50,.98),rgba(7,17,31,.98))] shadow-sm transition hover:border-sky-300/45">
+    <Link href={match.officialFixture ? officialFixturePath(match.officialSource, match.officialId) : `/matchs/${match.id}`} className="block overflow-hidden rounded-xl border border-line/15 bg-[linear-gradient(145deg,rgba(18,31,50,.98),rgba(7,17,31,.98))] shadow-sm transition hover:border-sky-300/45">
       {team(home, match.home_score, "home", match.home_club_id)}
       <div className="border-t border-line/10">{team(away, match.away_score, "away", match.away_club_id)}</div>
-    </Card>; })()}
+    </Link>
   </div>;
 }
 
@@ -107,7 +108,7 @@ export default function CupRounds({ matches, clubs, phases, activePhase, onPhase
     <div className="mb-4 rounded-2xl border border-accent/20 bg-accent/5 p-4">
       <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent"><Trophy className="h-4 w-4" />{L("cup.format", "Tableau à élimination directe")}</div>
       <p className="mt-1 text-sm text-muted">{L("cup.noStandings", "Suivez le parcours des équipes jusqu'à la finale. Faites défiler le tableau horizontalement sur mobile.")}</p>
-      {!!bracketExtras?.matches?.length && <p className="mt-2 text-xs text-muted">Certaines affiches proviennent du programme officiel FIFA ; leur fiche et leur score apparaîtront après import.</p>}
+      {!!bracketExtras?.matches?.length && <p className="mt-2 text-xs text-muted">Certaines affiches proviennent du programme officiel FIFA. Les scores et détails suivent après import.</p>}
     </div>
 
     {bracketStages.length >= 2 && <>
