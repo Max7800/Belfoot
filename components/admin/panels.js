@@ -442,6 +442,7 @@ export function TilesPanel() {
         const message = await response.text();
         setSaveState(`Erreur : ${message || `HTTP ${response.status}`}`); await load(); return;
       }
+      invalidateTilesCache();
       if (version === saveVersion.current) setSaveState("Enregistré ✓ — recharge la page publique");
     }).catch(async (error) => { setSaveState(`Erreur : ${error.message || String(error)}`); await load(); });
   };
