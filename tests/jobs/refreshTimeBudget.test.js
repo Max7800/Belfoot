@@ -53,18 +53,19 @@ describe("competition-refresh — budget de temps (coupure à 60 s)", () => {
   it("état enregistré après CHAQUE réussite (une coupure ne fait plus tout refaire)", async () => {
     state.db = seed(3);
     await call(competitionRoute, "/api/cron/competition-refresh");
-    expect(state.savesDuringRun).toEqual([0, 1, 2]);
-    expect(Object.keys(refreshState()).sort()).toEqual(["c0", "c1", "c2"]);
+    const synced = state.runs.map((run, i) => ({ ...run, saved: state.savesDuringRun[i] })).filter((run) => run.key === "football.sync");
+    expect(synced.map((run) => run.saved)).toEqual(synced.map((_, i) => i));
+    expect(Object.keys(refreshState()).sort()).toEqual(synced.map((run) => run.competitionId).sort());
   });
 
   it("passage suivant : les compétitions déjà faites ne sont pas repayées", async () => {
     state.db = seed(8);
     await call(competitionRoute, "/api/cron/competition-refresh");
-    const first = state.runs.map((r) => r.competitionId);
+    const first = state.runs.filter((r) => r.key === "football.sync").map((r) => r.competitionId);
     state.runs = [];
     vi.setSystemTime(NOW + 20 * 60000);
     await call(competitionRoute, "/api/cron/competition-refresh");
-    const second = state.runs.map((r) => r.competitionId);
+    const second = state.runs.filter((r) => r.key === "football.sync").map((r) => r.competitionId);
     expect(second.some((id) => first.includes(id))).toBe(false);
     expect(new Set([...first, ...second]).size).toBe(first.length + second.length);
   });

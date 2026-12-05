@@ -4,6 +4,7 @@ const fake = vi.hoisted(() => ({ settings: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(fake.settings); if (patch) fake.settings = { ...fake.settings, ...patch }; return patch; } }));
 const { parseUefaDraw, syncUefaYouthDraws } = await import("@/modules/football/uefaYouthDrawSync");
 const event = INTERNATIONAL_DRAW_EVENTS.find((item) => item.category === "u19");
+const youthEvents = INTERNATIONAL_DRAW_EVENTS.filter((item) => item.category !== "senior");
 const build = () => Array.from({ length: 7 }, (_, group) => {
   const teams = Array.from({ length: 4 }, (_, index) => {
     const n = group * 4 + index;
@@ -29,20 +30,20 @@ describe("tirages UEFA de jeunes", () => {
   it("ne lance rien avant la date et conserve un tirage valide après une erreur", async () => {
     fake.settings = {};
     const fetcher = vi.fn(async () => Response.json(build()));
-    expect(await syncUefaYouthDraws(null, fake.settings, { now: new Date("2026-12-09T10:00:00Z"), fetcher })).toMatchObject({ skipped: true });
+    expect(await syncUefaYouthDraws(null, fake.settings, { events: youthEvents, now: new Date("2026-12-09T10:00:00Z"), fetcher })).toMatchObject({ skipped: true });
     expect(fetcher).not.toHaveBeenCalled();
     const now = new Date("2026-12-10T10:45:00Z");
-    expect(await syncUefaYouthDraws(null, fake.settings, { now, fetcher })).toMatchObject({ ok: true, event: event.id, groups: 7 });
+    expect(await syncUefaYouthDraws(null, fake.settings, { events: youthEvents, now, fetcher })).toMatchObject({ ok: true, event: event.id, groups: 7 });
     const previous = fake.settings[UEFA_DRAW_SNAPSHOTS_KEY][event.id].groups;
     fake.settings[UEFA_DRAW_SNAPSHOTS_KEY]["u17-2027-round2"] = { attemptedAt: "2026-12-11T10:59:00Z" };
-    expect(await syncUefaYouthDraws(null, fake.settings, { now: new Date("2026-12-11T11:00:00Z"), fetcher: async () => new Response("", { status: 503 }) })).toMatchObject({ ok: false, event: event.id });
+    expect(await syncUefaYouthDraws(null, fake.settings, { events: youthEvents, now: new Date("2026-12-11T11:00:00Z"), fetcher: async () => new Response("", { status: 503 }) })).toMatchObject({ ok: false, event: event.id });
     expect(fake.settings[UEFA_DRAW_SNAPSHOTS_KEY][event.id].groups).toEqual(previous);
   });
   it("alterne les deux sources en attente même si le cron ne passe que toutes les 30 minutes", async () => {
     fake.settings = {};
     const fetcher = vi.fn(async () => Response.json([]));
-    const first = await syncUefaYouthDraws(null, fake.settings, { now: new Date("2026-12-10T12:00:00Z"), fetcher });
-    const second = await syncUefaYouthDraws(null, fake.settings, { now: new Date("2026-12-10T12:30:00Z"), fetcher });
+    const first = await syncUefaYouthDraws(null, fake.settings, { events: youthEvents, now: new Date("2026-12-10T12:00:00Z"), fetcher });
+    const second = await syncUefaYouthDraws(null, fake.settings, { events: youthEvents, now: new Date("2026-12-10T12:30:00Z"), fetcher });
     expect(first).toMatchObject({ event: "u19-2027-round3", pending: true });
     expect(second).toMatchObject({ event: "u17-2027-round2", pending: true });
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -78,5 +79,37 @@ describe("tirages UEFA de jeunes", () => {
     expect(selectYouthDrawEvent({ category: "u19", events, now: Date.parse("2028-01-01T00:00:00Z") })?.id).toBe(future.id);
     expect(selectYouthDrawEvent({ competition: { provider: "apifootball", external_id: event.apiCompetition }, season: event.siteSeason, events, now: Date.parse("2028-01-01T00:00:00Z") })?.id).toBe(event.id);
     expect(selectYouthDrawEvent({ category: "u19", events, now: Date.parse("2028-05-01T00:00:00Z") })).toBeNull();
+  });
+});
+
+describe("tirage des qualifications de l'Euro senior", () => {
+  const senior = INTERNATIONAL_DRAW_EVENTS.find((item) => item.category === "senior");
+  const rows = () => {
+    let n = 0;
+    return Array.from({ length: 12 }, (_, group) => {
+      const teams = Array.from({ length: group < 6 ? 5 : 4 }, () => {
+        const i = n++;
+        return { id: String(i + 1), countryCode: i === 0 ? "BEL" : `A${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + i % 26)}`, translations: { countryName: { FR: `Équipe ${i}` } } };
+      });
+      return { group: { id: `g${group}`, roundId: senior.round, competitionId: "3", seasonYear: "2028", phase: "QUALIFYING", teams: teams.map((team) => team.id), translations: { name: { FR: `Groupe ${group + 1}` } } }, items: teams.map((team) => ({ team })) };
+    });
+  };
+  it("accepte 12 groupes de quatre ou cinq équipes et vérifie leur édition", () => {
+    const groups = parseUefaDraw(rows(), senior);
+    expect(groups).toHaveLength(12);
+    expect(validStoredUefaDraw(senior, groups)).toBe(true);
+    const bad = rows(); bad[0].group.seasonYear = "2024";
+    expect(() => parseUefaDraw(bad, senior)).toThrow();
+    expect(selectYouthDrawEvent({ category: "senior", now: Date.parse("2026-12-07T00:00:00Z") })).toEqual(senior);
+  });
+  it("attend le tirage, enregistre les groupes complets et ne les remplace pas par une réponse partielle", async () => {
+    fake.settings = {};
+    const fetcher = vi.fn(async () => Response.json(rows()));
+    expect(await syncUefaYouthDraws(null, fake.settings, { events: [senior], now: new Date("2026-12-06T16:59:00Z"), fetcher })).toMatchObject({ skipped: true });
+    expect(await syncUefaYouthDraws(null, fake.settings, { events: [senior], now: new Date("2026-12-06T17:01:00Z"), fetcher })).toMatchObject({ event: senior.id, groups: 12 });
+    const previous = structuredClone(fake.settings[UEFA_DRAW_SNAPSHOTS_KEY][senior.id]);
+    const incomplete = rows(); incomplete[0].items.pop();
+    expect(await syncUefaYouthDraws(null, fake.settings, { events: [senior], now: new Date("2026-12-07T17:02:00Z"), fetcher: async () => Response.json(incomplete) })).toMatchObject({ pending: true });
+    expect(fake.settings[UEFA_DRAW_SNAPSHOTS_KEY][senior.id].groups).toEqual(previous.groups);
   });
 });

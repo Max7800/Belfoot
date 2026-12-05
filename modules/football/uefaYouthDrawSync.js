@@ -9,7 +9,9 @@ export function parseUefaDraw(rows, event) {
   const groups = [], ids = [], codes = [];
   for (const row of target) {
     const g = row.group;
-    if (String(g.competitionId) !== event.uefaCompetition || String(g.seasonYear) !== event.uefaSeason || g.phase !== "QUALIFYING" || !g.id || !g.translations?.name?.FR || !Array.isArray(g.teams) || !Array.isArray(row.items) || g.teams.length !== row.items.length || g.teams.length < 3 || g.teams.length > 4) throw new Error("Groupe UEFA incohérent");
+    if (String(g.competitionId) !== event.uefaCompetition || String(g.seasonYear) !== event.uefaSeason || g.phase !== "QUALIFYING" || !g.id || !g.translations?.name?.FR || !Array.isArray(g.teams) || !Array.isArray(row.items)) throw new Error("Groupe UEFA incohérent");
+    if (g.teams.length !== row.items.length || g.teams.length < (event.minTeams ?? 3)) return null;
+    if (g.teams.length > (event.maxTeams ?? 4)) throw new Error("Groupe UEFA incohérent");
     const teams = row.items.map(({ team }) => {
       const id = String(team?.id || ""), code = String(team?.countryCode || ""), name = team?.translations?.countryName?.FR;
       if (!id || !/^[A-Z]{3}$/.test(code) || !name) throw new Error("Sélection UEFA incomplète");
@@ -34,7 +36,7 @@ async function readStandings(event, fetcher) {
 }
 export async function syncUefaYouthDraws(db, settings, { now = new Date(), fetcher = fetch, events = INTERNATIONAL_DRAW_EVENTS } = {}) {
   const states = settings?.[UEFA_DRAW_SNAPSHOTS_KEY] || {};
-  const event = events.filter((item) => ["u17", "u19"].includes(item.category)).filter((item) => {
+  const event = events.filter((item) => ["senior", "u17", "u19"].includes(item.category)).filter((item) => {
     const elapsed = now.getTime() - Date.parse(item.at);
     const state = states[item.id] || {};
     if (!Number.isFinite(elapsed) || elapsed < 0 || !Number.isFinite(drawWatchEnd(item)) || now.getTime() >= drawWatchEnd(item)) return false;
