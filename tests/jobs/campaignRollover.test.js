@@ -355,10 +355,11 @@ describe("cron competition-refresh — passage de renouvellement", () => {
     expect(cron.runs.map((run) => run.key)).toEqual(["football.campaign-rollover", "football.squads", "football.lineups", "football.events"]);
   });
 
-  it("budget de temps déjà entamé : pas de renouvellement dans ce passage", async () => {
-    cron.durationMs = 8000; // deux synchros de 8 s : plus de marge pour un import supplémentaire
+  it("vérifie les nouvelles éditions avant les synchronisations longues sans direct", async () => {
+    cron.durationMs = 8000;
     cron.db = seedCron();
     await tick();
-    expect(rollovers()).toEqual([]);
+    expect(rollovers()).toEqual(["a"]);
+    expect(cron.runs.findIndex((run) => run.key === "football.campaign-rollover")).toBeLessThan(cron.runs.findIndex((run) => run.key === "football.sync"));
   });
 });

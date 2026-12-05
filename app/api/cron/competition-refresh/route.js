@@ -11,7 +11,7 @@ import { readAll } from "@/lib/readAll";
 // une compétition au plus par passage,
 // une vérification par jour et par compétition, et seulement s'il reste de quoi
 // finir une synchro avant la coupure à 60 s.
-const ROLLOVER_START_BEFORE_MS = 12000;
+const ROLLOVER_START_BEFORE_MS = 25000;
 const ROLLOVER_CALLS = 6;
 // Entraîneurs (après les statistiques) : un lot de clubs par passage, une
 // vérification par semaine et par compétition de clubs.
@@ -239,49 +239,10 @@ export async function GET(request) {
     // écrasé, même si l'admin ou le job de renouvellement écrit en même temps.
     const persistState = () => updateSiteSettings(db, { football_competition_refresh_state: refreshState, football_competition_stats_state: statsState, football_campaign_rollover_state: rolloverState, football_coach_refresh_state: coachState, football_match_details_state: detailState });
 
-    let abroad = null;
-    const runAbroad = async () => {
-      if (Date.now() - startedAt <= ABROAD_START_BEFORE_MS) {
-        try {
-          const result = await runJob("football.abroad-follow", { db, globalScope: true, requestLimit: ABROAD_CALLS, deadline: startedAt + ABROAD_DEADLINE_MS, apifootballKey: process.env.APIFOOTBALL_KEY });
-          abroad = { ok: true, detail: String(result?.detail || "").slice(0, 300) };
-        } catch (error) {
-          abroad = { ok: false, error: String(error?.message || error).slice(0, 300) };
-        }
-      } else abroad = { ok: false, skipped: "temps du passage épuisé" };
-      await updateSiteSettings(db, { football_abroad_follow_last: { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, ...abroad } });
-    };
-    // Si les résultats ont épuisé le temps lors du dernier passage, réserver
-    // cette fois un créneau au suivi. Un match déjà en direct garde priorité ;
-    // le passage dédié aux détails ne lance jamais le suivi des Belges.
-    const wasTimeSkipped = settings?.data?.football_abroad_follow_last?.skipped === "temps du passage épuisé";
-    if (!detailsOnly && wasTimeSkipped && !(liveResult.data || []).length) await runAbroad();
-
-    let used = 0;
-    let timeLimited = 0;
-    const results = [];
-    for (const { competition, windowActive, awaitingDraw } of pickedResults) {
-      if (used + perSyncCalls > reservedCalls) break;
-      if (outOfTime()) { timeLimited = pickedResults.length - results.filter((r) => r.pass === "results").length; break; }
-      try {
-        const result = await runJob("football.sync", { db, competitionId: competition.id, season: seasonOf[competition.id].label, requestLimit: perSyncCalls, apifootballKey: process.env.APIFOOTBALL_KEY, thesportsdbKey: process.env.THESPORTSDB_KEY });
-        used += perSyncCalls;
-        refreshState[competition.id] = now.toISOString();
-        results.push({ pass: "results", competition: competition.name, season: seasonOf[competition.id].label, windowActive, awaitingDraw, ok: true, result });
-        await persistState();
-      } catch (error) {
-        results.push({ pass: "results", competition: competition.name, windowActive, awaitingDraw, ok: false, error: String(error?.message || error).slice(0, 300) });
-      }
-    }
-
-    // ── Renouvellement automatique des campagnes (AVANT les statistiques) ───
-    // Publication automatique après vérification de la saison et du calendrier.
-    // Placé avant le passage statistiques : celui-ci traite des lots à chaque
-    // passage (≈ 10–30 s) et dépassait le seuil de démarrage ; le renouvellement
-    // n'était plus jamais lancé (constaté le 26/10/2026). Les statistiques, elles,
-    // reprennent leur lot au passage suivant.
+    // Une compétition en direct reste prioritaire sur la découverte.
     let rollover = null;
-    if (!detailsOnly && Date.now() - startedAt <= ROLLOVER_START_BEFORE_MS) {
+    const runRollover = async () => {
+      if (detailsOnly || Date.now() - startedAt > ROLLOVER_START_BEFORE_MS) return;
       // Compétitions visibles suivies + compétitions SURVEILLÉES (même masquées,
       // même sans saison publiée) : nouvelles campagnes importées et contrôlées.
       const followedIds = new Set((visible || []).map((competition) => competition.id));
@@ -304,13 +265,55 @@ export async function GET(request) {
         // Tentative mémorisée même en échec : pas de nouvel essai avant 24 h
         // (6 h si le calendrier de la campagne était attendu).
         rolloverState[candidate.id] = { checkedAt: now.toISOString(), ...outcome };
-        rollover = { competition: candidate.name, ...outcome };
+        rollover = { competition: candidate.name, competitionId: candidate.id, ...outcome };
         await persistState();
+      }
+    };
+
+    if (!(liveResult.data || []).length) await runRollover();
+
+    let abroad = null;
+    const runAbroad = async () => {
+      if (Date.now() - startedAt <= ABROAD_START_BEFORE_MS) {
+        try {
+          const result = await runJob("football.abroad-follow", { db, globalScope: true, requestLimit: ABROAD_CALLS, deadline: startedAt + ABROAD_DEADLINE_MS, apifootballKey: process.env.APIFOOTBALL_KEY });
+          abroad = { ok: true, detail: String(result?.detail || "").slice(0, 300) };
+        } catch (error) {
+          abroad = { ok: false, error: String(error?.message || error).slice(0, 300) };
+        }
+      } else abroad = { ok: false, skipped: "temps du passage épuisé" };
+      await updateSiteSettings(db, { football_abroad_follow_last: { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, ...abroad } });
+    };
+    // Si les résultats ont épuisé le temps lors du dernier passage, réserver
+    // cette fois un créneau au suivi. Un match déjà en direct garde priorité ;
+    // le passage dédié aux détails ne lance jamais le suivi des Belges.
+    const wasTimeSkipped = settings?.data?.football_abroad_follow_last?.skipped === "temps du passage épuisé";
+    if (!detailsOnly && wasTimeSkipped && !(liveResult.data || []).length) await runAbroad();
+
+    let used = 0;
+    let timeLimited = 0;
+    const results = [];
+    for (const { competition, windowActive, awaitingDraw } of pickedResults) {
+      // La liste a été calculée avant une éventuelle bascule de saison.
+      if (rollover?.status === "published" && rollover.competitionId === competition.id) continue;
+      if (used + perSyncCalls > reservedCalls) break;
+      if (outOfTime()) { timeLimited = pickedResults.length - results.filter((r) => r.pass === "results").length; break; }
+      try {
+        const result = await runJob("football.sync", { db, competitionId: competition.id, season: seasonOf[competition.id].label, requestLimit: perSyncCalls, apifootballKey: process.env.APIFOOTBALL_KEY, thesportsdbKey: process.env.THESPORTSDB_KEY });
+        used += perSyncCalls;
+        refreshState[competition.id] = now.toISOString();
+        results.push({ pass: "results", competition: competition.name, season: seasonOf[competition.id].label, windowActive, awaitingDraw, ok: true, result });
+        await persistState();
+      } catch (error) {
+        results.push({ pass: "results", competition: competition.name, windowActive, awaitingDraw, ok: false, error: String(error?.message || error).slice(0, 300) });
       }
     }
 
+    if ((liveResult.data || []).length) await runRollover();
+
     let statsUsed = 0;
     for (const { competition } of pickedStats) {
+      if (rollover?.status === "published" && rollover.competitionId === competition.id) continue;
       if (statsUsed + statsPerCall > reservedStatsCalls) break;
       if (outOfTime()) break;
       const stored = statsState[competition.id] || {};

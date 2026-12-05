@@ -91,6 +91,13 @@ describe("refreshTargets — règle pure", () => {
 });
 
 describe("cron competition-refresh — toutes les compétitions visibles", () => {
+  it("ne resynchronise pas l'ancienne saison après une publication dans le même passage", async () => {
+    state.db = seed({ competitions: [PRO], seasons: [baseSeasons[0]], plan: basePlan });
+    state.detailResults["football.campaign-rollover"] = { meta: { status: "published", label: "2027-2028" }, detail: "publiée" };
+    await tick();
+    expect(state.runs.some((run) => run.key === "football.campaign-rollover")).toBe(true);
+    expect(state.runs.some((run) => run.key === "football.sync" && run.competitionId === PRO.id)).toBe(false);
+  });
   it("recherche le prochain tour après quatre heures pour les coupes belge, UEFA et FIFA", async () => {
     const cups = [comp("bel", "Coupe belge", "belgique"), comp("uefa", "Coupe UEFA", "europe"), comp("fifa", "Tournoi FIFA", "international")];
     const seasons = cups.map((c) => season(`s-${c.id}`, c.id, "2026-2027"));
