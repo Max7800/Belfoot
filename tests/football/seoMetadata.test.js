@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import CompetitionBannerPreload from "@/components/football/CompetitionBannerPreload";
 import siteConfig from "@/config/site";
 import { absoluteUrl, siteOrigin } from "@/lib/siteUrl";
 import { clubMetadata, competitionMetadata, matchMetadata, playerMetadata } from "@/lib/pageMetadata";
-import { loadClubMetadata, loadCompetitionMetadata, loadMatchMetadata, loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
+import { loadClubMetadata, loadCompetitionIdentity, loadCompetitionMetadata, loadMatchMetadata, loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
 import { sectionMetadata } from "@/lib/seo";
 import robots from "@/app/robots";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
@@ -95,6 +98,22 @@ describe("lecture des métadonnées (tolérante)", () => {
     expect((await loadClubMetadata(null, "k1")).title).toBe("Club introuvable");
     const broken = { from: () => { throw new Error("réseau coupé"); } };
     expect((await loadMatchMetadata(broken, "m1")).title).toBe("Match introuvable");
+  });
+  it("retrouve la bonne bannière avec une ancienne adresse et tolère les erreurs", async () => {
+    const database = createFakeSupabase({ competitions: [
+      { id: "hidden", name: "Pro League", slug: "autre", public_visible: false },
+      { id: "c1", name: "Pro League", slug: "pro-league", public_visible: true, banner_url: "https://img.example/banner.webp", ext: { route_aliases: ["ancienne-ligue"] } },
+    ] });
+    expect(await loadCompetitionIdentity(database, "ancienne-ligue")).toMatchObject({ id: "c1", banner_url: "https://img.example/banner.webp" });
+    expect(await loadCompetitionIdentity(database, "pro-league")).toMatchObject({ id: "c1" });
+    expect(await loadCompetitionIdentity({ from: () => { throw new Error("base indisponible"); } }, "pro-league")).toBeNull();
+  });
+  it("annonce la bannière comme image prioritaire dans le rendu serveur", () => {
+    const html = renderToString(createElement(CompetitionBannerPreload, { href: "/competition-banner.webp" }));
+    expect(html).toContain('rel="preload"');
+    expect(html).toContain('as="image"');
+    expect(html).toContain('href="/competition-banner.webp"');
+    expect(html).toContain('fetchPriority="high"');
   });
 });
 
