@@ -9,6 +9,8 @@ vi.mock("@/lib/supabaseAdmin", () => ({ getAdmin: () => state.db }));
 vi.mock("@/modules/football/rbfaMonitor", () => ({ monitorRbfaSelections: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaRankingSync", () => ({ syncFifaRanking: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaTournamentSquads", () => ({ syncFifaTournamentSquad: async () => ({ skipped: true }) }));
+vi.mock("@/modules/football/fifaEditionDiscovery", () => ({ syncFifaEditionDiscovery: async () => ({ skipped: true }) }));
+vi.mock("@/modules/football/fifaOfficialCalendarSync", () => ({ syncFifaOfficialCalendar: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/uefaDrawSync", () => ({ syncU21Draw: async () => ({ skipped: true }) }));
 vi.mock("@/lib/jobs", () => ({
   runJob: async (key, ctx) => {
