@@ -18,6 +18,7 @@ vi.mock("@/modules/football/fifaU17FixturesSync", () => ({ syncFifaU17Fixtures: 
 vi.mock("@/modules/football/fifaEditionDiscovery", () => ({ syncFifaEditionDiscovery: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaOfficialCalendarSync", () => ({ syncFifaOfficialCalendar: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/uefaYouthDrawSync", () => ({ syncUefaYouthDraws: async () => ({ skipped: true }) }));
+vi.mock("@/modules/football/uefaEditionDiscovery", () => ({ syncUefaEditionDiscovery: async () => ({ skipped: true }) }));
 const { GET } = await import("@/app/api/cron/national-refresh/route");
 
 const P = "apifootball";
