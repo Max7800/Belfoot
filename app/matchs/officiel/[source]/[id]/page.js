@@ -28,13 +28,20 @@ export default function OfficialFixturePage() {
       setOfficial(found);
       if (!found) return;
       try {
-        const { data: season, error } = await supabase.from("seasons").select("id,import_status,public_active").eq("competition_id", found.competitionId).eq("label", found.season).maybeSingle();
+        let competitionId = found.competitionId;
+        if (!competitionId && found.apiCompetition) {
+          const result = await supabase.from("competitions").select("id").eq("provider", "apifootball").eq("external_id", found.apiCompetition).maybeSingle();
+          if (result.error) throw result.error;
+          competitionId = result.data?.id;
+        }
+        if (!competitionId) { if (active) setLink({ status: "missing" }); return; }
+        const { data: season, error } = await supabase.from("seasons").select("id,import_status,public_active").eq("competition_id", competitionId).eq("label", found.season).maybeSingle();
         if (error) throw error;
         if (!season || (!season.public_active && !["ready", "active"].includes(season.import_status))) { if (active) setLink({ status: "missing" }); return; }
         const kickoff = Date.parse(found.fixture.kickoff);
         const from = new Date(kickoff - 48 * 3600000).toISOString();
         const to = new Date(kickoff + 48 * 3600000).toISOString();
-        const result = await readAll(() => supabase.from("matches").select(PUBLIC_MATCH_FIELDS).eq("competition_id", found.competitionId).eq("season_id", season.id).gte("kickoff", from).lte("kickoff", to));
+        const result = await readAll(() => supabase.from("matches").select(PUBLIC_MATCH_FIELDS).eq("competition_id", competitionId).eq("season_id", season.id).gte("kickoff", from).lte("kickoff", to));
         if (result.error) throw result.error;
         const clubs = await loadClubsForMatches(supabase, result.data || []);
         if (!active) return;
@@ -60,7 +67,7 @@ export default function OfficialFixturePage() {
       <p className="mt-3 text-xs text-muted">Programme officiel · <a href={official.sourceUrl} target="_blank" rel="noreferrer" className="underline">source {official.sourceName}</a></p>
     </section>
     <div className="rounded-2xl border border-line/10 bg-surface p-4 text-sm text-muted">
-      {link.status === "loading" ? "Recherche de la fiche du match…" : link.status === "time_conflict" ? <span>La fiche Belfoot existe mais indique un autre horaire. L’horaire ci-dessus provient de la FIFA. <Link className="font-bold text-accent underline" href={`/matchs/${link.id}`}>Voir la fiche Belfoot</Link></span> : link.status === "ambiguous" ? "Plusieurs fiches correspondent : le raccordement automatique attend une identification certaine." : link.status === "error" ? "La vérification de la fiche Belfoot est momentanément indisponible." : "Les scores et les détails du match apparaîtront lorsque la fiche Belfoot sera disponible."}
+      {link.status === "loading" ? "Recherche de la fiche du match…" : link.status === "time_conflict" ? <span>La fiche Belfoot existe mais indique un autre horaire. L’horaire ci-dessus provient de la source officielle. <Link className="font-bold text-accent underline" href={`/matchs/${link.id}`}>Voir la fiche Belfoot</Link></span> : link.status === "ambiguous" ? "Plusieurs fiches correspondent : le raccordement automatique attend une identification certaine." : link.status === "error" ? "La vérification de la fiche Belfoot est momentanément indisponible." : "Les scores et les détails du match apparaîtront lorsque la fiche Belfoot sera disponible."}
     </div>
   </div>;
 }

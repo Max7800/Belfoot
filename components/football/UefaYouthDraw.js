@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { UEFA_DRAW_SNAPSHOTS_KEY, selectYouthDrawEvent, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 import { teamCategory, teamGender } from "@/lib/nationalCategories";
+import { UEFA_CALENDARS_KEY, uefaOfficialSource, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
+import { officialFixturePath } from "@/lib/officialFixtures";
+import Link from "next/link";
 
 export default function UefaYouthDraw({ team = null, competition = null, season = null }) {
   const category = team && teamGender(team) === "men" ? teamCategory(team) : null;
@@ -12,16 +15,19 @@ export default function UefaYouthDraw({ team = null, competition = null, season 
     let active = true;
     setState(null);
     if (event) supabase.from("site_settings").select("data").eq("id", 1).maybeSingle().then(({ data, error }) => {
-      if (active && !error) setState(data?.data?.[UEFA_DRAW_SNAPSHOTS_KEY]?.[event.id] || null);
+      if (active && !error) setState({ draw: data?.data?.[UEFA_DRAW_SNAPSHOTS_KEY]?.[event.id], calendar: data?.data?.[UEFA_CALENDARS_KEY]?.[event.id] });
     }).catch(() => { if (active) setState(null); });
     return () => { active = false; };
   }, [event]);
-  if (!event || !Number.isFinite(Date.parse(state?.observedAt || "")) || !validStoredUefaDraw(event, state.groups)) return null;
-  const groups = team ? state.groups.filter((group) => group.teams?.some((entry) => entry.code === "BEL")) : state.groups;
+  const draw = state?.draw;
+  if (!event || !Number.isFinite(Date.parse(draw?.observedAt || "")) || !validStoredUefaDraw(event, draw.groups)) return null;
+  const groups = team ? draw.groups.filter((group) => group.teams?.some((entry) => entry.code === "BEL")) : draw.groups;
   if (!groups.length) return null;
+  const fixtures = (state?.calendar?.fixtures || []).filter((fixture) => validUefaCalendarFixture(event, fixture, draw.groups) && Date.parse(fixture.kickoff) > Date.now() && (!team || [fixture.home.code, fixture.away.code].includes("BEL"))).slice(0, team ? 8 : 12);
   return <section className="rounded-2xl border border-amber-400/20 bg-surface/60 p-4">
     <h2 className="text-sm font-black uppercase tracking-wider text-amber-300">{event.title} · tirage officiel</h2>
-    <p className="mt-2 text-xs text-muted"><a href={event.category === "senior" ? event.source : `https://www.uefa.com/under${event.category === "u17" ? "17" : "19"}/standings/`} target="_blank" rel="noreferrer" className="underline">Source UEFA</a> · relevé du {new Date(state.observedAt).toLocaleString("fr-BE")}. Groupes du tirage, sans classement ni calendrier déduits.</p>
+    <p className="mt-2 text-xs text-muted"><a href={event.category === "senior" ? event.source : `https://www.uefa.com/under${event.category === "u17" ? "17" : "19"}/standings/`} target="_blank" rel="noreferrer" className="underline">Source UEFA</a> · relevé du {new Date(draw.observedAt).toLocaleString("fr-BE")}. Groupes du tirage ; le classement n'est pas déduit.</p>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">{groups.map((group) => <div key={group.id} className="rounded-xl border border-line/10 p-3"><h3 className="text-xs font-black uppercase text-muted">{group.label}</h3><p className="mt-2 text-sm">{group.teams.map((entry) => entry.name).join(" · ")}</p></div>)}</div>
+    {fixtures.length > 0 && <div className="mt-4"><h3 className="text-xs font-black uppercase text-muted">Prochains matchs officiels</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">{fixtures.map((fixture) => <Link key={fixture.id} href={officialFixturePath(uefaOfficialSource(event), fixture.id)} className="rounded-xl border border-line/10 p-3 hover:border-accent/40"><div className="text-xs text-muted">{new Date(fixture.kickoff).toLocaleString("fr-BE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Brussels" })}</div><div className="mt-1 text-sm font-bold">{fixture.home.name} – {fixture.away.name}</div></Link>)}</div></div>}
   </section>;
 }
