@@ -10,7 +10,7 @@ import StandingsTable from "@/components/football/StandingsTable";
 import CompetitionTransfers from "@/components/football/CompetitionTransfers";
 import CupRounds from "@/components/football/CupRounds";
 import FifaU17Fixtures, { useFifaU17Fixtures } from "@/components/football/FifaU17Fixtures";
-import { withFifaU17Kickoffs } from "@/lib/fifaU17Fixtures";
+import { fifaU17BracketExtras, withFifaU17Kickoffs } from "@/lib/fifaU17Fixtures";
 import UefaYouthDraw from "@/components/football/UefaYouthDraw";
 import NationsLeagueStandings from "@/components/football/NationsLeagueStandings";
 import GroupStandings from "@/components/football/GroupStandings";
@@ -271,6 +271,10 @@ export default function CompetitionPage() {
       return Number.isFinite(before) && Number.isFinite(after) && before !== after;
     });
   }, [fifaFixtures, matches, seasonMatches]);
+  const fifaBracketExtras = useMemo(() => {
+    const snapshot = comp?.id === "d7088941-8ca5-4d6f-aa3d-c3724d44ba2b" && seasonLabel === "2026-2027" ? fifaFixtures : null;
+    return fifaU17BracketExtras(seasonMatches, clubsMap, snapshot);
+  }, [comp?.id, seasonLabel, seasonMatches, clubsMap, fifaFixtures]);
   const phases = useMemo(() => competitionPhases(seasonMatches, competitionType), [seasonMatches, competitionType]);
   const primaryPhase = useMemo(() => {
     const internationalKnockout = isInternational && isHybrid ? currentInternationalKnockoutPhase(seasonMatches) : null;
@@ -674,7 +678,7 @@ export default function CompetitionPage() {
         ? <CupRounds highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} matches={seasonMatches} clubs={clubsMap} phases={phases} activePhase={curPhase} onPhaseChange={(next) => { setPhase(next); setRound("all"); }} L={L} />
         : isHybrid
           ? <div><PhaseChips />{phaseIsKnockout
-            ? <CupRounds highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} matches={seasonMatches} clubs={clubsMap} phases={knockoutPhases} activePhase={curPhase} onPhaseChange={(next) => { setPhase(next); setRound("all"); }} showPhaseSelector={false} L={L} />
+            ? <CupRounds highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} matches={seasonMatches} clubs={clubsMap} phases={knockoutPhases} activePhase={curPhase} onPhaseChange={(next) => { setPhase(next); setRound("all"); }} showPhaseSelector={false} L={L} bracketExtras={fifaBracketExtras} />
             : (groupTables.length ? <GroupStandings groups={groupTables} clubs={clubsMap} entityLabel={isInternational ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubsMap} zones={zones} L={L} movement={movement} entityLabel={isInternational ? "Sélection" : null} highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} />)}</div>
           : <div><PhaseChips />{groupTables.length ? <GroupStandings groups={groupTables} clubs={clubsMap} entityLabel={isInternational ? "Sélection" : null} L={L} /> : <StandingsTable standings={standings} clubs={clubsMap} zones={zones} L={L} movement={movement} entityLabel={isInternational ? "Sélection" : null} highlight={(clubId) => europeanClubCompetition && isBelgianClubCountry(clubsMap[clubId]?.ext?.country)} />}</div>)}
 
