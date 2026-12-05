@@ -30,6 +30,17 @@ describe("UEFA official calendar", () => {
     expect(parseUefaCalendar([{ ...row, competitionPhase: "TOURNAMENT" }], finals, groups)).toHaveLength(1);
     expect(() => parseUefaCalendar([row], finals, groups)).toThrow();
   });
+  it("ajoute les matchs à élimination confirmés sans inventer les qualifiés", () => {
+    const finals = { ...event, phase: "TOURNAMENT", knockout: true };
+    const quarter = { ...row, competitionPhase: "TOURNAMENT", round: { id: "60", mode: "KNOCK_OUT", metaData: { type: "QUARTER_FINALS" } }, group: null };
+    const unknown = { ...quarter, id: "m2", awayTeam: { ...quarter.awayTeam, isPlaceHolder: true } };
+    const fixtures = parseUefaCalendar([quarter, unknown], finals, groups);
+    expect(fixtures).toHaveLength(1);
+    expect(fixtures[0].stage).toBe("QUARTER_FINALS");
+    expect(validUefaCalendarFixture(finals, fixtures[0], groups)).toBe(true);
+    expect(validUefaCalendarFixture(finals, { ...fixtures[0], stage: "OTHER" }, groups)).toBe(false);
+    expect(() => parseUefaCalendar([{ ...quarter, round: { ...quarter.round, metaData: { type: "OTHER" } } }], finals, groups)).toThrow();
+  });
   it("rejects another round, season, or duplicate IDs", () => {
     expect(() => parseUefaCalendar([{ ...row, round: { id: "56" } }], event, groups)).toThrow();
     expect(() => parseUefaCalendar([{ ...row, seasonYear: "2027" }], event, groups)).toThrow();

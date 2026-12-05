@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { UEFA_DRAW_SNAPSHOTS_KEY, selectYouthDrawEvent, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 import { teamCategory, teamGender } from "@/lib/nationalCategories";
-import { UEFA_CALENDARS_KEY, uefaOfficialSource, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
+import { UEFA_CALENDARS_KEY, UEFA_KNOCKOUT_STAGES, uefaOfficialSource, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
 import { officialFixturePath } from "@/lib/officialFixtures";
 import Link from "next/link";
 
@@ -28,6 +28,6 @@ export default function UefaYouthDraw({ team = null, competition = null, season 
     <h2 className="text-sm font-black uppercase tracking-wider text-amber-300">{event.title} · tirage officiel</h2>
     <p className="mt-2 text-xs text-muted"><a href={["senior", "u21"].includes(event.category) ? event.source : `https://www.uefa.com/under${event.category === "u17" ? "17" : "19"}/standings/`} target="_blank" rel="noreferrer" className="underline">Source UEFA</a> · relevé du {new Date(draw.observedAt).toLocaleString("fr-BE")}. Groupes du tirage ; le classement n'est pas déduit.</p>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">{groups.map((group) => <div key={group.id} className="rounded-xl border border-line/10 p-3"><h3 className="text-xs font-black uppercase text-muted">{group.label}</h3><p className="mt-2 text-sm">{group.teams.map((entry) => entry.name).join(" · ")}</p></div>)}</div>
-    {fixtures.length > 0 && <div className="mt-4"><h3 className="text-xs font-black uppercase text-muted">Prochains matchs officiels</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">{fixtures.map((fixture) => <Link key={fixture.id} href={officialFixturePath(uefaOfficialSource(event), fixture.id)} className="rounded-xl border border-line/10 p-3 hover:border-accent/40"><div className="text-xs text-muted">{new Date(fixture.kickoff).toLocaleString("fr-BE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Brussels" })}</div><div className="mt-1 text-sm font-bold">{fixture.home.name} – {fixture.away.name}</div></Link>)}</div></div>}
+    {fixtures.length > 0 && <div className="mt-4"><h3 className="text-xs font-black uppercase text-muted">Prochains matchs officiels</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">{fixtures.map((fixture) => <Link key={fixture.id} href={officialFixturePath(uefaOfficialSource(event), fixture.id)} className="rounded-xl border border-line/10 p-3 hover:border-accent/40"><div className="text-xs text-muted">{fixture.stage ? `${UEFA_KNOCKOUT_STAGES[fixture.stage]} · ` : ""}{new Date(fixture.kickoff).toLocaleString("fr-BE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Brussels" })}</div><div className="mt-1 text-sm font-bold">{fixture.home.name} – {fixture.away.name}</div></Link>)}</div></div>}
   </section>;
 }

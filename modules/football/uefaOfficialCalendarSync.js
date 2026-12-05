@@ -1,22 +1,26 @@
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
-import { UEFA_CALENDARS_KEY, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
+import { UEFA_CALENDARS_KEY, UEFA_KNOCKOUT_STAGES, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
 
 const PAGE = 100, MAX_PAGES = 5, MAX_BYTES = 4000000, HALF_HOUR = 1800000;
 export function parseUefaCalendar(rows, event, groups) {
   if (!Array.isArray(rows) || !validStoredUefaDraw(event, groups)) throw new Error("Calendrier ou tirage UEFA invalide");
   const fixtures = [], ids = new Set();
   for (const row of rows) {
-    if (String(row?.competition?.id) !== event.uefaCompetition || String(row?.seasonYear) !== event.uefaSeason || String(row?.round?.id) !== event.round || row?.competitionPhase !== (event.phase || "QUALIFYING")) throw new Error("Édition ou tour UEFA incorrect");
+    if (String(row?.competition?.id) !== event.uefaCompetition || String(row?.seasonYear) !== event.uefaSeason || row?.competitionPhase !== (event.phase || "QUALIFYING")) throw new Error("Édition ou tour UEFA incorrect");
+    const isGroup = String(row?.round?.id) === event.round;
+    const stage = row?.round?.metaData?.type;
+    if (!isGroup && !(event.knockout && UEFA_KNOCKOUT_STAGES[stage] && ["KNOCK_OUT", "FINAL"].includes(row?.round?.mode))) throw new Error("Tour UEFA inattendu");
     if (!row.id || ids.has(String(row.id))) throw new Error("Identifiant UEFA absent ou dupliqué");
     ids.add(String(row.id));
     if (!["UPCOMING", "SCHEDULED"].includes(row.status)) continue;
     if (!row.kickOffTime?.dateTime || /T00:00:00(?:\.000)?Z$/.test(row.kickOffTime.dateTime)) continue;
-    const group = groups.find((item) => item.id === String(row.group?.id));
-    const home = group?.teams.find((item) => item.id === String(row.homeTeam?.id) && item.code === row.homeTeam?.countryCode);
-    const away = group?.teams.find((item) => item.id === String(row.awayTeam?.id) && item.code === row.awayTeam?.countryCode);
+    const group = isGroup ? groups.find((item) => item.id === String(row.group?.id)) : null;
+    const teams = isGroup ? group?.teams || [] : groups.flatMap((item) => item.teams);
+    const home = teams.find((item) => item.id === String(row.homeTeam?.id) && item.code === row.homeTeam?.countryCode);
+    const away = teams.find((item) => item.id === String(row.awayTeam?.id) && item.code === row.awayTeam?.countryCode);
     if (!home || !away || row.homeTeam?.isPlaceHolder || row.awayTeam?.isPlaceHolder) continue;
-    const fixture = { id: String(row.id), kickoff: row.kickOffTime.dateTime, groupId: group.id, home, away };
+    const fixture = { id: String(row.id), kickoff: row.kickOffTime.dateTime, ...(isGroup ? { groupId: group.id } : { stage }), home, away };
     if (validUefaCalendarFixture(event, fixture, groups)) fixtures.push(fixture);
   }
   return fixtures.sort((a, b) => a.kickoff.localeCompare(b.kickoff));
@@ -25,7 +29,7 @@ async function readPage(event, offset, fetcher, deadline) {
   const remaining = deadline - Date.now();
   if (remaining < 1000) throw new Error("Délai du calendrier UEFA dépassé");
   const url = new URL("https://match.uefa.com/v5/matches");
-  url.search = new URLSearchParams({ competitionId: event.uefaCompetition, seasonYear: event.uefaSeason, roundId: event.round, limit: String(PAGE), offset: String(offset) }).toString();
+  url.search = new URLSearchParams({ competitionId: event.uefaCompetition, seasonYear: event.uefaSeason, ...(event.knockout ? { phase: event.phase } : { roundId: event.round }), limit: String(PAGE), offset: String(offset) }).toString();
   const response = await fetcher(url.toString(), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(Math.min(8000, remaining)) });
   if (!response.ok || !response.body || Number(response.headers.get("content-length")) > MAX_BYTES) throw new Error(`Calendrier UEFA indisponible (${response.status})`);
   const reader = response.body.getReader(), chunks = []; let size = 0;
