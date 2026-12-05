@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFollowedPlayers, readOverviewCompetitions, readOverviewSeasons } from "@/lib/footballOverviewReads";
+import { matchesAbroadAge } from "@/lib/abroadAgeFilter";
 
 describe("lectures partagées de l'accueil", () => {
+  it("fournit la date de naissance nécessaire aux filtres jeunes", async () => {
+    let columns = "";
+    const query = { select(value) { columns = value; return this; }, eq() { return this; }, then(resolve) { return resolve({ data: [{ id: "p", ...(columns.split(",").includes("birth_date") ? { birth_date: "2009-01-15" } : {}) }] }); } };
+    const { data } = await readFollowedPlayers({ from: () => query });
+    expect(matchesAbroadAge(data[0], "21", new Date("2026-12-06T00:00:00Z"))).toBe(true);
+    expect(matchesAbroadAge(data[0], "unknown", new Date("2026-12-06T00:00:00Z"))).toBe(false);
+  });
   it("partage les joueurs simultanément demandés, puis relit après résolution", async () => {
     let done;
     const request = new Promise((resolve) => { done = resolve; });
