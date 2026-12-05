@@ -120,6 +120,16 @@ describe("historiques automatiques des deux compétitions", () => {
     data.football_champions_history_last = { at: new Date(NOW - 120000).toISOString(), waitForLease: true };
     expect(await runExtraDivisionHistory(db, vi.fn(), NOW)).toBeNull();
   });
+  it("reprend rapidement un nouveau cycle incomplet même après un rattrapage précédent", async () => {
+    const db = setup();
+    const data = db.rows("site_settings")[0].data;
+    data.football_champions_history_enabled = false;
+    data.football_challenger_history_last = { season: "2026-2027", at: new Date(NOW - 120000).toISOString(), caughtUpAt: new Date(NOW - 86400000).toISOString(), complete: false, lastAction: "history", roster: { completedAt: new Date(NOW).toISOString() }, historyPage: { after: "p-099", checked: 100 } };
+    const job = vi.fn(async () => ({ complete: false, progress: { current: 200, total: 490 }, meta: { historyPage: { after: "p-199", checked: 200 } }, requests: 0 }));
+    await runExtraDivisionHistory(db, job, NOW);
+    expect(job).toHaveBeenCalledWith("football.division-history", expect.objectContaining({ historyPage: { after: "p-099", checked: 100 } }));
+    expect(db.rows("site_settings")[0].data.football_challenger_history_last.historyPage).toEqual({ after: "p-199", checked: 200 });
+  });
   it("partage le verrou entre les compétitions et les deux planificateurs", async () => {
     const db = setup();
     db.rows("site_settings")[0].data.football_history_scheduler_lock = { token: "autre", at: new Date(NOW).toISOString() };
