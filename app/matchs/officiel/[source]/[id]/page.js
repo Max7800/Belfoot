@@ -9,6 +9,7 @@ import { findLinkedMatch, findOfficialFixture } from "@/lib/officialFixtures";
 import { loadClubsForMatches, PUBLIC_MATCH_FIELDS } from "@/lib/publicFootballData";
 import { readAll } from "@/lib/readAll";
 import { frenchNationName } from "@/lib/frenchNations";
+import { isPublicOfficialSeason } from "@/lib/fifaOfficialCalendar";
 
 const name = (value) => frenchNationName(({ "Côte d'Ivoire": "Ivory Coast", "Republic of Ireland": "Ireland", "Korea Republic": "South Korea" })[value] || value);
 
@@ -35,17 +36,32 @@ export default function OfficialFixturePage() {
           competitionId = result.data?.id;
         }
         if (!competitionId) { if (active) setLink({ status: "missing" }); return; }
-        const { data: season, error } = await supabase.from("seasons").select("id,import_status,public_active").eq("competition_id", competitionId).eq("label", found.season).maybeSingle();
-        if (error) throw error;
-        if (!season || (!season.public_active && !["ready", "active"].includes(season.import_status))) { if (active) setLink({ status: "missing" }); return; }
+        let seasonId;
+        if (!found.qualification) {
+          const { data: season, error } = await supabase.from("seasons").select("id,import_status,public_active").eq("competition_id", competitionId).eq("label", found.season).maybeSingle();
+          if (error) throw error;
+          if (!isPublicOfficialSeason(season)) { if (active) setLink({ status: "missing" }); return; }
+          seasonId = season.id;
+        }
         const kickoff = Date.parse(found.fixture.kickoff);
         const from = new Date(kickoff - 48 * 3600000).toISOString();
         const to = new Date(kickoff + 48 * 3600000).toISOString();
-        const result = await readAll(() => supabase.from("matches").select(PUBLIC_MATCH_FIELDS).eq("competition_id", competitionId).eq("season_id", season.id).gte("kickoff", from).lte("kickoff", to));
+        const result = await readAll(() => { let query = supabase.from("matches").select(PUBLIC_MATCH_FIELDS).eq("competition_id", competitionId).gte("kickoff", from).lte("kickoff", to); if (seasonId) query = query.eq("season_id", seasonId); return query; });
         if (result.error) throw result.error;
-        const clubs = await loadClubsForMatches(supabase, result.data || []);
+        let matches = result.data || [];
+        if (found.qualification && matches.length) {
+          const ids = [...new Set(matches.map((row) => row.season_id).filter(Boolean))];
+          if (!ids.length) matches = [];
+          else {
+            const seasons = await supabase.from("seasons").select("id,import_status,public_active").eq("competition_id", competitionId).in("id", ids);
+            if (seasons.error) throw seasons.error;
+            const eligible = new Set((seasons.data || []).filter(isPublicOfficialSeason).map((season) => season.id));
+            matches = matches.filter((row) => eligible.has(row.season_id));
+          }
+        }
+        const clubs = await loadClubsForMatches(supabase, matches);
         if (!active) return;
-        const linked = findLinkedMatch(found, result.data || [], clubs);
+        const linked = findLinkedMatch(found, matches, clubs);
         setLink(linked);
         if (linked.status === "linked") router.replace(`/matchs/${linked.id}`);
       } catch {

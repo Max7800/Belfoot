@@ -4,20 +4,28 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { readPublicSettings } from "@/lib/sharedPublicSettings";
 import { FIFA_EDITION_DISCOVERY_KEY, FIFA_EDITION_TARGETS } from "@/lib/fifaEditionDiscovery";
-import { FIFA_CALENDARS_KEY, fifaCalendarKey, fifaCalendarSource, validFifaCalendarFixture } from "@/lib/fifaOfficialCalendar";
-import { officialFixturePath } from "@/lib/officialFixtures";
+import { FIFA_CALENDARS_KEY, fifaCalendarKey, fifaCalendarSource, validFifaCalendarFixture, fifaQualificationCompetition } from "@/lib/fifaOfficialCalendar";
+import { officialFixturePath, findOfficialFixture, findLinkedMatch } from "@/lib/officialFixtures";
 import { teamCategory, teamGender } from "@/lib/nationalCategories";
 import { frenchNationName } from "@/lib/frenchNations";
-export default function FifaOfficialPrograms({ team = null, competition = null, season = null }) {
+export default function FifaOfficialPrograms({ team = null, competition = null, season = null, matches = [], clubs = {} }) {
   const [settings, setSettings] = useState(null);
   useEffect(() => { let active = true; readPublicSettings(supabase).then((value) => { if (active) setSettings(value); }).catch(() => { if (active) setSettings(null); }); return () => { active = false; }; }, []);
   const category = team && teamGender(team) === "men" ? teamCategory(team) : null;
   const categoryTarget = { senior: "17", u17: "102", u20: "104" }[category];
-  const targets = FIFA_EDITION_TARGETS.filter((target) => team ? (target.id === categoryTarget || (category === "senior" && target.id === "520")) : competition?.provider === "apifootball" && String(competition.external_id) === target.apiFootballId);
+  const targets = FIFA_EDITION_TARGETS.filter((target) => team ? (target.id === categoryTarget || (category === "senior" && target.id === "520")) : competition?.provider === "apifootball" && (String(competition.external_id) === target.apiFootballId || target.id === "520"));
   const programs = targets.flatMap((target) => (settings?.[FIFA_EDITION_DISCOVERY_KEY]?.[target.id]?.editions || []).flatMap((edition) => {
     const year = new Date(edition.start).getUTCFullYear();
-    if ((!team && season !== `${year}-${year + 1}`) || (target.id === "102" && edition.id === "292937")) return [];
+    if ((!team && target.id !== "520" && season !== `${year}-${year + 1}`) || (target.id === "102" && edition.id === "292937")) return [];
     const state = settings?.[FIFA_CALENDARS_KEY]?.[fifaCalendarKey(target.id, edition.id)];
+    if (!team && target.id === "520") {
+      if (fifaQualificationCompetition(edition.name)?.apiCompetition !== String(competition.external_id)) return [];
+      const verified = (state?.fixtures || []).some((fixture) => {
+        const found = findOfficialFixture(fifaCalendarSource(target.id, edition.id), fixture.id, settings);
+        return found?.qualification && findLinkedMatch(found, matches, clubs).status === "linked";
+      });
+      if (!verified) return [];
+    }
     const fixtures = (state?.fixtures || []).filter((fixture) => validFifaCalendarFixture(fixture) && Date.parse(fixture.kickoff) > Date.now() && (!team || [fixture.home.name, fixture.away.name].includes("Belgium"))).slice(0, 12);
     return state?.observedAt && fixtures.length ? [{ target, edition, fixtures }] : [];
   }));

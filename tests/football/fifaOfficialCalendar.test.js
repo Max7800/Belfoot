@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FIFA_EDITION_DISCOVERY_KEY, FIFA_EDITION_TARGETS } from "@/lib/fifaEditionDiscovery";
-import { FIFA_CALENDARS_KEY, fifaCalendarKey, fifaCalendarSource, findFifaCalendarFixture } from "@/lib/fifaOfficialCalendar";
+import { FIFA_CALENDARS_KEY, fifaCalendarKey, fifaCalendarSource, findFifaCalendarFixture, fifaQualificationCompetition, isPublicOfficialSeason } from "@/lib/fifaOfficialCalendar";
+import { findLinkedMatch } from "@/lib/officialFixtures";
 const fake = vi.hoisted(() => ({ settings: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(fake.settings); if (patch) fake.settings = { ...fake.settings, ...patch }; return patch; } }));
 const { parseFifaOfficialCalendar, syncFifaOfficialCalendar } = await import("@/modules/football/fifaOfficialCalendarSync");
@@ -32,5 +33,32 @@ describe("calendrier FIFA découvert", () => {
     const result = await syncFifaOfficialCalendar(null, fake.settings, { now, targets: [target], fetcher: async () => new Response("", { status: 503 }) });
     expect(result.ok).toBe(false);
     expect(fake.settings[FIFA_CALENDARS_KEY][fifaCalendarKey(target.id, edition.id)].fixtures[0].id).toBe("old");
+  });
+});
+
+describe("qualifications FIFA", () => {
+  it.each([["UEFA", "32"], ["CAF", "29"], ["AFC", "30"], ["Concacaf", "31"], ["OFC", "33"], ["CONMEBOL", "34"]])("reconnaît la zone %s", (zone, id) => {
+    expect(fifaQualificationCompetition(`FIFA World Cup 2026™ ${zone} Qualifiers`)).toEqual({ apiCompetition: id, year: "2026" });
+  });
+  it("reconnaît les barrages intercontinentaux et refuse les noms ambigus", () => {
+    expect(fifaQualificationCompetition("FIFA World Cup 2026™ Play-Off Tournament")?.apiCompetition).toBe("37");
+    expect(fifaQualificationCompetition("FIFA World Cup 2026™ UEFA Women Qualifiers")).toBeNull();
+  });
+  it("relie le vrai Belgique–pays de Galles sans supposer la saison FIFA", () => {
+    const qualifier = { id: "288329", name: "FIFA World Cup 2026™ UEFA Qualifiers", start: "2025-03-21T17:00:00Z", end: "2026-03-31T00:00:00Z" };
+    const fixture = { id: "400019346", stageId: "1", stageLabel: "Groupe J", kickoff: "2025-06-09T18:45:00Z", home: { id: "43935", name: "Belgium" }, away: { id: "43974", name: "Wales" } };
+    const settings = { [FIFA_EDITION_DISCOVERY_KEY]: { "520": { editions: [qualifier] } }, [FIFA_CALENDARS_KEY]: { "520:288329": { observedAt: "2025-06-09T00:00:00Z", fixtures: [fixture] } } };
+    const found = findFifaCalendarFixture("fifa-calendar-520-288329", fixture.id, settings);
+    expect(found).toMatchObject({ apiCompetition: "32", season: null, qualification: true });
+    const match = { id: "e1ddf007-107c-4905-9a2a-0b9e14ab49bd", kickoff: fixture.kickoff, phase: "Group Stage", home_club_id: "bel", away_club_id: "wal" };
+    const clubs = { bel: { name: "Belgique" }, wal: { name: "Pays de Galles" } };
+    expect(findLinkedMatch(found, [match], clubs)).toEqual({ status: "linked", id: match.id });
+    expect(findLinkedMatch(found, [match, { ...match, id: "duplicate" }], clubs).status).toBe("ambiguous");
+    expect(findLinkedMatch(found, [{ ...match, phase: "Final" }], clubs).status).toBe("missing");
+    expect(findLinkedMatch(found, [{ ...match, kickoff: "2025-06-09T20:45:00Z" }], clubs).status).toBe("time_conflict");
+    expect(isPublicOfficialSeason({ import_status: "draft", public_active: false })).toBe(false);
+    expect(isPublicOfficialSeason({ import_status: "draft", public_active: true })).toBe(true);
+    settings[FIFA_EDITION_DISCOVERY_KEY]["520"].editions[0].end = "2025-01-01T00:00:00Z";
+    expect(findFifaCalendarFixture("fifa-calendar-520-288329", fixture.id, settings).apiCompetition).toBeNull();
   });
 });
