@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { FIFA_EDITION_DISCOVERY_KEY, FIFA_EDITION_TARGETS } from "@/lib/fifaEditionDiscovery";
-import { FIFA_CALENDARS_KEY, fifaCalendarKey, fifaCalendarSource, findFifaCalendarFixture, fifaQualificationCompetition, isPublicOfficialSeason } from "@/lib/fifaOfficialCalendar";
+import { FIFA_CALENDARS_KEY, fifaCalendarKey, fifaCalendarSource, findFifaCalendarFixture, fifaQualificationCompetition, isPublicOfficialSeason, fifaStageLabel } from "@/lib/fifaOfficialCalendar";
 import { findLinkedMatch } from "@/lib/officialFixtures";
 const fake = vi.hoisted(() => ({ settings: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(fake.settings); if (patch) fake.settings = { ...fake.settings, ...patch }; return patch; } }));
@@ -37,6 +37,26 @@ describe("calendrier FIFA découvert", () => {
 });
 
 describe("qualifications FIFA", () => {
+  it("lit le tour réel dans les parcours de barrages FIFA", () => {
+    expect(fifaStageLabel("Round Two", "Path C – Semi-final")).toBe("Demi-finales");
+    expect(fifaStageLabel("Round Two", "Path B – Final")).toBe("Finale");
+    expect(fifaStageLabel("Round One", "Group J")).toBe("Groupe J");
+    expect(fifaStageLabel("Round Two", "Path B – Third place")).toBe("Round Two");
+  });
+  it("reconnaît les affiches réelles de demi-finale et de finale de 2026", () => {
+    const qualifier = { id: "288329", name: "FIFA World Cup 2026™ UEFA Qualifiers", start: "2025-03-21T17:00:00Z", end: "2026-03-31T00:00:00Z" };
+    const source = FIFA_EDITION_TARGETS.find((item) => item.id === "520");
+    const real = { ...row, IdCompetition: "520", IdSeason: qualifier.id, IdMatch: "400021425", Date: "2026-03-26T17:00:00Z", StageName: [{ Locale: "en-GB", Description: "Round Two" }], GroupName: [{ Locale: "en-GB", Description: "Path C – Semi-final" }], Home: { IdTeam: "43972", TeamName: [{ Locale: "en-GB", Description: "Türkiye" }] }, Away: { IdTeam: "43964", TeamName: [{ Locale: "en-GB", Description: "Romania" }] } };
+    const final = { ...real, IdMatch: "400021428", Date: "2026-03-31T18:45:00Z", GroupName: [{ Locale: "en-GB", Description: "Path B – Final" }] };
+    const fixtures = parseFifaOfficialCalendar({ Results: [real, final] }, source, qualifier, Date.parse("2026-01-01"));
+    expect(fixtures.map((fixture) => fixture.stageLabel)).toEqual(["Demi-finales", "Finale"]);
+    const settings = { [FIFA_EDITION_DISCOVERY_KEY]: { "520": { editions: [qualifier] } }, [FIFA_CALENDARS_KEY]: { "520:288329": { observedAt: "2026-01-01T00:00:00Z", fixtures } } };
+    const found = findFifaCalendarFixture("fifa-calendar-520-288329", real.IdMatch, settings);
+    const match = { id: "candidate", kickoff: real.Date, phase: "Semi-finals", home_club_id: "tur", away_club_id: "rou" };
+    const clubs = { tur: { name: "Türkiye" }, rou: { name: "Roumanie" } };
+    expect(findLinkedMatch(found, [match], clubs)).toEqual({ status: "linked", id: "candidate" });
+    expect(findLinkedMatch(found, [{ ...match, phase: "Final" }], clubs).status).toBe("missing");
+  });
   it.each([["UEFA", "32"], ["CAF", "29"], ["AFC", "30"], ["Concacaf", "31"], ["OFC", "33"], ["CONMEBOL", "34"]])("reconnaît la zone %s", (zone, id) => {
     expect(fifaQualificationCompetition(`FIFA World Cup 2026™ ${zone} Qualifiers`)).toEqual({ apiCompetition: id, year: "2026" });
   });
