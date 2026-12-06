@@ -1,10 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
-import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, selectYouthDrawEvent, upcomingInternationalDraws, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
+import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, allUefaDrawEvents, discoveredUefaDrawEvents, drawWatchEnd, selectYouthDrawEvent, upcomingInternationalDraws, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 const fake = vi.hoisted(() => ({ settings: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(fake.settings); if (patch) fake.settings = { ...fake.settings, ...patch }; return patch; } }));
 const { parseUefaDraw, syncUefaYouthDraws } = await import("@/modules/football/uefaYouthDrawSync");
+const { syncUefaOfficialCalendar } = await import("@/modules/football/uefaOfficialCalendarSync");
+const { findUefaOfficialFixture, UEFA_CALENDARS_KEY } = await import("@/lib/uefaOfficialCalendar");
 const event = INTERNATIONAL_DRAW_EVENTS.find((item) => item.category === "u19");
 const youthEvents = INTERNATIONAL_DRAW_EVENTS.filter((item) => ["u17", "u19"].includes(item.category));
+it("transforme un tour découvert et une saison publique vérifiée en cible de synchronisation", () => {
+  const state = { observedAt: "2026-12-05T20:00:00Z", rounds: [{ id: "2002214", mode: "GROUP", phase: "QUALIFYING", name: "Tour 1", start: "2026-09-23T06:00:00Z", end: "2026-11-17T22:59:59Z", groups: 14, teams: 54 }], mappings: { QUALIFYING: { status: "verified", public: true, externalId: "886", season: "2027-2028" } } };
+  const settings = { football_uefa_edition_discovery: { "23:2027": state } };
+  const found = discoveredUefaDrawEvents(settings);
+  expect(found).toHaveLength(1);
+  expect(found[0]).toMatchObject({ id: "discovered-23-2027-2002214", round: "2002214", apiCompetition: "886", siteSeason: "2027-2028", groups: 14, teams: 54 });
+  expect(allUefaDrawEvents(settings)).toContainEqual(found[0]);
+  state.mappings.QUALIFYING.public = false;
+  expect(discoveredUefaDrawEvents(settings)).toEqual([]);
+  state.mappings.QUALIFYING.public = true;
+  state.mappings.QUALIFYING.status = "ambiguous";
+  expect(discoveredUefaDrawEvents(settings)).toEqual([]);
+  state.mappings.QUALIFYING.status = "verified";
+  state.mappings.QUALIFYING.externalId = "893";
+  expect(discoveredUefaDrawEvents(settings)).toEqual([]);
+});
 const build = () => Array.from({ length: 7 }, (_, group) => {
   const teams = Array.from({ length: 4 }, (_, index) => {
     const n = group * 4 + index;
@@ -12,6 +30,18 @@ const build = () => Array.from({ length: 7 }, (_, group) => {
     return { id: String(n), countryCode: code, translations: { countryName: { FR: `Équipe ${n}` } } };
   });
   return { group: { id: `group${group}`, roundId: event.round, competitionId: event.uefaCompetition, seasonYear: event.uefaSeason, phase: "QUALIFYING", teams: teams.map((team) => team.id), translations: { name: { FR: `Groupe ${group + 1}` } } }, items: teams.map((team) => ({ team })) };
+});
+it("alimente le tirage et les affiches d'un tour découvert, puis retrouve sa fiche officielle", async () => {
+  const now = new Date("2029-03-01T10:00:00Z"), state = { observedAt: now.toISOString(), rounds: [{ id: "555", mode: "GROUP", phase: "QUALIFYING", name: "Tour 3", start: "2029-03-10T00:00:00Z", end: "2029-03-20T23:59:59Z", groups: 7, teams: 28 }], mappings: { QUALIFYING: { status: "verified", public: true, externalId: "893", season: "2028-2029" } } };
+  fake.settings = { football_uefa_edition_discovery: { "24:2029": state } };
+  const rows = build(); rows.forEach((item) => { item.group.roundId = "555"; item.group.seasonYear = "2029"; });
+  const targetId = "discovered-24-2029-555";
+  expect(await syncUefaYouthDraws(null, fake.settings, { now, fetcher: async () => Response.json(rows) })).toMatchObject({ ok: true, event: targetId, groups: 7 });
+  const [home, away] = rows[0].items.map((item) => item.team);
+  const match = { id: "fixture1", competition: { id: "24" }, seasonYear: "2029", competitionPhase: "QUALIFYING", round: { id: "555" }, group: { id: "group0" }, homeTeam: { id: home.id, countryCode: home.countryCode }, awayTeam: { id: away.id, countryCode: away.countryCode }, kickOffTime: { dateTime: "2029-03-10T18:00:00Z" }, status: "UPCOMING" };
+  expect(await syncUefaOfficialCalendar(null, fake.settings, { now, fetcher: async () => Response.json([match]) })).toMatchObject({ ok: true, event: targetId, fixtures: 1 });
+  expect(fake.settings[UEFA_CALENDARS_KEY][targetId].fixtures).toHaveLength(1);
+  expect(findUefaOfficialFixture(`uefa-${targetId}`, "fixture1", fake.settings)).toMatchObject({ apiCompetition: "893", season: "2028-2029", stageLabel: "Groupe 1" });
 });
 describe("tirages UEFA de jeunes", () => {
   it("isole le bon tour et valide les 28 équipes", () => {

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { UEFA_DRAW_SNAPSHOTS_KEY, selectYouthDrawEvent, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
+import { UEFA_DRAW_SNAPSHOTS_KEY, allUefaDrawEvents, selectYouthDrawEvent, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 import { teamCategory, teamGender } from "@/lib/nationalCategories";
 import { UEFA_CALENDARS_KEY, UEFA_KNOCKOUT_STAGES, uefaOfficialSource, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
 import { officialFixturePath } from "@/lib/officialFixtures";
@@ -9,21 +9,22 @@ import Link from "next/link";
 
 export default function UefaYouthDraw({ team = null, competition = null, season = null }) {
   const category = team && teamGender(team) === "men" ? teamCategory(team) : null;
-  const event = selectYouthDrawEvent(team ? { category } : { competition, season });
-  const [state, setState] = useState(null);
+  const enabled = team ? ["senior", "u17", "u19", "u21"].includes(category) : competition?.provider === "apifootball" && ["4", "960", "38", "850", "493", "893", "921", "886"].includes(String(competition.external_id));
+  const [settings, setSettings] = useState(null);
   useEffect(() => {
     let active = true;
-    setState(null);
-    if (event) supabase.from("site_settings").select("data").eq("id", 1).maybeSingle().then(({ data, error }) => {
-      if (active && !error) setState({ draw: data?.data?.[UEFA_DRAW_SNAPSHOTS_KEY]?.[event.id], calendar: data?.data?.[UEFA_CALENDARS_KEY]?.[event.id] });
-    }).catch(() => { if (active) setState(null); });
+    if (!enabled) { setSettings(null); return () => { active = false; }; }
+    supabase.from("site_settings").select("data").eq("id", 1).maybeSingle().then(({ data, error }) => {
+      if (active && !error) setSettings(data?.data || {});
+    }).catch(() => { if (active) setSettings(null); });
     return () => { active = false; };
-  }, [event]);
-  const draw = state?.draw;
+  }, [enabled]);
+  const event = selectYouthDrawEvent({ ...(team ? { category } : { competition, season }), events: allUefaDrawEvents(settings) });
+  const draw = settings?.[UEFA_DRAW_SNAPSHOTS_KEY]?.[event?.id];
   if (!event || !Number.isFinite(Date.parse(draw?.observedAt || "")) || !validStoredUefaDraw(event, draw.groups)) return null;
   const groups = team ? draw.groups.filter((group) => group.teams?.some((entry) => entry.code === "BEL")) : draw.groups;
   if (!groups.length) return null;
-  const fixtures = (state?.calendar?.fixtures || []).filter((fixture) => validUefaCalendarFixture(event, fixture, draw.groups) && Date.parse(fixture.kickoff) > Date.now() && (!team || [fixture.home.code, fixture.away.code].includes("BEL"))).slice(0, team ? 8 : 12);
+  const fixtures = (settings?.[UEFA_CALENDARS_KEY]?.[event.id]?.fixtures || []).filter((fixture) => validUefaCalendarFixture(event, fixture, draw.groups) && Date.parse(fixture.kickoff) > Date.now() && (!team || [fixture.home.code, fixture.away.code].includes("BEL"))).slice(0, team ? 8 : 12);
   return <section className="rounded-2xl border border-amber-400/20 bg-surface/60 p-4">
     <h2 className="text-sm font-black uppercase tracking-wider text-amber-300">{event.title} · tirage officiel</h2>
     <p className="mt-2 text-xs text-muted"><a href={["senior", "u21"].includes(event.category) ? event.source : `https://www.uefa.com/under${event.category === "u17" ? "17" : "19"}/standings/`} target="_blank" rel="noreferrer" className="underline">Source UEFA</a> · relevé du {new Date(draw.observedAt).toLocaleString("fr-BE")}. Groupes du tirage ; le classement n'est pas déduit.</p>

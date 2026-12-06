@@ -1,5 +1,5 @@
 import { updateSiteSettings } from "@/lib/siteSettings";
-import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
+import { allUefaDrawEvents, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 
 const HOUR = 3600000, MAX_BYTES = 2000000;
 export function parseUefaDraw(rows, event) {
@@ -34,7 +34,7 @@ async function readStandings(event, fetcher) {
   const bytes = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return JSON.parse(new TextDecoder().decode(bytes));
 }
-export async function syncUefaYouthDraws(db, settings, { now = new Date(), fetcher = fetch, events = INTERNATIONAL_DRAW_EVENTS } = {}) {
+export async function syncUefaYouthDraws(db, settings, { now = new Date(), fetcher = fetch, events = allUefaDrawEvents(settings) } = {}) {
   const states = settings?.[UEFA_DRAW_SNAPSHOTS_KEY] || {};
   const event = events.filter((item) => ["senior", "u17", "u19", "u21"].includes(item.category)).filter((item) => {
     const elapsed = now.getTime() - Date.parse(item.at);

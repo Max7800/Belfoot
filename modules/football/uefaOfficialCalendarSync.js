@@ -1,5 +1,5 @@
 import { updateSiteSettings } from "@/lib/siteSettings";
-import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
+import { allUefaDrawEvents, UEFA_DRAW_SNAPSHOTS_KEY, drawWatchEnd, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 import { UEFA_CALENDARS_KEY, UEFA_KNOCKOUT_STAGES, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
 
 const PAGE = 100, MAX_PAGES = 5, MAX_BYTES = 4000000, HALF_HOUR = 1800000;
@@ -41,7 +41,7 @@ async function readPage(event, offset, fetcher, deadline) {
   if (!Array.isArray(rows) || rows.length > PAGE) throw new Error("Pagination UEFA invalide");
   return rows;
 }
-export async function syncUefaOfficialCalendar(db, settings, { now = new Date(), fetcher = fetch, events = INTERNATIONAL_DRAW_EVENTS } = {}) {
+export async function syncUefaOfficialCalendar(db, settings, { now = new Date(), fetcher = fetch, events = allUefaDrawEvents(settings) } = {}) {
   const calendars = settings?.[UEFA_CALENDARS_KEY] || {}, draws = settings?.[UEFA_DRAW_SNAPSHOTS_KEY] || {};
   const event = events.filter((item) => {
     const state = calendars[item.id] || {}, elapsed = now.getTime() - Date.parse(item.at);
