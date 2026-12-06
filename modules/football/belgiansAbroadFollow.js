@@ -175,7 +175,7 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   // club, puis saisons passées, un joueur par passage et seulement avec les appels
   // restants du passage (le programme et les feuilles de match passent d'abord).
   const callsLeft = () => (Number(ctx.requestLimit) || 12) - (Number(ctx.requestTracker?.count) || 0);
-  if (provider?.fetchPlayerCareer && callsLeft() >= 2 && Date.now() < deadline) {
+  if (!settings?.data?.football_history_pause_until && provider?.fetchPlayerCareer && callsLeft() >= 2 && Date.now() < deadline) {
     try {
       const career = await syncPlayerCareers(db, { provider: "apifootball", name: "Belges à l'étranger" }, { ...ctx, abroadBelgians: true, onlyMissing: true, batchSize: 1, includeCareerStats: false });
       if (typeof career === "object" && career.progress?.current > 0) notes.push("parcours d'un nouveau Belge");

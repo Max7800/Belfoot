@@ -27,6 +27,15 @@ const belgian = (id, external, extra = {}) => ({ id, source: "apifootball", exte
 const pass = (db, used = 0) => followBelgiansAbroad(db, { now: NOW, requestLimit: 12, requestTracker: { count: used } });
 
 describe("suivi des Belges : nouveaux Belges complétés", () => {
+  it("suspend les parcours et saisons passées pendant la pause des historiques", async () => {
+    const db = seed([belgian("p-1", "501")]);
+    db.rows("site_settings")[0].data.football_history_pause_until = "2026-12-11T10:07:00Z";
+    await pass(db);
+    expect(calls.filter((call) => call.startsWith("career:") || call.startsWith("season:"))).toEqual([]);
+    delete db.rows("site_settings")[0].data.football_history_pause_until;
+    await pass(db);
+    expect(calls).toContain("career:501");
+  });
   it("1er passage : parcours du nouveau Belge ; 2e passage : ses saisons passées (celles de son parcours)", async () => {
     const db = seed([belgian("p-1", "501")]);
     const first = await pass(db);
