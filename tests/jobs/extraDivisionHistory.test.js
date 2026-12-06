@@ -20,6 +20,15 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW)
 afterEach(() => { vi.useRealTimers(); });
 
 describe("historiques automatiques des deux compétitions", () => {
+  it("termine le cycle C1 avant de relancer un effectif déjà relevé", async () => {
+    const db = setup(), data = db.rows("site_settings")[0].data;
+    data.football_challenger_history_enabled = false;
+    data.football_champions_history_last = { season: "2026-2027", at: new Date(NOW - 120000).toISOString(), lastAction: "history", historyDone: false, roster: { completedAt: new Date(NOW - 8 * 86400000).toISOString() }, historyPage: { after: "p-099", checked: 100 } };
+    const job = vi.fn(async () => ({ complete: false, progress: { current: 101, total: 500 }, meta: {}, requests: 1 }));
+    await runExtraDivisionHistory(db, job, NOW);
+    expect(job).toHaveBeenCalledWith("football.division-history", expect.objectContaining({ competitionId: "cl", deadline: NOW + 40000, historyPage: { after: "p-099", checked: 100 } }));
+    expect(data.football_champions_history_last.roster.completedAt).toBeTruthy();
+  });
   it("alterne les compétitions et garde un état d'effectif distinct", async () => {
     const db = setup();
     const job = vi.fn(async () => ({ complete: false, progress: { current: 1, total: 36 }, detail: "1/36 clubs", requests: 4 }));
