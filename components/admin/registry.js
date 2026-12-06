@@ -12,12 +12,14 @@ import LiveStrategyPanel from "./LiveStrategyPanel";
 import SyncOverviewPanel from "./SyncOverviewPanel";
 import SeasonActivationPanel from "./SeasonActivationPanel";
 import DataMaintenancePanel from "./DataMaintenancePanel";
+import NewsroomLabPanel from "./NewsroomLabPanel";
 import { ProfilesPanel, ReportsPanel, JobsPanel, SyncHistoryPanel, ProvidersPanel, SettingsInfo, LabelsPanel, TilesPanel, ClubSectionsPanel, HomePanel, BelgiansAbroadPanel, CompetitionHubPanel, NationalTeamsPanel, StatsSectionsPanel, ProposePanel, RankingsPanel, Placeholder } from "./panels";
 import { FOOTBALL_ENTITIES } from "@/config/football-admin";
 import { getCollection } from "@/config/collections";
 
 export function panelComponent(key) {
   if (key === "dashboard") return { Comp: Dashboard, props: {} };
+  if (key === "newsroom-lab") return { Comp: NewsroomLabPanel, props: {} };
   if (getCollection(key)) return { Comp: CollectionManager, props: { collectionKey: key } };
   if (key === "categories") return { Comp: CategoriesManager, props: {} };
   if (key === "contributions") return { Comp: ContributionsQueue, props: {} };
