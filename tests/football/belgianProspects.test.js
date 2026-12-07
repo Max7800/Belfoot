@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectProspects } from "@/lib/belgianProspects";
+import { loadBelgianProspects, selectProspects } from "@/lib/belgianProspects";
 
 const now = new Date("2026-12-07T10:00:00Z");
 const clubs = { local: { id: "local", name: "Club belge" }, away: { id: "away", name: "Club étranger" } };
@@ -24,5 +24,69 @@ describe("repérage de la relève", () => {
   it("n'affiche pas un joueur sans convocation et en dessous du seuil de minutes", () => {
     const players = [player("449", "2007-01-01"), player("450", "2007-01-01")];
     expect(selectProspects(players, clubs, [stat("449", "local", 449), stat("450", "local", 450)], [], now).map((item) => item.player.id)).toEqual(["450"]);
+  });
+  it("inclut un jeune binational présent dans une liste officielle belge même si la fiche ne mentionne pas la Belgique", () => {
+    const players = [{ ...player("sélection officielle", "2007-01-01"), nationality: "France" }, { ...player("sans liste", "2007-01-01"), nationality: "France" }];
+    const rows = [stat("sans liste", "local", 900)];
+    const callups = [{ player_id: "sélection officielle", active: true }];
+    expect(selectProspects(players, clubs, rows, callups, now).map((item) => item.player.id)).toEqual(["sélection officielle"]);
+  });
+  it("suit le club actuel et ignore les statistiques et le championnat de l'ancien club", () => {
+    const players = [{ ...player("transféré", "2007-01-01"), competition: "Ancienne ligue", league_stats: { season: "2026-2027", appearances: 10, minutes: 900 } }];
+    const memberships = [{ player_id: "transféré", club_id: "away", active: true, is_primary: true, season_start_year: 2026 }];
+    const oldStats = [stat("transféré", "local", 900)];
+    const callups = [{ player_id: "transféré", active: true }];
+    const [item] = selectProspects(players, clubs, oldStats, callups, now, memberships);
+    expect(item.club.id).toBe("away");
+    expect(item.clubNeedsConfirmation).toBe(true);
+    expect(item.totals.minutes).toBe(0);
+    expect(item.competition).toBeNull();
+  });
+  it("utilise le championnat du club actuel quand ses statistiques le permettent", () => {
+    const players = [player("transféré", "2007-01-01")];
+    const memberships = [{ player_id: "transféré", club_id: "away", active: true, season_start_year: 2026 }];
+    const rows = [{ ...stat("transféré", "away", 600), competition_id: "ligue" }];
+    const competitions = { ligue: { id: "ligue", name: "Championnat étranger", competition_type: "league", ext: { country: "France" } } };
+    const [item] = selectProspects(players, clubs, rows, [], now, memberships, competitions);
+    expect(item.club.id).toBe("away");
+    expect(item.competition).toBe("Championnat étranger");
+    expect(item.totals.minutes).toBe(600);
+  });
+});
+
+describe("chargement de la relève", () => {
+  it("conserve les profils si les matchs sont indisponibles et complète la liste officielle", async () => {
+    const data = {
+      players: [player("belge", "2007-01-01"), { ...player("sélectionné", "2007-01-01"), nationality: "France" }],
+      player_season_stats: [stat("belge", "local", 600)],
+      player_team_seasons: [],
+      national_team_callups: [{ id: "conv-1", player_id: "sélectionné", national_team_id: "u21", active: true, source: "rbfa" }],
+      competitions: [],
+    };
+    class Query {
+      constructor(table) { this.table = table; this.filters = []; }
+      select() { return this; } eq(key, value) { this.filters.push(["eq", key, value]); return this; }
+      in(key, value) { this.filters.push(["in", key, value]); return this; }
+      ilike(key, value) { this.filters.push(["ilike", key, value]); return this; }
+      gte() { return this; } order() { return this; } range() { return this; } or() { return this; } limit() { return this; }
+      then(resolve, reject) {
+        if (this.table === "matches") return Promise.resolve({ data: null, error: { code: "timeout" } }).then(resolve, reject);
+        if (this.table === "clubs") {
+          const teams = this.filters.some(([, key]) => key === "national_category");
+          return Promise.resolve({ data: teams ? [{ id: "u21", national_category: "u21", name: "Belgique U21" }] : Object.values(clubs), error: null }).then(resolve, reject);
+        }
+        let rows = data[this.table] || [];
+        for (const [operator, key, value] of this.filters) {
+          if (operator === "eq" && key !== "active") rows = rows.filter((row) => row[key] === value);
+          if (operator === "in") rows = rows.filter((row) => value.includes(row[key]));
+          if (operator === "ilike" && key === "nationality") rows = rows.filter((row) => /belg/i.test(row.nationality));
+        }
+        return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
+      }
+    }
+    const result = await loadBelgianProspects({ from: (table) => new Query(table) }, now);
+    expect(result.prospects.map((item) => item.player.id)).toEqual(["sélectionné", "belge"]);
+    expect(result.matchesUnavailable).toBe(true);
+    expect(result.matches).toEqual([]);
   });
 });
