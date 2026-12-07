@@ -74,8 +74,14 @@ describe("page Belges : club actuel d'après les affectations (cas M. Godts, 28/
     expect(form).toContain("const club = data.clubs[currentClubId];");
     expect(form).toContain("{ ...player, club_id: currentClubId, competition: null, country: null }");
     expect(form).toContain("resolvePlayerLeague({ player: current,");
-    expect(page).toContain("const concernsPlayer = (item, match) => [item.club?.id, item.player.national_team_id]");
+    expect(page).toContain("clubMatchConcernsPlayer");
     expect(form).toContain("...membershipRows.filter((row) => row.active).map((row) => row.club_id)");
     expect(fs.readFileSync("lib/publicFootballData.js", "utf8")).toContain('select("id,player_id,club_id,season_start_year,active,is_primary,joined_at,updated_at")');
+  });
+  it("ne déduit pas la convocation d'un joueur d'un match de sa sélection", async () => {
+    const { clubMatchConcernsPlayer } = await import("@/lib/abroadMatchAssociation");
+    const item = { club: { id: "psg" }, player: { national_team_id: "bel" } };
+    expect(clubMatchConcernsPlayer(item, { home_club_id: "bel", away_club_id: "autre" })).toBe(false);
+    expect(clubMatchConcernsPlayer(item, { home_club_id: "autre", away_club_id: "psg" })).toBe(true);
   });
 });
