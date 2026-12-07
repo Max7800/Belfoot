@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "codex/refonte-belges": false
+      "codex/refonte-belges": false,
+      "fix/classement-penalty-rate": false
     }
   }
 }
