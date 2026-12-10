@@ -22,6 +22,7 @@ async function readPage(fetcher) {
 }
 // Dormant jusqu'à validation de la source, du budget et de l'activation.
 export async function syncEuro2028Provisional(db, settings, { now = new Date(), fetcher = fetch } = {}) {
+  if (settings?.football_uefa_provisional_enabled !== true) return { skipped: true, reason: "désactivé" };
   if (now.getTime() < Date.parse("2026-12-06T17:00:00Z") || now.getTime() >= Date.parse("2028-04-01T00:00:00Z")) return { skipped: true, reason: "hors période" };
   const finalEvent = INTERNATIONAL_DRAW_EVENTS.find((event) => event.id === "euro-2028-qualifying");
   const finalDraw = settings?.[UEFA_DRAW_SNAPSHOTS_KEY]?.[finalEvent?.id];
@@ -34,6 +35,9 @@ export async function syncEuro2028Provisional(db, settings, { now = new Date(), 
   const attemptedAt = now.toISOString(); let groups, error;
   try { groups = parseEuro2028Article(await readPage(fetcher)); } catch (e) { error = String(e?.message || "Lecture UEFA impossible").slice(0, 200); }
   const saved = await updateSiteSettings(db, (current) => {
+    if (current.football_uefa_provisional_enabled !== true) return null;
+    const currentFinal = current?.[UEFA_DRAW_SNAPSHOTS_KEY]?.[finalEvent?.id];
+    if (Number.isFinite(Date.parse(currentFinal?.observedAt || "")) && validStoredUefaDraw(finalEvent, currentFinal?.groups)) return null;
     const state = current[UEFA_EURO_2028_PROVISIONAL_KEY] || {};
     if (state.attemptedAt && state.attemptedAt >= attemptedAt) return null;
     return { [UEFA_EURO_2028_PROVISIONAL_KEY]: error ? { ...state, attemptedAt, error } : { attemptedAt, observedAt: attemptedAt, source: UEFA_EURO_2028_DRAW_URL, groups, error: null } };
