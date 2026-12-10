@@ -6,7 +6,7 @@ import ImageField from "@/components/ui/ImageField";
 import PlayerWorkspace from "@/components/admin/PlayerWorkspace";
 import { slugify } from "@/lib/slugify";
 import { editorialFieldsAfterEdit } from "@/lib/playerIdentity";
-import { changedEntityFields, updateEntityFields } from "@/lib/entityEdit";
+import { changedEntityFields, seasonZonesEditable, updateEntityFields } from "@/lib/entityEdit";
 import { auditAdminAction, blockedDeleteText, deleteConfirmationText, deleteImpact, identityChanges, identityConfirmationText, isGuardedDelete, typedConfirmationMatches } from "@/lib/adminGuards";
 import { useSearchParams } from "next/navigation";
 
@@ -154,6 +154,7 @@ export default function EntityManager({ spec }) {
   );
 
   if (editing) {
+    const zonesAvailable = seasonZonesEditable(table, editingOriginal, rows);
     return (
       <div>
         <div className="mb-4 flex items-center justify-between">
@@ -163,8 +164,9 @@ export default function EntityManager({ spec }) {
             <button onClick={save} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Enregistrer</button></div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          {fields.map((f) => <Field key={f.key} f={f} value={editing[f.key]} onChange={(v) => setV(f.key, v)} options={rel[f.table]} />)}
+          {fields.filter((f) => zonesAvailable || f.key !== "zones_by_phase").map((f) => <Field key={f.key} f={f} value={editing[f.key]} onChange={(v) => setV(f.key, v)} options={rel[f.table]} />)}
         </div>
+        {!zonesAvailable && <p role="status" className="mt-4 rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-sm text-amber-100">Zones par phase indisponibles ou non vérifiées dans la base. Les zones existantes de la compétition restent utilisées selon le fonctionnement actuel.</p>}
         {hasSource && (
           <div className="mt-4 rounded-lg border border-line/10 p-3 text-sm">
             <div className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Données externes</div>

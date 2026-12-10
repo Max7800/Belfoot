@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { changedEntityFields, updateEntityFields } from "@/lib/entityEdit";
+import { changedEntityFields, seasonZonesEditable, updateEntityFields } from "@/lib/entityEdit";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 import { createClient } from "@supabase/supabase-js";
 import { PGlite } from "@electric-sql/pglite";
 
 describe("édition d'une fiche administrative", () => {
+  it("ne propose les zones de saison que si le schéma est confirmé par une ligne lue", () => {
+    expect(seasonZonesEditable("seasons", { id: "s" })).toBe(false);
+    expect(seasonZonesEditable("seasons", { id: "s", zones_by_phase: null })).toBe(true);
+    expect(seasonZonesEditable("seasons", null, [])).toBe(false);
+    expect(seasonZonesEditable("seasons", null, [{ id: "s", zones_by_phase: {} }])).toBe(true);
+    expect(seasonZonesEditable("clubs", null, [])).toBe(true);
+  });
   it("ne renvoie que les champs modifiés, y compris les valeurs effacées", () => {
     expect(changedEntityFields({ id: "1", name: "A", score: 2, note: "x" }, { id: "1", name: "B", score: 2, note: null })).toEqual({ name: "B", note: null });
   });
