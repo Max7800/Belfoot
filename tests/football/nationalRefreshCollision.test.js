@@ -8,7 +8,8 @@ import { frenchTeamName } from "@/lib/frenchNations";
 
 // La vraie route du cron national-refresh, branchée sur un faux Supabase :
 // aucun réseau, aucun service réel (getAdmin est remplacé).
-const state = vi.hoisted(() => ({ db: null }));
+const state = vi.hoisted(() => ({ db: null, provisional: null }));
+vi.mock("@/modules/football/uefaProvisionalSync", () => ({ syncEuro2028Provisional: (...args) => state.provisional(...args) }));
 vi.mock("@/lib/supabaseAdmin", () => ({ getAdmin: () => state.db }));
 vi.mock("@/modules/football/rbfaMonitor", () => ({ monitorRbfaSelections: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaRankingSync", () => ({ syncFifaRanking: async () => ({ skipped: true }) }));
@@ -63,12 +64,25 @@ const collisionRun = (at) => ({ id: `run-${at}`, job_key: "football.national-tea
 beforeAll(() => { process.env.CRON_SECRET = SECRET; vi.useFakeTimers({ toFake: ["Date"] }); });
 afterAll(() => { delete process.env.CRON_SECRET; vi.useRealTimers(); });
 beforeEach(() => {
+  state.provisional = vi.fn(async () => ({ skipped: true }));
   calls[8183] = 0; calls[1777] = 0;
   registerProvider({
     key: P,
     async fetchClubById(id) { return { external_id: String(id), name: TEAMS[id], logo_url: null, city: null }; },
     async fetchNationalTeamMatches(id) { calls[id]++; return fixturesFor(String(id)).map(mapFixture); },
     async fetchCurrentSquad() { return []; },
+  });
+});
+
+describe("lecture UEFA conditionnelle", () => {
+  it("ne lance pas la nouvelle source sans activation explicite", async () => {
+    state.db = seed(); const result = await tick(T0);
+    expect(state.provisional).not.toHaveBeenCalled();
+    expect(result.uefaProvisional).toMatchObject({ skipped: true, reason: "désactivé" });
+  });
+  it("ne lance la source que si le réglage est explicitement vrai", async () => {
+    state.db = seed(); state.db.rows("site_settings")[0].data.football_uefa_provisional_enabled = true;
+    await tick(T0); expect(state.provisional).toHaveBeenCalledTimes(1);
   });
 });
 

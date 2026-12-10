@@ -1,0 +1,18 @@
+# Audit et suite de l'administration — 10 décembre 2026
+
+État : travail préparatoire, aucun changement de production. Les contrôles de base ci-dessous sont en lecture seule ; aucune exploitation n'a été tentée. Les 45 écrans n'ont pas encore tous été audités avec chaque rôle ni testés visuellement.
+
+## Points constatés
+
+- **Forum, droits des messages :** la politique `fpost_mod` observée autorise l'auteur ou l'administrateur à modifier sa ligne ; les droits de modification couvrent aussi le sujet, le nom affiché et la date. La création d'un sujet dispose de droits sur les champs épinglé, verrouillé et dates alors que la politique d'insertion vérifiée contrôle l'auteur. Aucun déclencheur de protection des sujets n'a été observé. Les autres contraintes n'ont pas été exhaustivement testées. Une proposition de protection est dans `BELFOOT_FORUM_PROTECTION_PROPOSITION.md` : elle a passé des tests isolés, n'est pas appliquée et donnerait à l'auteur la lecture par API de ses propres messages supprimés ; cette conséquence et la compatibilité des rôles doivent être validées avant migration.
+- **Pilotage :** les compteurs pouvaient afficher zéro en cas d'erreur, les erreurs des collections et contributions ressemblaient à des listes vides, et la modération ignorait certaines erreurs. Des corrections sont préparées. Les compteurs décrivent les joueurs suivis et les matchs depuis le début de journée ; l'alerte ne couvre que six exécutions.
+- **Utilisation :** un accueil par parcours et des sections repliées sont préparés, en conservant les liens. Ce n'est pas encore une revue complète des écrans et de leurs droits.
+- **Relève :** la base consultée lie A. Maamar au Maroc senior. Le correctif le garde dans la liste avec sa sélection, sans le mettre en avant ; il ne déduit pas un choix définitif de la seule double nationalité.
+
+## UEFA et FIFA
+
+Le code comporte déjà des surveillances UEFA d'éditions, tirages et calendriers, ainsi que des traitements FIFA spécifiques, sans couverture universelle garantie. Le tirage Euro 2028 a des places conditionnelles ; l'ancien validateur exige une équipe identifiée. La source officielle a été consultée et un lecteur conditionnel a été préparé, avec contrôle du format, limites et conservation du dernier état valide. Il est **désactivé par défaut** : il ajouterait une lecture et son coût n'est pas mesuré. Les résultats restent distincts des groupes et matchs définitivement validés. Tester les variations de la source, la transition et la couverture des autres éditions avant activation ; ne pas présenter cette préparation comme une automatisation UEFA complète.
+
+## Avant toute mise en ligne
+
+Tester les parcours admin et tous les rôles sur un environnement isolé, terminer la revue des 45 écrans et actions sensibles, finaliser la migration et le retour arrière du forum, vérifier l'impact CPU et la source UEFA et terminer l'outil d'historiques. Trois saisons de compétitions terminées ont été retenues, avec des objectifs joueurs distincts. Les historiques existants restent programmés pour le **31 décembre 2026 à 11 h 07 belge** : revoir consommation et quotas avant la reprise.

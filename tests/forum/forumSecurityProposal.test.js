@@ -27,7 +27,7 @@ beforeAll(async () => {
     create policy topic_read on forum_topics for select using (true);
     create policy topic_insert on forum_topics for insert with check (author = auth.uid());
     create policy topic_admin_update on forum_topics for update using (is_admin()) with check (is_admin());
-    create policy post_read on forum_posts for select using (deleted_at is null or is_admin());
+    create policy "fpost_read" on forum_posts for select using (deleted_at is null or is_admin());
     create policy post_insert on forum_posts for insert with check (author = auth.uid() and exists(select 1 from forum_topics t where t.id=topic_id and not t.locked));
     create policy post_update on forum_posts for update using (is_admin() or author = auth.uid());
     insert into profiles values ('${member}', 'Maxime'), ('${admin}', 'Équipe');
@@ -65,8 +65,13 @@ describe("proposition de protection du forum", () => {
     await expect(db.query("insert into forum_posts(id,topic_id,author,body) values ($1,$2,$3,'test')", ["20000000-0000-0000-0000-000000000002", otherTopic, member])).rejects.toThrow(/row-level security/);
     await expect(db.query("insert into forum_posts(id,topic_id,author,body) values ($1,$2,$3,'test')", ["20000000-0000-0000-0000-000000000003", topic, admin])).rejects.toThrow(/row-level security/);
   });
-  it("met en évidence le conflit possible entre suppression et visibilité RLS", async () => {
-    await expect(db.query("update forum_posts set deleted_at=now() where id=$1", [post])).rejects.toThrow(/row-level security/);
+  it("autorise la suppression personnelle sans permettre sa restauration", async () => {
+    await db.query("update forum_posts set deleted_at=now() where id=$1", [post]);
+    expect((await db.query("select deleted_at is not null as deleted from forum_posts where id=$1", [post])).rows[0].deleted).toBe(true);
+    await expect(db.query("update forum_posts set deleted_at=null where id=$1", [post])).rejects.toThrow(/modération/);
+    await db.exec("set request.jwt.claim.sub = '40000000-0000-0000-0000-000000000003';");
+    expect((await db.query("select id from forum_posts where id=$1", [post])).rows).toHaveLength(0);
+    await db.exec(`set request.jwt.claim.sub = '${member}';`);
   });
   it("autorise la modération par un administrateur", async () => {
     await db.exec(`set request.jwt.claim.sub = '${admin}';`);

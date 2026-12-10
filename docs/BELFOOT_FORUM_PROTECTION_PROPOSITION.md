@@ -6,14 +6,20 @@ Ce document contient un **prototype**, pas une migration appliquée. Il devra ê
 
 L'objectif est qu'un membre puisse créer un sujet simple, répondre, modifier ou supprimer son propre message. Les boutons d'épinglage et de verrouillage restent réservés aux administrateurs. Les auteurs et dates des nouveaux messages ne doivent pas être fournis librement par un client. La protection de l'anti-flood existant dépend notamment des dates conservées par la base.
 
-**Point bloquant à résoudre :** dans une base de test dont la politique de lecture masque les messages supprimés, la suppression par mise à jour est refusée par RLS. Le prototype ne résout pas ce cas. Il faut reproduire le comportement avec les politiques et appels réellement utilisés, puis concevoir et tester une solution avant de proposer une mise en production.
+**Solution en cours de validation isolée :** la politique de lecture permet à un auteur de voir ses propres messages supprimés, afin que RLS accepte la suppression par mise à jour. Les pages publiques continuent de filtrer `deleted_at` ; le contenu supprimé reste toutefois accessible à son auteur par l’API. Il reste à vérifier cette conséquence et la compatibilité avec les politiques, rôles et appels réellement utilisés avant toute mise en production.
 
-Le prototype conserve les règles RLS existantes : les déclencheurs ci-dessous complètent la politique `author = auth.uid()`, ils ne constituent pas une autorisation à eux seuls. Les sessions administrateur et les opérations serveur sans utilisateur authentifié conservent leur comportement. Les anciennes lignes ne sont pas modifiées. La politique de réponse aux sujets verrouillés continue de s'appliquer à l'insertion ; les messages ne peuvent pas être déplacés lors d'une modification par un membre.
+Le prototype conserve les règles RLS existantes : les déclencheurs ci-dessous complètent la politique `author = auth.uid()`, ils ne constituent pas une autorisation à eux seuls. Les sessions administrateur et les opérations serveur sans utilisateur authentifié conservent leur comportement. Les anciennes lignes ne sont pas modifiées. La politique de lecture des messages est adaptée comme expliqué ci-dessus. La politique de réponse aux sujets verrouillés continue de s'appliquer à l'insertion ; les messages ne peuvent pas être déplacés lors d'une modification par un membre.
 
 ## SQL de travail — ne pas appliquer sans revue
 
 ```sql
 begin;
+
+-- L’auteur peut lire ses propres messages supprimés ; l'interface publique
+-- filtre toujours deleted_at. Cela permet à RLS de valider le soft-delete.
+drop policy if exists "fpost_read" on public.forum_posts;
+create policy "fpost_read" on public.forum_posts for select
+using (deleted_at is null or author = auth.uid() or public.is_admin());
 
 create or replace function public.forum_guard_topic_insert()
 returns trigger

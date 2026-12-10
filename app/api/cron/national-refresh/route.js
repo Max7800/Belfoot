@@ -9,6 +9,7 @@ import { syncFifaTournamentSquad } from "@/modules/football/fifaTournamentSquads
 import { syncU21Draw } from "@/modules/football/uefaDrawSync";
 import { syncFifaU17Fixtures } from "@/modules/football/fifaU17FixturesSync";
 import { syncUefaYouthDraws } from "@/modules/football/uefaYouthDrawSync";
+import { syncEuro2028Provisional } from "@/modules/football/uefaProvisionalSync";
 import { syncFifaOfficialCalendar } from "@/modules/football/fifaOfficialCalendarSync";
 import { syncFifaEditionDiscovery } from "@/modules/football/fifaEditionDiscovery";
 import { syncUefaOfficialCalendar } from "@/modules/football/uefaOfficialCalendarSync";
@@ -143,6 +144,10 @@ export async function GET(request) {
       .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
     const uefaYouthDrawsPromise = syncUefaYouthDraws(db, settings?.data || {}, { now })
       .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
+    // Désactivé par défaut : aucune lecture supplémentaire sans validation du budget.
+    const provisionalPromise = settings?.data?.football_uefa_provisional_enabled === true
+      ? syncEuro2028Provisional(db, settings?.data || {}, { now }).catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }))
+      : Promise.resolve({ skipped: true, reason: "désactivé" });
     const uefaCalendarPromise = syncUefaOfficialCalendar(db, settings?.data || {}, { now })
       .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
     const uefaEditionsPromise = syncUefaEditionDiscovery(db, settings?.data || {}, { now })
@@ -184,17 +189,17 @@ export async function GET(request) {
     // Direct : active le live_enabled des compétitions INTERNATIONALES avec un match de
     // sélection suivie proche, et le désactive sur celles sans match proche (ménage après
     // rassemblement). On ne touche qu'aux compétitions de sélections, jamais aux clubs.
-    const [liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar] = await Promise.all([
-      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise, uefaEditionsPromise, fifaEditionsPromise, fifaCalendarPromise,
+    const [liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional] = await Promise.all([
+      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise, uefaEditionsPromise, fifaEditionsPromise, fifaCalendarPromise, provisionalPromise,
     ]);
 
     const attempted = results.filter((result) => !result.skipped);
     return Response.json({
-      ok: attempted.every((result) => result.ok) && [rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar].every((result) => result?.ok !== false),
+      ok: attempted.every((result) => result.ok) && [rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional].every((result) => result?.ok !== false),
       season, window: { from, to },
       followed: teams.length, due: due.length, heldAfterCollision, refreshed: attempted.filter((result) => result.ok).length,
       skipped: results.filter((result) => result.skipped).length,
-      estimatedCalls: used, liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, results,
+      estimatedCalls: used, liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional, results,
     }, { status: attempted.length === 0 || attempted.some((result) => result.ok) ? 200 : 500 });
   } catch (error) {
     return Response.json({ ok: false, error: String(error?.message || error).slice(0, 500) }, { status: 500 });
