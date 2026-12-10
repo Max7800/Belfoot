@@ -9,8 +9,10 @@ export default function ContributionsQueue() {
   const load = () => listContributions("pending").then((rows) => { setError(""); setItems(rows); }).catch((e) => { setError(e?.message || "Impossible de charger les contributions."); });
   useEffect(() => { load(); }, []);
   const act = async (c, action) => {
+    const response = action === "reject" ? prompt("Motif du refus (optionnel) :") : "";
+    if (response === null) return;
+    const note = response;
     setBusy(c.id); setError("");
-    const note = action === "reject" ? (prompt("Motif du refus (optionnel) :") || "") : "";
     try { await reviewContribution(c.id, action, note); await load(); }
     catch (e) { setError(e.message); }
     setBusy(null);

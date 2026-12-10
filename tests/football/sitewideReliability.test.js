@@ -30,6 +30,14 @@ describe("état des synchronisations", () => {
     expect(rows.find((r) => r.label === "RBFA · U18").status).toBe("missing");
     expect(rows.find((r) => r.label === "FIFA · classement mondial").status).toBe("disabled");
   });
+  it("distingue la source UEFA désactivée d'un instantané conditionnel invalide ou en erreur", () => {
+    const label = "UEFA · Euro 2028 places conditionnelles";
+    const find = (settings) => syncHealth(settings, [], now).snapshots.find((r) => r.label === label);
+    expect(find({}).status).toBe("disabled");
+    const snapshot = { observedAt: "2026-11-22T11:00:00Z", attemptedAt: "2026-11-22T11:00:00Z", groups: [] };
+    expect(find({ football_uefa_provisional_enabled: true, football_uefa_euro_2028_provisional: snapshot }).status).toBe("missing");
+    expect(find({ football_uefa_provisional_enabled: true, football_uefa_euro_2028_provisional: { ...snapshot, error: "Source indisponible" } }).status).toBe("error");
+  });
   it("ne déclare pas valide un classement incomplet et conserve les derniers jobs par cible", () => {
     const settings = { football_fifa_rankings_auto: { checkedAt: "2026-11-22T11:00:00Z", entries: [{ code: "BEL" }] } };
     const jobs = [{ job_key: "squad", target_key: "a", status: "error" }, { job_key: "squad", target_key: "a", status: "ok" }, { job_key: "squad", target_key: "b", status: "ok" }];

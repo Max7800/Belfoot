@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowRight, Shield } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 const workflows = [
-  { title: "Surveiller", detail: "État du site, des données et des sources", links: [["/admin/sync-overview", "État des traitements"], ["/admin/system-status", "Fiabilité des sources"], ["/admin/sync-history", "Journal des synchronisations"]] },
+  { title: "Surveiller", detail: "État du site, des données et des sources", links: [["/admin/sync-overview", "État des traitements"], ["/admin/official-sources", "Sources officielles"], ["/admin/system-status", "Fiabilité des sources"], ["/admin/sync-history", "Journal des synchronisations"]] },
   { title: "Gérer les données", detail: "Joueurs, compétitions et synchronisations", links: [["/admin/jobs", "Synchronisations"], ["/admin/players", "Joueurs et effectifs"], ["/admin/competitions", "Compétitions"]] },
   { title: "Publier et animer", detail: "Rédaction et communauté", links: [["/admin/news", "Actualités"], ["/admin/contributions", "Contributions"], ["/admin/forum-moderation", "Forum"]] },
 ];

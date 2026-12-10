@@ -3,7 +3,7 @@
 // et Forum ouvraient une page vide, Configuration, Modules et Feature flags un JSON en
 // lecture seule (la configuration se modifie dans config/site.js).
 export const adminSections = [
-  { label: "Pilotage", icon: "home", panels: [{ key: "dashboard", label: "Vue d'ensemble" }, { key: "sync-overview", label: "État des traitements" }, { key: "system-status", label: "Fiabilité des sources" }] },
+  { label: "Pilotage", icon: "home", panels: [{ key: "dashboard", label: "Vue d'ensemble" }, { key: "official-sources", label: "Sources officielles" }, { key: "sync-overview", label: "État des traitements" }, { key: "system-status", label: "Fiabilité des sources" }] },
   { label: "Contenu", icon: "editorial", panels: [
     { key: "news", label: "Actualités" },
     { key: "newsroom-lab", label: "Labo rédaction IA" },

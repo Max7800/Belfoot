@@ -16,3 +16,11 @@ Le code comporte déjà des surveillances UEFA d'éditions, tirages et calendrie
 ## Avant toute mise en ligne
 
 Tester les parcours admin et tous les rôles sur un environnement isolé, terminer la revue des 45 écrans et actions sensibles, finaliser la migration et le retour arrière du forum, vérifier l'impact CPU et la source UEFA et terminer l'outil d'historiques. Trois saisons de compétitions terminées ont été retenues, avec des objectifs joueurs distincts. Les historiques existants restent programmés pour le **31 décembre 2026 à 11 h 07 belge** : revoir consommation et quotas avant la reprise.
+
+## Reprise après interruption
+
+Un espace « Sources officielles » est préparé pour orienter vers les contrôles existants, sans lancer de synchronisation à son ouverture. Les états du tirage UEFA conditionnel distinguent désactivation, erreur, données absentes et données valides ; la lecture éventuelle des autres panneaux peut toujours utiliser les fonctions Vercel.
+
+Le refus d'une contribution n'est pas déclenché lorsqu'on annule la demande de motif. Les erreurs de lecture des catégories et contributions remontent désormais au panneau. Le réordonnancement de catégories ou d'entrées reste constitué de plusieurs écritures non atomiques : en cas d'échec, l'interface recharge et indique que l'ordre peut être partiellement modifié ; une opération transactionnelle reste à concevoir.
+
+Le diagnostic hors ligne d'historiques classe désormais les saisons joueurs sans état comme « à vérifier », au lieu de supposer qu'elles manquent. Il ne prouve toujours rien sur la couverture réelle sans extraction validée.

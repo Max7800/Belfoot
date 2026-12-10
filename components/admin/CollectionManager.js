@@ -38,7 +38,7 @@ export default function CollectionManager({ collectionKey }) {
     catch (e) { setStatus("error"); alert(e.message); }
     setTimeout(() => setStatus("idle"), 2000);
   }
-  async function remove(it) { if (!confirm("Supprimer cette entrée ?")) return; await deleteEntry(it.id); load(); }
+  async function remove(it) { if (!confirm("Supprimer cette entrée ?")) return; try { await deleteEntry(it.id); await load(); } catch (error) { setLoadError(error?.message || "La suppression a échoué."); } }
 
   const Row = ({ it }) => (
     <div className="flex items-center gap-3 p-3">
@@ -86,7 +86,7 @@ export default function CollectionManager({ collectionKey }) {
       {loadError && <p role="alert" className="mb-3 text-sm text-red-300">Chargement impossible : {loadError}</p>}
       <div className="divide-y divide-line/10 rounded-xl border border-line/10">
         {col.ordered
-          ? <SortableList items={items} getId={(it) => it.id} onReorder={(next) => { setItems(next); reorderEntries(next.map((x) => x.id)); }}>{(it) => <Row it={it} />}</SortableList>
+          ? <SortableList items={items} getId={(it) => it.id} onReorder={async (next) => { setItems(next); try { await reorderEntries(next.map((x) => x.id)); await load(); } catch { await load(); setLoadError("Réorganisation incomplète : l’ordre peut avoir changé. Vérifie la liste avant de recommencer."); } }}>{(it) => <Row it={it} />}</SortableList>
           : items.map((it) => <Row key={it.id} it={it} />)}
         {!loadError && items.length === 0 && <div className="p-4 text-sm text-muted">Aucune entrée pour l'instant.</div>}
       </div>

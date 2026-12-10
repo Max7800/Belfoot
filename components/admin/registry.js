@@ -1,5 +1,6 @@
 "use client";
 import Dashboard from "./Dashboard";
+import OfficialSourcesPanel from "./OfficialSourcesPanel";
 import EntityManager from "./EntityManager";
 import CollectionManager from "./CollectionManager";
 import CategoriesManager from "./CategoriesManager";
@@ -18,6 +19,7 @@ import { FOOTBALL_ENTITIES } from "@/config/football-admin";
 import { getCollection } from "@/config/collections";
 
 export function panelComponent(key) {
+  if (key === "official-sources") return { Comp: OfficialSourcesPanel, props: {} };
   if (key === "dashboard") return { Comp: Dashboard, props: {} };
   if (key === "newsroom-lab") return { Comp: NewsroomLabPanel, props: {} };
   if (getCollection(key)) return { Comp: CollectionManager, props: { collectionKey: key } };

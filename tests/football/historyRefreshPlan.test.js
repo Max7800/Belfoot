@@ -9,6 +9,7 @@ describe("planification des historiques", () => {
  it("dédoublonne et conserve la fenêtre la plus longue", () => {
   const p = planPlayerHistory([{ id: "p", scopes: ["challenger"], seasons: { 2025: "done" } }, { id: "p", scopes: ["belgians"] }], 2026);
   expect(p.players).toBe(1); expect(p.completed).toBe(1); expect(p.work).toHaveLength(9);
+  expect(p.work.every((item) => item.action === "verify")).toBe(true);
  });
  it("refuse les états incohérents et les instantanés incomplets", () => {
   expect(() => planPlayerHistory([{ id: "p", scopes: ["belgians"], seasons: { 2025: "done" } }, { id: "p", scopes: ["europa"], seasons: { 2025: "error" } }], 2026)).toThrow(/contradictoires/);

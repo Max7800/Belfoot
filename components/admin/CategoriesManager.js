@@ -8,18 +8,24 @@ export default function CategoriesManager() {
   const [scope, setScope] = useState(scopes[0] || "shared");
   const [cats, setCats] = useState([]);
   const [error, setError] = useState("");
-  const load = () => listCategories(scope).then((rows) => { setError(""); setCats(rows); }).catch((e) => { setError(e?.message || "Impossible de charger les catégories."); });
+  const load = () => listCategories(scope, { strict: true }).then((rows) => { setError(""); setCats(rows); }).catch((e) => { setError(e?.message || "Impossible de charger les catégories."); });
   useEffect(() => { load(); }, [scope]);
 
-  const add = () => saveCategory({ scope, name: "Nouvelle", color: "#1CA3DD", position: cats.length, active: true }).then(load);
-  const patch = (c, k, v) => saveCategory({ ...c, [k]: v }).then(load);
+  const run = async (operation) => { try { await operation(); await load(); } catch (e) { setError(e?.message || "La modification n'a pas été enregistrée."); } };
+  const add = () => run(() => saveCategory({ scope, name: "Nouvelle", color: "#1CA3DD", position: cats.length, active: true }));
+  const patch = (c, k, v) => run(() => saveCategory({ ...c, [k]: v }));
   const move = async (i, dir) => {
     const j = i + dir; if (j < 0 || j >= cats.length) return;
-    await saveCategory({ ...cats[i], position: j });
-    await saveCategory({ ...cats[j], position: i });
-    load();
+    try {
+      await saveCategory({ ...cats[i], position: j });
+      await saveCategory({ ...cats[j], position: i });
+      await load();
+    } catch (e) {
+      await load();
+      setError(`Réorganisation incomplète : l'ordre peut avoir changé. ${e?.message || "Vérifie les catégories avant de recommencer."}`);
+    }
   };
-  const remove = (c) => { if (confirm("Supprimer cette catégorie ?")) deleteCategory(c.id).then(load); };
+  const remove = (c) => { if (confirm("Supprimer cette catégorie ?")) run(() => deleteCategory(c.id)); };
 
   return (
     <div>
