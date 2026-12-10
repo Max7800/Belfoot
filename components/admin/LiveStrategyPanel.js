@@ -27,7 +27,7 @@ export default function LiveStrategyPanel() {
 
   useEffect(() => { (async () => {
     const [competitionResult, settingsResult] = await Promise.all([
-      supabase.from("competitions").select("id,name,provider,live_enabled,live_refresh_seconds").order("name"),
+      supabase.from("competitions").select("id,name,provider,live_enabled").order("name"),
       supabase.from("site_settings").select("data").eq("id", 1).maybeSingle(),
     ]);
     const error = competitionResult.error || settingsResult.error;

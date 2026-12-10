@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Database, RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
+import { readAll } from "@/lib/readAll";
 import { HIDDEN_COMPETITIONS_KEY, matchesQuery, useViewPrefs } from "@/lib/adminViewPrefs";
 import RelinkPanel from "@/components/admin/RelinkPanel";
 import { distinctProviderCompetitions, Group, PLAN_COMPETITION_COLUMNS, requestMaintenance, SearchField, ToggleChip } from "@/components/admin/importPlanShared";
@@ -32,8 +33,8 @@ export default function DataMaintenancePanel() {
   const load = useCallback(async () => {
     setLoading(true); setLoadError("");
     const [competitionResult, seasonResult] = await Promise.all([
-      supabase.from("competitions").select(PLAN_COMPETITION_COLUMNS).not("provider", "is", null).order("name"),
-      supabase.from("seasons").select("id,label,competition_id").order("label", { ascending: false }),
+      readAll(() => supabase.from("competitions").select(PLAN_COMPETITION_COLUMNS).not("provider", "is", null).order("name")),
+      readAll(() => supabase.from("seasons").select("id,label,competition_id").order("label", { ascending: false })),
     ]);
     const error = competitionResult.error || seasonResult.error;
     if (error) { setLoadError(error.message); setLoading(false); return; }

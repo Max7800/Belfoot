@@ -1,5 +1,22 @@
 # Audit et suite de l'administration — 10 décembre 2026
 
+## Inventaire fonctionnel — navigation et doublons
+
+| Parcours | Écrans | Décision |
+| --- | --- | --- |
+| Pilotage | Accueil, état des traitements, sources officielles, fiabilité | Conserver des rôles distincts : l'accueil oriente, l'état montre les traitements, les sources orientent vers les diagnostics. Les sources ne certifient pas une couverture complète. |
+| Contenu | Actualités, labo, mercato, scouting, catégories, contributions, corrections, page Proposer | Conserver : ce sont des contenus ou réglages différents. La file de contributions n'est pas le forum. |
+| Compétitions | Fiches, saisons et phases, matchs | Les saisons/phase servent à éditer des données ; « Saisons (activation) » contrôle leur publication : ce ne sont pas deux copies d'une même action. |
+| Clubs et effectifs | Clubs, joueurs, entraîneurs, affectations, transferts, statistiques de carrière | Conserver les accès généraux ; ranger les trois tables techniques en outils avancés. L'espace joueur donne aussi accès aux données d'un joueur particulier. |
+| Sélections | Page Diables, classements, convocations et convocations par match | Distinguer présentation, classement et deux niveaux de convocations. |
+| Match Center | Événements, formations, performances | Trois tables différentes ; conserver sans les confondre avec la synchronisation automatique. |
+| Synchronisation | Jobs, journal, plan, activation, entretien, stratégie direct, fournisseurs | Conserver les actions sensibles séparées et expliquer leur objectif. Les derniers réglages sont rangés en outils avancés. |
+| Apparence et communauté | Écrans de présentation, profils, onze, forum et signalements | Contrôles distincts ; à examiner visuellement et avec chaque rôle avant de supprimer des capacités. |
+
+La recherche du menu et son repli des outils avancés sont préparés sans suppression de route. Le champ « intervalle conseillé » du direct est retiré du formulaire de compétition : aucun traitement ne l'utilise comme cadence. Les données existantes ne sont pas supprimées. Les cadences sont pilotées ailleurs.
+
+**Point prioritaire encore ouvert :** l'éditeur générique charge une ligne complète puis l'enregistre par `upsert`. Si une synchronisation change une colonne pendant l'édition, la copie ouverte peut écraser cette modification, même pour une colonne non touchée par l'administrateur. Une correction doit préserver les changements concurrents, les champs éditoriaux JSON, les contrôles d'identité fournisseur et la création de nouvelles lignes ; elle demande des tests spécifiques avant mise en production.
+
 ## Direct du Mondial U17 — constat du 10 décembre
 
 À 16 h 30 belge, la compétition était enregistrée avec `live_enabled = false`. France–Italie, début prévu à 16 h, était encore « programmé » ; Espagne–Sénégal restait « en direct ». Les deux fiches avaient été synchronisées à 16 h par `football.sync`, qui a traité la compétition entière. La tâche de fenêtre live était bien planifiée toutes les 15 minutes, mais elle ne sélectionne que les compétitions dont `live_enabled` est vrai. Une actualisation générale qui montre un match en cours ne prouve donc pas que son suivi en direct fonctionne.

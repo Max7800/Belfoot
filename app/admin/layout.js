@@ -8,6 +8,7 @@ import {
   Search, Settings, Shield, Trophy, Users, UsersRound, X,
 } from "lucide-react";
 import { adminPanelIndex, adminSections } from "@/config/admin";
+import { matchesQuery } from "@/lib/adminViewPrefs";
 import { useAuth } from "@/lib/auth";
 
 const ICONS = {
@@ -19,6 +20,7 @@ function AdminNavigation({ onNavigate }) {
   const pathname = usePathname();
   const activeKey = pathname.split("/").filter(Boolean)[1] || "dashboard";
   const [query, setQuery] = useState("");
+  const [openSecondary, setOpenSecondary] = useState({});
   const [openSections, setOpenSections] = useState(() =>
     Object.fromEntries(adminSections.map((section) => [section.label, false])),
   );
@@ -26,6 +28,7 @@ function AdminNavigation({ onNavigate }) {
   useEffect(() => {
     const activeSection = adminPanelIndex[activeKey]?.section;
     if (activeSection) setOpenSections((current) => ({ ...current, [activeSection]: true }));
+    if (activeSection && adminPanelIndex[activeKey]?.secondary) setOpenSecondary((current) => ({ ...current, [activeSection]: true }));
   }, [activeKey]);
 
   const sections = useMemo(() => {
@@ -33,7 +36,7 @@ function AdminNavigation({ onNavigate }) {
     if (!normalized) return adminSections;
     return adminSections.map((section) => ({
       ...section,
-      panels: section.panels.filter((panel) => `${panel.label} ${section.label}`.toLocaleLowerCase("fr").includes(normalized)),
+      panels: section.panels.filter((panel) => matchesQuery([panel.label, section.label], normalized)),
     })).filter((section) => section.panels.length);
   }, [query]);
 
@@ -55,6 +58,8 @@ function AdminNavigation({ onNavigate }) {
           const Icon = ICONS[section.icon] || Settings;
           const containsActive = section.panels.some((panel) => panel.key === activeKey);
           const isOpen = Boolean(query || openSections[section.label]);
+          const secondary = section.panels.filter((panel) => panel.secondary);
+          const showSecondary = Boolean(query || openSecondary[section.label]);
           return (
             <div key={section.label} className="mb-1">
               <button type="button" aria-expanded={isOpen} onClick={() => setOpenSections((current) => ({ ...current, [section.label]: !current[section.label] }))} className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition ${containsActive ? "text-content" : "text-muted hover:bg-surface hover:text-content"}`}>
@@ -63,10 +68,11 @@ function AdminNavigation({ onNavigate }) {
                 <ChevronDown size={14} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
               </button>
               {isOpen && <div className="ml-4 border-l border-line/10 py-1 pl-2">
-                {section.panels.map((panel) => {
+                {section.panels.filter((panel) => !panel.secondary || showSecondary).map((panel) => {
                   const active = panel.key === activeKey;
                   return <Link key={panel.key} href={`/admin/${panel.key}`} prefetch={false} onClick={onNavigate} className={`relative block rounded-md px-2.5 py-1.5 text-xs transition ${active ? "bg-accent/10 font-semibold text-content before:absolute before:-left-[9px] before:top-1/2 before:h-5 before:w-0.5 before:-translate-y-1/2 before:rounded before:bg-accent" : "text-muted hover:bg-surface hover:text-content"} ${panel.secondary ? "pl-4 text-[11px]" : ""}`}>{panel.label}</Link>;
                 })}
+                {secondary.length > 0 && !query && <button type="button" aria-expanded={showSecondary} onClick={() => setOpenSecondary((current) => ({ ...current, [section.label]: !current[section.label] }))} className="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-muted hover:bg-surface hover:text-content">{showSecondary ? "Masquer les outils avancés" : `Outils avancés (${secondary.length})`}</button>}
               </div>}
             </div>
           );
