@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { groupsForCountry, validateProvisionalGroups, UEFA_EURO_2028_PROVISIONAL_KEY } from "@/lib/uefaProvisionalDraw";
+import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY } from "@/lib/internationalDrawWatch";
+import { selectUefaDrawState } from "@/lib/uefaDrawSelection";
 const fake = vi.hoisted(() => ({ settings: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(fake.settings); if (patch) fake.settings = { ...fake.settings, ...patch }; return patch; } }));
 const { parseEuro2028Article, syncEuro2028Provisional } = await import("@/modules/football/uefaProvisionalSync");
@@ -11,9 +13,37 @@ describe("UEFA Euro 2028 : places conditionnelles", () => {
   expect(groupsForCountry(groups, "Belgium").map((g) => g.label)).toEqual(["Groupe F", "Groupe I"]);
   expect(groupsForCountry(groups, "Belgium")[0].teams[0]).toMatchObject({ kind: "conditional", outcome: "winner" });
  });
+ it("affiche le conditionnel puis privilégie les groupes définitifs, même après une erreur", () => {
+  const event = INTERNATIONAL_DRAW_EVENTS.find((item) => item.id === "euro-2028-qualifying");
+  const provisional = { observedAt: "2026-12-10T00:00:00Z", groups: parseEuro2028Article(html()) };
+  const settings = { [UEFA_EURO_2028_PROVISIONAL_KEY]: provisional };
+  expect(selectUefaDrawState(event, settings, { belgiumOnly: true })).toMatchObject({ type: "provisional", groups: [{ label: "Groupe F" }, { label: "Groupe I" }] });
+  let n = 0;
+  const groups = Array.from({ length: 12 }, (_, group) => ({ id: `g${group}`, label: `Groupe ${group}`, teams: Array.from({ length: group < 6 ? 5 : 4 }, () => {
+    const index = n++; return { id: String(index + 1), code: index === 0 ? "BEL" : `A${String.fromCharCode(65 + Math.floor(index / 26))}${String.fromCharCode(65 + index % 26)}`, name: `Équipe ${index}` };
+  }) }));
+  settings[UEFA_DRAW_SNAPSHOTS_KEY] = { [event.id]: { observedAt: "2027-03-26T00:00:00Z", groups, error: "Source indisponible" } };
+  expect(selectUefaDrawState(event, settings, { belgiumOnly: true })).toMatchObject({ type: "verified", error: "Source indisponible", groups: [{ id: "g0" }] });
+  groups.pop();
+  expect(selectUefaDrawState(event, settings, { belgiumOnly: true })).toMatchObject({ type: "provisional" });
+  expect(selectUefaDrawState({ ...event, id: "autre" }, settings)).toBeNull();
+ });
  it("refuse une page incomplète ou contradictoire", () => {
   expect(() => parseEuro2028Article(html(lines.slice(0, 11)))).toThrow();
   expect(() => parseEuro2028Article(html(lines.map((line) => line.replace("Defeated team Belgium/Germany", "Winner Belgium/Germany"))))).toThrow();
+ });
+ it("cesse de lire l'article quand le tirage définitif est enregistré", async () => {
+  let n = 0;
+  const groups = Array.from({ length: 12 }, (_, group) => ({ id: `g${group}`, label: `Groupe ${group}`, teams: Array.from({ length: group < 6 ? 5 : 4 }, () => {
+    const index = n++; return { id: String(index + 1), code: index === 0 ? "BEL" : `A${String.fromCharCode(65 + Math.floor(index / 26))}${String.fromCharCode(65 + index % 26)}`, name: `Équipe ${index}` };
+  }) }));
+  const settings = { [UEFA_DRAW_SNAPSHOTS_KEY]: { "euro-2028-qualifying": { observedAt: "2027-03-26T00:00:00Z", groups } } };
+  const fetcher = vi.fn(async () => new Response(html()));
+  expect(await syncEuro2028Provisional(null, settings, { now: new Date("2027-03-27T00:00:00Z"), fetcher })).toMatchObject({ skipped: true, reason: "tirage définitif connu" });
+  expect(fetcher).not.toHaveBeenCalled();
+  settings[UEFA_DRAW_SNAPSHOTS_KEY]["euro-2028-qualifying"].groups.pop();
+  fake.settings = settings;
+  expect(await syncEuro2028Provisional(null, settings, { now: new Date("2027-03-27T00:00:00Z"), fetcher })).toMatchObject({ ok: true, groups: 12 });
  });
  it("préserve le dernier tirage valide après erreur et limite les tentatives", async () => {
   fake.settings = {}; const fetcher = vi.fn(async () => new Response(html()));
@@ -21,7 +51,8 @@ describe("UEFA Euro 2028 : places conditionnelles", () => {
   expect(await syncEuro2028Provisional(null, fake.settings, { now: new Date("2026-12-10T00:00:00Z"), fetcher })).toMatchObject({ ok: true, groups: 12 });
   const groups = fake.settings[UEFA_EURO_2028_PROVISIONAL_KEY].groups;
   expect(await syncEuro2028Provisional(null, fake.settings, { now: new Date("2026-12-10T06:00:00Z"), fetcher })).toMatchObject({ skipped: true });
-  expect(await syncEuro2028Provisional(null, fake.settings, { now: new Date("2026-12-11T01:00:00Z"), fetcher: async () => new Response("error", { status: 503 }) })).toMatchObject({ ok: false });
+  expect(await syncEuro2028Provisional(null, fake.settings, { now: new Date("2026-12-18T01:00:00Z"), fetcher: async () => new Response("error", { status: 503 }) })).toMatchObject({ ok: false });
   expect(fake.settings[UEFA_EURO_2028_PROVISIONAL_KEY].groups).toEqual(groups);
+  expect(await syncEuro2028Provisional(null, fake.settings, { now: new Date("2026-12-18T06:00:00Z"), fetcher })).toMatchObject({ skipped: true });
  });
 });

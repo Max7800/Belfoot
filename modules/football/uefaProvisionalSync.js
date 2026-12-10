@@ -1,6 +1,7 @@
 import { updateSiteSettings } from "@/lib/siteSettings";
+import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 import { parseEuro2028Groups, UEFA_EURO_2028_DRAW_URL, UEFA_EURO_2028_PROVISIONAL_KEY, validateProvisionalGroups } from "@/lib/uefaProvisionalDraw";
-const MAX_BYTES = 2_000_000, DAY = 86400000;
+const MAX_BYTES = 2_000_000, DAY = 86400000, WEEK = 7 * DAY;
 export function parseEuro2028Article(html) {
   if (!/UEFA EURO 2028 qualifying draw made/i.test(html)) throw new Error("Article UEFA inattendu");
   const paragraphs = [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map((m) => m[1].replace(/<br\s*\/?\s*>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&#39;|&apos;/gi, "'").replace(/&#(x[0-9a-f]+|[0-9]+);/gi, (_all, code) => {
@@ -22,8 +23,14 @@ async function readPage(fetcher) {
 // Dormant jusqu'à validation de la source, du budget et de l'activation.
 export async function syncEuro2028Provisional(db, settings, { now = new Date(), fetcher = fetch } = {}) {
   if (now.getTime() < Date.parse("2026-12-06T17:00:00Z") || now.getTime() >= Date.parse("2028-04-01T00:00:00Z")) return { skipped: true, reason: "hors période" };
+  const finalEvent = INTERNATIONAL_DRAW_EVENTS.find((event) => event.id === "euro-2028-qualifying");
+  const finalDraw = settings?.[UEFA_DRAW_SNAPSHOTS_KEY]?.[finalEvent?.id];
+  if (Number.isFinite(Date.parse(finalDraw?.observedAt || "")) && validStoredUefaDraw(finalEvent, finalDraw?.groups)) return { skipped: true, reason: "tirage définitif connu" };
   const previous = settings?.[UEFA_EURO_2028_PROVISIONAL_KEY] || {};
-  if (now.getTime() - (Date.parse(previous.attemptedAt) || 0) < DAY) return { skipped: true, reason: "intervalle" };
+  // L'article historique change rarement : limiter les relectures après succès,
+  // tout en retentant quotidiennement une erreur ou une donnée invalide.
+  const interval = !previous.error && validateProvisionalGroups(previous.groups) ? WEEK : DAY;
+  if (now.getTime() - (Date.parse(previous.attemptedAt) || 0) < interval) return { skipped: true, reason: "intervalle" };
   const attemptedAt = now.toISOString(); let groups, error;
   try { groups = parseEuro2028Article(await readPage(fetcher)); } catch (e) { error = String(e?.message || "Lecture UEFA impossible").slice(0, 200); }
   const saved = await updateSiteSettings(db, (current) => {
