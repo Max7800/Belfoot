@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { changedEntityFields, updateEntityFields } from "@/lib/entityEdit";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 import { createClient } from "@supabase/supabase-js";
+import { PGlite } from "@electric-sql/pglite";
 
 describe("édition d'une fiche administrative", () => {
   it("ne renvoie que les champs modifiés, y compris les valeurs effacées", () => {
@@ -38,5 +39,29 @@ describe("édition d'une fiche administrative", () => {
     expect(captured.url.searchParams.get("ext")).toBe('eq.{"origine":"API"}');
     expect(JSON.parse(captured.options.body)).toEqual({ ext: { origine: "API", editorial_fields: ["name"] } });
     expect(captured.options.method).toBe("PATCH");
+  });
+  it("refuse un JSON modifié entre la lecture et l'écriture sur PostgreSQL isolé", async () => {
+    const pg = new PGlite();
+    try {
+      await pg.exec(`create table players (id text primary key, name text, ext jsonb); insert into players values ('1','A','{"origine":"API"}');`);
+      // Transport simulé : le client Supabase produit la requête, puis son
+      // filtre JSON est évalué par PostgreSQL. Ce n'est pas un serveur PostgREST.
+      const fetch = async (url, options) => {
+        const search = new URL(url).searchParams;
+        const original = search.get("ext").slice(3);
+        const id = search.get("id").slice(3);
+        const patch = JSON.parse(options.body);
+        const result = await pg.query("update players set ext=$1::jsonb where id=$2 and ext=$3::jsonb returning id", [JSON.stringify(patch.ext), id, original]);
+        return new Response(JSON.stringify(result.rows), { status: 200, headers: { "content-type": "application/json" } });
+      };
+      const db = createClient("http://localhost:54321", "local-test", { global: { fetch } });
+      const original = { id: "1", ext: { origine: "API" } };
+      await pg.query("update players set ext=$1::jsonb where id='1'", ['{"origine":"API","mise_a_jour":true}']);
+      await expect(updateEntityFields(db, "players", original, { ext: { origine: "API", editorial_fields: ["name"] } })).rejects.toThrow(/changé/);
+      expect((await pg.query("select ext from players where id='1'")).rows[0].ext).toEqual({ origine: "API", mise_a_jour: true });
+      const fresh = { id: "1", ext: { origine: "API", mise_a_jour: true } };
+      await updateEntityFields(db, "players", fresh, { ext: { ...fresh.ext, editorial_fields: ["name"] } });
+      expect((await pg.query("select ext from players where id='1'")).rows[0].ext).toEqual({ origine: "API", mise_a_jour: true, editorial_fields: ["name"] });
+    } finally { await pg.close(); }
   });
 });
