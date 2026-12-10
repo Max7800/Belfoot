@@ -19,6 +19,8 @@ La recherche du menu et son repli des outils avancés sont préparés sans suppr
 
 **Schéma à vérifier :** la lecture en production du 10 décembre ne renvoyait pas de colonne `seasons.zones_by_phase` alors que le formulaire et une migration du dépôt la prévoient. L'édition de ces zones pourrait donc échouer. Aucune migration n'a été appliquée ; vérifier l'historique et l'effet sur les pages avant de décider d'une correction.
 
+Contrôle complémentaire du 10 décembre : la colonne est effectivement absente et aucun nom de migration contenant « zone » n'a été retrouvé dans l'historique consulté. La Pro League publique 2026-2027 comporte cinq zones au niveau compétition et 306 matchs en phase `Regular Season`. Un test PostgreSQL isolé confirme qu'appliquer la migration 0015 existante sans adaptation laisserait vide la configuration de cette saison : les zones héritées disparaîtraient des pages qui lisent toute la saison. Prévoir une transition explicite, vérifiée et réversible qui conserve ces cinq zones pour la phase identifiée, sans inventer des correspondances pour d'autres saisons. Ne pas appliquer la migration existante telle quelle.
+
 ## Direct du Mondial U17 — constat du 10 décembre
 
 À 16 h 30 belge, la compétition était enregistrée avec `live_enabled = false`. France–Italie, début prévu à 16 h, était encore « programmé » ; Espagne–Sénégal restait « en direct ». Les deux fiches avaient été synchronisées à 16 h par `football.sync`, qui a traité la compétition entière. La tâche de fenêtre live était bien planifiée toutes les 15 minutes, mais elle ne sélectionne que les compétitions dont `live_enabled` est vrai. Une actualisation générale qui montre un match en cours ne prouve donc pas que son suivi en direct fonctionne.
