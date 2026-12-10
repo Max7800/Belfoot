@@ -128,7 +128,8 @@ describe("EntityManager : branchement des garde-fous", () => {
   });
   it("identité : relue en base, nom tapé avant l'enregistrement, changement journalisé", () => {
     expect(code).toContain("await supabase.from(table).select([\"id\", ...spec.identityFields].join(\",\")).eq(\"id\", row.id).maybeSingle();");
-    expect(code).toMatch(/if \(changes\.length && !typedConfirmationMatches\(window\.prompt\(identityConfirmationText\(singular, name, changes\)\), name\)\) \{[^}]*return; \}\s*\}\s*const \{ error \} = await supabase\.from\(table\)\.upsert\(row\);/);
+    expect(code).toContain("if (changes.length && !typedConfirmationMatches(window.prompt(identityConfirmationText(singular, name, changes)), name))");
+    expect(code).toContain("await updateEntityFields(supabase, table, updateOriginal, patch)");
     expect(code).toContain("await auditAdminAction(supabase, { action: `${table}.identity.update`, table, id: row.id, meta: { changes } });");
   });
 });

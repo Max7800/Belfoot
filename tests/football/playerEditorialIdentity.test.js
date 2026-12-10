@@ -70,8 +70,8 @@ describe("synchronisations — branchement", () => {
   });
   it("administration : nom et photo des joueurs déclarés éditoriaux, marquage à l'enregistrement", () => {
     expect(read("config/football-admin.js")).toContain("editorialFields: [\"name\", \"photo_url\"],");
-    expect(read("components/admin/EntityManager.js")).toContain("row.ext = editorialFieldsAfterEdit(row.ext ?? original.ext, original, row, spec.editorialFields);");
-    expect(read("components/admin/EntityManager.js")).toContain("if (spec.editorialFields?.length && row.id) {");
+    expect(read("components/admin/EntityManager.js")).toContain("patch.ext = editorialFieldsAfterEdit(current.ext, editingOriginal, row, spec.editorialFields);");
+    expect(read("components/admin/EntityManager.js")).toContain("spec.editorialFields.some((field) => Object.hasOwn(patch, field))");
   });
   it("synchro des sélections : le joueur existant est lu avec ses marqueurs (ext)", () => {
     // Le faux Supabase renvoie toujours la ligne complète : vérification sur le code.

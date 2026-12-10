@@ -15,7 +15,9 @@
 
 La recherche du menu et son repli des outils avancés sont préparés sans suppression de route. Le champ « intervalle conseillé » du direct est retiré du formulaire de compétition : aucun traitement ne l'utilise comme cadence. Les données existantes ne sont pas supprimées. Les cadences sont pilotées ailleurs.
 
-**Point prioritaire encore ouvert :** l'éditeur générique charge une ligne complète puis l'enregistre par `upsert`. Si une synchronisation change une colonne pendant l'édition, la copie ouverte peut écraser cette modification, même pour une colonne non touchée par l'administrateur. Une correction doit préserver les changements concurrents, les champs éditoriaux JSON, les contrôles d'identité fournisseur et la création de nouvelles lignes ; elle demande des tests spécifiques avant mise en production.
+**Éditeur générique :** l'ancien `upsert` d'une ligne complète pouvait écraser une synchronisation arrivée pendant l'édition. La correction préparée écrit uniquement les champs modifiés et compare leurs valeurs d'origine avant de les enregistrer ; une fiche supprimée ou un champ modifié entre-temps provoque un refus. Les marqueurs éditoriaux sont reconstruits depuis les données courantes et comparés à leur tour. Les tests isolés passent ; la comparaison JSONB et les parcours complets restent à vérifier sur un environnement PostgREST isolé avant production.
+
+**Schéma à vérifier :** la lecture en production du 10 décembre ne renvoyait pas de colonne `seasons.zones_by_phase` alors que le formulaire et une migration du dépôt la prévoient. L'édition de ces zones pourrait donc échouer. Aucune migration n'a été appliquée ; vérifier l'historique et l'effet sur les pages avant de décider d'une correction.
 
 ## Direct du Mondial U17 — constat du 10 décembre
 

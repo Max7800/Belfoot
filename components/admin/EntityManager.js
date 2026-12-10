@@ -6,6 +6,7 @@ import ImageField from "@/components/ui/ImageField";
 import PlayerWorkspace from "@/components/admin/PlayerWorkspace";
 import { slugify } from "@/lib/slugify";
 import { editorialFieldsAfterEdit } from "@/lib/playerIdentity";
+import { changedEntityFields, updateEntityFields } from "@/lib/entityEdit";
 import { auditAdminAction, blockedDeleteText, deleteConfirmationText, deleteImpact, identityChanges, identityConfirmationText, isGuardedDelete, typedConfirmationMatches } from "@/lib/adminGuards";
 import { useSearchParams } from "next/navigation";
 
@@ -18,6 +19,7 @@ export default function EntityManager({ spec }) {
   const [rows, setRows] = useState([]);
   const [rel, setRel] = useState({});
   const [editing, setEditing] = useState(null);
+  const [editingOriginal, setEditingOriginal] = useState(null);
   const [status, setStatus] = useState("idle");
   const [q, setQ] = useState("");
   const [groupFilter, setGroupFilter] = useState("all");
@@ -77,11 +79,15 @@ export default function EntityManager({ spec }) {
     const row = { ...editing };
     // Champs éditoriaux (ex. nom et photo des joueurs) : une correction manuelle
     // est marquée dans ext pour ne plus être écrasée par les synchronisations.
-    if (spec.editorialFields?.length && row.id) {
-      const original = rows.find((item) => item.id === row.id) || {};
-      row.ext = editorialFieldsAfterEdit(row.ext ?? original.ext, original, row, spec.editorialFields);
+    if (spec.slugFrom && !row.slug && !row.id) row.slug = slugify(row[spec.slugFrom] || "");
+    const patch = row.id ? changedEntityFields(editingOriginal, row) : null;
+    const updateOriginal = { ...editingOriginal };
+    if (spec.editorialFields?.length && row.id && spec.editorialFields.some((field) => Object.hasOwn(patch, field))) {
+      const { data: current, error } = await supabase.from(table).select("ext").eq("id", row.id).maybeSingle();
+      if (error || !current) { setStatus("error"); alert(error?.message || "Fiche introuvable ; recharge avant de réessayer."); return; }
+      updateOriginal.ext = current.ext;
+      patch.ext = editorialFieldsAfterEdit(current.ext, editingOriginal, row, spec.editorialFields);
     }
-    if (spec.slugFrom && !row.slug) row.slug = slugify(row[spec.slugFrom] || "");
     // Identité fournisseur (ex. provider / external_id d'une compétition) : la
     // valeur de référence est relue en base, le changement confirmé en tapant
     // le nom puis journalisé (incident 666 : une ligue étrangère importée dans
@@ -90,12 +96,14 @@ export default function EntityManager({ spec }) {
     if (spec.identityFields?.length && row.id) {
       const { data: stored, error: readError } = await supabase.from(table).select(["id", ...spec.identityFields].join(",")).eq("id", row.id).maybeSingle();
       if (readError) { setStatus("error"); alert(readError.message); return; }
-      changes = identityChanges(stored || {}, row, spec.identityFields);
+      changes = identityChanges(stored || {}, { ...stored, ...patch, id: row.id }, spec.identityFields);
       const name = stored ? rowLabel(rows.find((item) => item.id === row.id) || row) : rowLabel(row);
       if (changes.length && !typedConfirmationMatches(window.prompt(identityConfirmationText(singular, name, changes)), name)) { setStatus("idle"); alert("Nom non confirmé : rien n'a été enregistré."); return; }
     }
-    const { error } = await supabase.from(table).upsert(row);
-    if (error) { setStatus("error"); alert(error.message); setTimeout(() => setStatus("idle"), 2000); return; }
+    try {
+      if (row.id) await updateEntityFields(supabase, table, updateOriginal, patch);
+      else { const { error } = await supabase.from(table).insert(row); if (error) throw error; }
+    } catch (error) { setStatus("error"); alert(error.message); setTimeout(() => setStatus("idle"), 2000); return; }
     if (changes.length) {
       const { error: auditError } = await auditAdminAction(supabase, { action: `${table}.identity.update`, table, id: row.id, meta: { changes } });
       if (auditError) alert(`Enregistré, mais non journalisé : ${auditError.message}\n${JSON.stringify(changes)}`);
@@ -140,7 +148,7 @@ export default function EntityManager({ spec }) {
           {spec.groupBy ? `${relLabelOf(spec.groupBy.relTable, it[spec.groupBy.field])} · ` : ""}{it.position ? it.position + " · " : ""}{hasSource ? (it.locked ? "🔒 manuel" : (it.source || "manual")) : ""}{it.tracked ? " · suivi" : ""}
         </div>
       </div>
-      <button onClick={() => setEditing({ ...it })} className="shrink-0 text-xs text-muted hover:text-content sm:text-sm">Éditer</button>
+      <button onClick={() => { setEditingOriginal(structuredClone(it)); setEditing(structuredClone(it)); }} className="shrink-0 text-xs text-muted hover:text-content sm:text-sm">Éditer</button>
       <button onClick={() => remove(it)} className="hidden shrink-0 text-xs text-red-400 sm:block sm:text-sm">Suppr.</button>
     </div>
   );
@@ -195,7 +203,7 @@ export default function EntityManager({ spec }) {
           {gb && <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-xs"><option value="all">Tous les clubs</option>{(rel[gb.relTable] || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}<option value="none">Sans club</option></select>}
           {(spec.quickFilters || []).map((filter) => <select key={filter.key} value={quickFilters[filter.key] ?? "all"} onChange={(event) => setQuickFilters((current) => ({ ...current, [filter.key]: event.target.value }))} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-xs"><option value="all">{filter.allLabel || filter.label}</option>{filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>)}
           {scopedValue && <a href={`/admin/${table === "player_team_seasons" ? "playerMemberships" : "playerCareerStats"}`} className="rounded border border-line/10 px-3 py-1.5 text-xs text-muted hover:text-content">Voir tout</a>}
-          <button onClick={() => setEditing(scopedValue && spec.scopeField ? { [spec.scopeField]: scopedValue } : {})} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ {singular || "Ajouter"}</button>
+          <button onClick={() => { setEditingOriginal(null); setEditing(scopedValue && spec.scopeField ? { [spec.scopeField]: scopedValue } : {}); }} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ {singular || "Ajouter"}</button>
         </div>
       </div>
       {loadError && !loading ? <div role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-200">Lecture impossible : {loadError}. <button type="button" className="underline" onClick={load}>Réessayer</button></div> : loading ? <div className="rounded-xl border border-line/10 p-8 text-center text-sm text-muted">Chargement…</div> : groups ? (

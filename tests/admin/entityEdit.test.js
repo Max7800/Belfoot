@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { changedEntityFields, updateEntityFields } from "@/lib/entityEdit";
+import { createFakeSupabase } from "../helpers/fakeSupabase";
+
+describe("édition d'une fiche administrative", () => {
+  it("ne renvoie que les champs modifiés, y compris les valeurs effacées", () => {
+    expect(changedEntityFields({ id: "1", name: "A", score: 2, note: "x" }, { id: "1", name: "B", score: 2, note: null })).toEqual({ name: "B", note: null });
+  });
+  it("préserve les champs modifiés en arrière-plan et refuse les conflits", async () => {
+    const original = { id: "1", name: "A", live_enabled: false };
+    const db = createFakeSupabase({ competitions: [{ ...original, live_enabled: true }] });
+    await updateEntityFields(db, "competitions", original, { name: "B" });
+    expect(db.rows("competitions")[0]).toMatchObject({ name: "B", live_enabled: true });
+    await expect(updateEntityFields(db, "competitions", original, { name: "C" })).rejects.toThrow(/changé/);
+    expect(db.rows("competitions")[0].name).toBe("B");
+  });
+  it("ne recrée pas une fiche supprimée et ne lance pas d'écriture inutile", async () => {
+    const db = createFakeSupabase({ competitions: [] });
+    await expect(updateEntityFields(db, "competitions", { id: "1", name: "A" }, { name: "B" })).rejects.toThrow(/n’est plus accessible/);
+    expect(db.rows("competitions")).toEqual([]);
+    expect(await updateEntityFields(db, "competitions", { id: "1" }, {})).toEqual({ unchanged: true });
+  });
+  it("filtre les objets JSON sur leur valeur de référence", async () => {
+    const calls = [];
+    const query = { update() { return this; }, eq(key, value) { calls.push([key, value]); return this; }, select: async () => ({ data: [{ id: "1" }] }) };
+    await updateEntityFields({ from: () => query }, "players", { id: "1", ext: { origine: "API" } }, { ext: { origine: "API", editorial_fields: ["name"] } });
+    expect(calls).toContainEqual(["ext", '{"origine":"API"}']);
+  });
+});
