@@ -14,6 +14,7 @@ import { syncFifaOfficialCalendar } from "@/modules/football/fifaOfficialCalenda
 import { syncFifaEditionDiscovery } from "@/modules/football/fifaEditionDiscovery";
 import { syncUefaOfficialCalendar } from "@/modules/football/uefaOfficialCalendarSync";
 import { syncUefaEditionDiscovery } from "@/modules/football/uefaEditionDiscovery";
+import { pinnedSelectionCompetitions } from "@/lib/selectionLiveOverrides";
 
 export const dynamic = "force-dynamic";
 // Vercel Hobby : 60 s max par Function. Le travail réel est borné (lots + budget).
@@ -190,7 +191,7 @@ export async function GET(request) {
     // sélection suivie proche, et le désactive sur celles sans match proche (ménage après
     // rassemblement). On ne touche qu'aux compétitions de sélections, jamais aux clubs.
     const [liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional] = await Promise.all([
-      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise, uefaEditionsPromise, fifaEditionsPromise, fifaCalendarPromise, provisionalPromise,
+      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy, settings?.data || {}), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise, uefaEditionsPromise, fifaEditionsPromise, fifaCalendarPromise, provisionalPromise,
     ]);
 
     const attempted = results.filter((result) => !result.skipped);
@@ -226,7 +227,7 @@ async function lastCollisionAttempts(db, teams, now, lookbackHours) {
   return latest;
 }
 
-async function syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy) {
+async function syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy, settings) {
   const lead = clamp(strategy.live_lead_hours, 1, 48, DEFAULTS.live_lead_hours);
   const trail = clamp(strategy.live_trail_hours, 6, 240, DEFAULTS.live_trail_hours);
   const { data: intlComps, error } = await db.from("competitions")
@@ -244,6 +245,7 @@ async function syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy) {
   if (upcomingResult.error) throw upcomingResult.error;
   if (liveResult.error) throw liveResult.error;
   const shouldBeLive = new Set([...(upcomingResult.data || []), ...(liveResult.data || [])].map((match) => match.competition_id));
+  for (const id of pinnedSelectionCompetitions(settings, now.getTime())) shouldBeLive.add(id);
   const toEnable = intlComps.filter((competition) => shouldBeLive.has(competition.id) && !competition.live_enabled).map((competition) => competition.id);
   const toDisable = intlComps.filter((competition) => !shouldBeLive.has(competition.id) && competition.live_enabled).map((competition) => competition.id);
   if (toEnable.length) { const { error: enableError } = await db.from("competitions").update({ live_enabled: true }).in("id", toEnable); if (enableError) throw enableError; }
