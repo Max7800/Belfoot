@@ -24,3 +24,5 @@ Un espace « Sources officielles » est préparé pour orienter vers les contrô
 Le refus d'une contribution n'est pas déclenché lorsqu'on annule la demande de motif. Les erreurs de lecture des catégories et contributions remontent désormais au panneau. Le réordonnancement de catégories ou d'entrées reste constitué de plusieurs écritures non atomiques : en cas d'échec, l'interface recharge et indique que l'ordre peut être partiellement modifié ; une opération transactionnelle reste à concevoir.
 
 Le diagnostic hors ligne d'historiques classe désormais les saisons joueurs sans état comme « à vérifier », au lieu de supposer qu'elles manquent. Il ne prouve toujours rien sur la couverture réelle sans extraction validée.
+
+Le panneau de fiabilité pouvait déclarer ses fondations prêtes malgré un rapport incomplet ou des erreurs, et afficher des totaux calculés sur une liste tronquée. Le correctif préparé distingue ces cas et affiche une valeur inconnue ; il ne certifie pas la fraîcheur ni la couverture sportive. L'ouverture de ce panneau utilise une fonction Vercel : son coût réel doit rester suivi.

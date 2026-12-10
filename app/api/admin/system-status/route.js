@@ -1,5 +1,6 @@
 import { getAdmin } from "@/lib/supabaseAdmin";
 import { syncHealth } from "@/lib/syncHealth";
+import { summarizeStatusData } from "@/lib/adminStatusSummary";
 
 export const dynamic = "force-dynamic";
 
@@ -71,9 +72,7 @@ export async function GET(request) {
       applied: appliedKeys.has(`${module}:${version}`),
       applied_at: applied.find((row) => row.module === module && row.version === version)?.applied_at || null,
     })));
-    const competitions = competitionsResult.data || [];
-    const seasons = seasonsResult.data || [];
-    const currentSeasonCount = seasons.filter((season) => /2026/.test(season.label || "")).length;
+
 
     return Response.json({
       generated_at: new Date().toISOString(),
@@ -87,15 +86,7 @@ export async function GET(request) {
       migrations,
       checks,
       sync_health: settingsResult.error || jobsResult.error ? null : syncHealth(settingsResult.data?.data || {}, jobsResult.data || []),
-      data: {
-        competitions: competitionsResult.count ?? competitions.length,
-        public_competitions: competitions.filter((competition) => competition.public_visible !== false).length,
-        live_competitions: competitions.filter((competition) => competition.live_enabled).length,
-        seasons: seasonsResult.count ?? seasons.length,
-        seasons_2026: currentSeasonCount,
-        active_seasons: seasons.filter((season) => season.public_active).length,
-        tracked_players: playersResult.count ?? 0,
-      },
+      data: summarizeStatusData(competitionsResult, seasonsResult, playersResult),
       errors: [migrationResult.error, competitionsResult.error, seasonsResult.error, playersResult.error, settingsResult.error, jobsResult.error].filter(Boolean).map((error) => error.message),
     });
   } catch (error) {
