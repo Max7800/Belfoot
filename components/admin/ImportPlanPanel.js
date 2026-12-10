@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, LockKeyhole, RefreshCw } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
+import { readAll } from "@/lib/readAll";
 import {
   DEFAULT_IMPORT_PLAN,
   IMPORT_GROUPS,
@@ -52,6 +53,7 @@ export default function ImportPlanPanel() {
   // Plan tel que lu en base à l'ouverture : l'enregistrement est refusé s'il a
   // changé entre-temps (renouvellement de campagne, autre onglet).
   const loadedPlan = useRef(null);
+  const [loaded, setLoaded] = useState(false);
   // Affichage seulement (ce navigateur) : rien de tout cela n'entre dans le plan.
   const [hidden, setHidden] = useViewPrefs(HIDDEN_COMPETITIONS_KEY, []);
   const [openGroups, setOpenGroups] = useViewPrefs("import-plan-groups", {});
@@ -59,12 +61,13 @@ export default function ImportPlanPanel() {
   const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
+    setLoaded(false);
     setStatus("loading"); setMessage("");
     const [competitionResult, nationalResult, settingsResult, seasonResult] = await Promise.all([
-      supabase.from("competitions").select(PLAN_COMPETITION_COLUMNS).not("provider", "is", null).order("name"),
-      supabase.from("clubs").select("id,name,external_id,national_category,national_gender").eq("team_type", "national").eq("national_followed", true).order("name"),
+      readAll(() => supabase.from("competitions").select(PLAN_COMPETITION_COLUMNS).not("provider", "is", null).order("name")),
+      readAll(() => supabase.from("clubs").select("id,name,external_id,national_category,national_gender").eq("team_type", "national").eq("national_followed", true).order("name")),
       supabase.from("site_settings").select("data").eq("id", 1).maybeSingle(),
-      supabase.from("seasons").select("id,competition_id"),
+      readAll(() => supabase.from("seasons").select("id,competition_id")),
     ]);
     const error = competitionResult.error || nationalResult.error || settingsResult.error || seasonResult.error;
     if (error) { setStatus("error"); setMessage(error.message); return; }
@@ -80,12 +83,13 @@ export default function ImportPlanPanel() {
     setPlan({
       ...stored,
       version: 4,
-      competitions: Object.fromEntries(competitionRows.map((competition, index) => [competition.id, hydrateCompetitionConfig(competition, stored.competitions[competition.id], index, { resetArchiveScopes, resetSeasonEstimates, seasons: stored.seasons })])),
-      nationalTeams: Object.fromEntries(nationalRows.filter((team) => team.external_id).map((team, index) => [String(team.external_id), hydrateNationalConfig(stored.nationalTeams[String(team.external_id)], index, { resetArchiveScopes, seasons: stored.seasons })])),
+      competitions: { ...stored.competitions, ...Object.fromEntries(competitionRows.map((competition, index) => [competition.id, hydrateCompetitionConfig(competition, stored.competitions[competition.id], index, { resetArchiveScopes, resetSeasonEstimates, seasons: stored.seasons })])) },
+      nationalTeams: { ...stored.nationalTeams, ...Object.fromEntries(nationalRows.filter((team) => team.external_id).map((team, index) => [String(team.external_id), hydrateNationalConfig(stored.nationalTeams[String(team.external_id)], index, { resetArchiveScopes, seasons: stored.seasons })])) },
     });
     const hiddenDuplicates = rawCompetitionRows.length - competitionRows.length;
     if (resetArchiveScopes || resetSeasonEstimates || hiddenDuplicates) setMessage(`${resetArchiveScopes || resetSeasonEstimates ? "Plan adapté : périmètre et nombres de clubs/matchs sont maintenant définis saison par saison." : ""}${hiddenDuplicates ? `${resetArchiveScopes || resetSeasonEstimates ? " " : ""}${hiddenDuplicates} doublon(s) provider sont masqués du plan ; aucune donnée ni saison n’est supprimée.` : ""} Enregistre pour confirmer.`);
     setStatus("idle");
+    setLoaded(true);
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -111,6 +115,7 @@ export default function ImportPlanPanel() {
   const seasonSpan = plan.seasons.length ? `${plan.seasons[0].label.slice(0, 4)} → ${plan.seasons[plan.seasons.length - 1].label.slice(5, 9)}` : "";
 
   const save = async () => {
+    if (!loaded) { setMessage("Recharge le plan complet avant de l’enregistrer."); return; }
     setStatus("saving"); setMessage("");
     const storedPlan = { ...plan, version: 4 };
     delete storedPlan.legacySeason;
@@ -167,7 +172,7 @@ export default function ImportPlanPanel() {
     const isHidden = hiddenSet.has(teamKey(externalId));
     return <article key={team.id} className={`rounded-xl border border-line/10 bg-surface/70 p-3 ${isHidden ? "opacity-60" : ""}`}><div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={config.enabled} disabled={!externalId} onChange={(event) => updateNational(externalId, { enabled: event.target.checked })} />Autoriser</label><div className="min-w-[180px] flex-1"><b className="block text-sm">{team.name}{isHidden && <span className="ml-2 text-[10px] font-normal text-muted">(masquée)</span>}</b><span className="text-[10px] text-muted">ID équipe {externalId || "manquant"}</span></div><label className="text-[10px] uppercase text-muted">Ordre<input type="number" min="1" value={config.order} onChange={(event) => updateNational(externalId, { order: Number(event.target.value) || 999 })} className="mt-1 w-20 rounded border border-line/10 bg-surface2 px-2 py-1 text-sm text-content" /></label><HideButton hidden={isHidden} label={team.name} onToggle={() => setHidden((current) => toggleInList(current, teamKey(externalId)))} /></div><div className="mt-3 grid gap-2 sm:grid-cols-3">{plan.seasons.map((season) => <div key={season.label}><div className="mb-1 text-[10px] font-black text-muted">{season.label}</div><SeasonTarget national value={config.seasons[season.label]} disabled={!config.enabled || !season.enabled} onChange={(patch) => updateNationalSeason(externalId, season.label, patch)} /></div>)}</div></article>;
   };
-  const saveButton = <button type="button" onClick={save} disabled={status === "saving" || schedule.capacity <= 0 || schedule.oversized.length > 0} className="rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{status === "saving" ? "Enregistrement…" : "Enregistrer le plan"}</button>;
+  const saveButton = <button type="button" onClick={save} disabled={!loaded || status === "saving" || schedule.capacity <= 0 || schedule.oversized.length > 0} className="rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{status === "saving" ? "Enregistrement…" : "Enregistrer le plan"}</button>;
 
   return <div>
     <div className="mb-5 flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-accent">Mois API-Football Pro</p><h1 className="mt-1 text-2xl font-black">Plan d’import {seasonSpan}</h1><p className="mt-1 max-w-3xl text-sm text-muted">{plan.seasons.length} saisons séparées, une whitelist par compétition et un quota quotidien. Enregistrer ne lance aucun import et n’active jamais une saison automatiquement. L’activation des saisons et l’entretien des données ont leurs propres pages dans le menu Synchronisation.</p></div><div className="flex shrink-0 items-center gap-2">{saveButton}<button type="button" onClick={load} disabled={["loading", "saving"].includes(status)} className="rounded-xl border border-line/15 bg-surface p-2 text-muted hover:text-white disabled:opacity-50" title="Actualiser"><RefreshCw className={`h-4 w-4 ${status === "loading" ? "animate-spin" : ""}`} /></button></div></div>

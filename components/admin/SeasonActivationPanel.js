@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, RefreshCw } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
+import { readAll } from "@/lib/readAll";
 import { normalizeImportPlan } from "@/lib/importPlan";
 import { COMPETITION_SCOPES, competitionCountry, resolveCompetitionScope } from "@/lib/competitionScopes";
 import { HIDDEN_COMPETITIONS_KEY, matchesQuery, toggleInList, useViewPrefs } from "@/lib/adminViewPrefs";
@@ -27,9 +28,9 @@ export default function SeasonActivationPanel() {
   const load = useCallback(async () => {
     setStatus("loading");
     const [competitionResult, settingsResult, seasonResult] = await Promise.all([
-      supabase.from("competitions").select(PLAN_COMPETITION_COLUMNS).not("provider", "is", null).order("name"),
+      readAll(() => supabase.from("competitions").select(PLAN_COMPETITION_COLUMNS).not("provider", "is", null).order("name")),
       supabase.from("site_settings").select("data").eq("id", 1).maybeSingle(),
-      supabase.from("seasons").select("id,label,competition_id,import_status,public_active,activated_at").order("label", { ascending: false }),
+      readAll(() => supabase.from("seasons").select("id,label,competition_id,import_status,public_active,activated_at").order("label", { ascending: false })),
     ]);
     const error = competitionResult.error || settingsResult.error || seasonResult.error;
     if (error) { setStatus("error"); setMessage(error.message); return; }
