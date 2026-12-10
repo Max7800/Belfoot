@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { readAll } from "@/lib/readAll";
 import { canApplyRelink, nextRelinkCursor } from "@/lib/relinkSafety";
@@ -32,6 +32,7 @@ export default function RelinkPanel() {
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
   const [competitionsLoaded, setCompetitionsLoaded] = useState(false);
+  const previewBatches = useRef([]);
 
   useEffect(() => {
     let active = true;
@@ -46,14 +47,21 @@ export default function RelinkPanel() {
   const run = async (apply) => {
     if (!competitionsLoaded || (apply && !canApplyRelink({ status, report, confirmation, competitionsLoaded }))) return;
     if (target === "matches" && !competitionId) { setMessage("Choisis la compétition à réparer."); return; }
+    const approvedBatches = apply ? previewBatches.current : [];
+    if (apply && !approvedBatches.length) { setMessage("Aperçu introuvable : relance l’analyse."); return; }
+    if (!apply) previewBatches.current = [];
     setStatus(apply ? "applying" : "previewing"); setMessage(""); setReport(null);
     const totals = { ...EMPTY, providerLeagues: {} };
     let afterId = null;
     const seen = new Set();
     const auditWarnings = [];
+    const preview = [];
+    let index = 0;
     try {
       for (;;) {
-        const result = await relinkRequest({ action: apply ? "relink-apply" : "relink-preview", target, competitionId: competitionId || null, afterId, confirmation: apply ? confirmation : undefined });
+        const batch = apply ? approvedBatches[index] : null;
+        const currentCursor = apply ? batch.afterId : afterId;
+        const result = await relinkRequest({ action: apply ? "relink-apply" : "relink-preview", target, competitionId: competitionId || null, afterId: currentCursor, confirmation: apply ? confirmation : undefined, previewDigest: batch?.digest });
         totals.batches++;
         for (const key of ["scanned", "linkable", "unresolved", "ambiguous", "noExternalId"]) totals[key] += Number(result[key]) || 0;
         if (apply) totals.linked += Number(result.links) || 0;
@@ -61,9 +69,17 @@ export default function RelinkPanel() {
         for (const [league, count] of Object.entries(result.providerLeagues || {})) totals.providerLeagues[league] = (totals.providerLeagues[league] || 0) + count;
         if (result.competition) totals.competition = result.competition;
         setReport({ ...totals, apply });
-        afterId = nextRelinkCursor(result, seen);
-        if (afterId === null) break;
+        if (apply) {
+          index++;
+          if (index >= approvedBatches.length) break;
+        } else {
+          if (!/^[a-f0-9]{64}$/.test(result.previewDigest || "")) throw new Error("Aperçu non vérifiable : analyse interrompue.");
+          preview.push({ afterId: currentCursor, digest: result.previewDigest });
+          afterId = nextRelinkCursor(result, seen);
+          if (afterId === null) break;
+        }
       }
+      if (!apply) previewBatches.current = preview;
       setStatus("done");
       if (auditWarnings.length) setMessage(auditWarnings.join(" "));
     } catch (error) {
@@ -78,13 +94,13 @@ export default function RelinkPanel() {
       <p className="mt-1 text-xs text-muted">Relie les performances sans joueur et les matchs sans club à partir des identifiants déjà enregistrés. L’aperçu n’écrit rien ; seules les valeurs vides sont remplies. Le plan est journalisé avant l’application et le résultat après chaque lot réussi ; une interruption peut laisser des changements partiels.</p>
       <div className="mt-3 flex flex-wrap items-end gap-2 text-xs">
         <label className="flex flex-col gap-1 text-muted">Cible
-          <select value={target} onChange={(event) => { setTarget(event.target.value); setReport(null); setConfirmation(""); setStatus("idle"); }} disabled={busy} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-content">
+          <select value={target} onChange={(event) => { setTarget(event.target.value); previewBatches.current = []; setReport(null); setConfirmation(""); setStatus("idle"); }} disabled={busy} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-content">
             <option value="performances">Performances sans joueur</option>
             <option value="matches">Matchs sans club</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 text-muted">Compétition {target === "performances" ? "(facultatif)" : "(obligatoire)"}
-          <select value={competitionId} onChange={(event) => { setCompetitionId(event.target.value); setReport(null); setConfirmation(""); setStatus("idle"); }} disabled={busy || !competitionsLoaded} className="max-w-xs rounded border border-line/10 bg-surface2 px-2 py-1 text-content">
+          <select value={competitionId} onChange={(event) => { setCompetitionId(event.target.value); previewBatches.current = []; setReport(null); setConfirmation(""); setStatus("idle"); }} disabled={busy || !competitionsLoaded} className="max-w-xs rounded border border-line/10 bg-surface2 px-2 py-1 text-content">
             <option value="">{target === "performances" ? "Toutes" : "Choisir…"}</option>
             {competitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>

@@ -2,6 +2,7 @@ import { getAdmin } from "@/lib/supabaseAdmin";
 import { selectAllPages } from "@/modules/football/sync";
 import { applyMatchClubLinks, applyPlayerStatLinks, relinkMatchClubs, relinkMatchPlayerStats } from "@/modules/football/relinkWithoutApi";
 import { applyRelinkJournaled } from "@/lib/relinkAudit";
+import { relinkDigest } from "@/lib/relinkDigest";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -94,7 +95,9 @@ export async function POST(request) {
       // Toujours un aperçu d'abord : il fixe le plan exact de ce lot.
       const options = { competitionId: input.competitionId || null, limit: input.limit, afterId: input.afterId || null, apply: false };
       const result = performances ? await relinkMatchPlayerStats(auth.db, options) : await relinkMatchClubs(auth.db, options);
-      if (!apply) return Response.json({ mode: "read-only", ...result, links: result.links.slice(0, 20) });
+      const digest = relinkDigest({ target: input.target, competitionId: options.competitionId, afterId: options.afterId, report: result });
+      if (!apply) return Response.json({ mode: "read-only", ...result, links: result.links.slice(0, 20), previewDigest: digest });
+      if (typeof input.previewDigest !== "string" || input.previewDigest !== digest) return Response.json({ error: "Les données de ce lot ont changé depuis l’aperçu ; relance l’analyse avant de continuer. Aucun lien de ce lot n’a été posé." }, { status: 409 });
       // Journal AVANT écriture : sans journal, aucun lien n'est posé.
       const { applied, auditWarning } = await applyRelinkJournaled(auth.db, { actor: auth.user.id, target: input.target, competitionId: input.competitionId, afterId: input.afterId, planned: result.links, operationId: crypto.randomUUID() }, performances ? applyPlayerStatLinks : applyMatchClubLinks);
       return Response.json({ mode: "applied", ...result, linked: applied.length, links: applied.length, auditWarning });

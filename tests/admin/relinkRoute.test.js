@@ -14,10 +14,12 @@ beforeEach(() => {
 describe("route de reliaison administrative isolée", () => {
   it("analyse sans écrire puis journalise le plan et le résultat réellement appliqué", async () => {
     const preview = await POST(request({ action: "relink-preview", target: "performances" }));
-    expect(await preview.json()).toMatchObject({ mode: "read-only", linkable: 1 });
+    const body = await preview.json();
+    expect(body).toMatchObject({ mode: "read-only", linkable: 1 });
+    expect(body.previewDigest).toMatch(/^[a-f0-9]{64}$/);
     expect(state.db.rows("audit_log")).toHaveLength(0);
     expect(state.db.rows("match_player_stats")[0].player_id).toBeNull();
-    const response = await POST(request({ action: "relink-apply", target: "performances", confirmation: "RELIER" }));
+    const response = await POST(request({ action: "relink-apply", target: "performances", confirmation: "RELIER", previewDigest: body.previewDigest }));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ mode: "applied", linked: 1, auditWarning: null });
     expect(state.db.rows("match_player_stats")[0].player_id).toBe("p");
@@ -30,5 +32,29 @@ describe("route de reliaison administrative isolée", () => {
     expect((await POST(request({ action: "relink-preview", target: "performances" }, "local-member"))).status).toBe(403);
     expect(state.db.rows("audit_log")).toHaveLength(0);
     expect(state.db.rows("match_player_stats")[0].player_id).toBeNull();
+  });
+  it("refuse un aperçu absent ou modifié avant toute écriture du lot", async () => {
+    const preview = await (await POST(request({ action: "relink-preview", target: "performances" }))).json();
+    expect((await POST(request({ action: "relink-apply", target: "performances", confirmation: "RELIER" }))).status).toBe(409);
+    // Une seconde fiche avec le même identifiant rend la correspondance ambiguë.
+    state.db.rows("players").push({ id: "p2", source: "api", external_id: "42" });
+    const response = await POST(request({ action: "relink-apply", target: "performances", confirmation: "RELIER", previewDigest: preview.previewDigest }));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/relance l’analyse/);
+    expect(state.db.rows("match_player_stats")[0].player_id).toBeNull();
+    expect(state.db.rows("audit_log")).toHaveLength(0);
+  });
+  it("conserve les curseurs d'un aperçu multi-lots après application du premier", async () => {
+    state.db.rows("players").push({ id: "p2", source: "api", external_id: "43" });
+    state.db.rows("match_player_stats").push({ id: "m2", source: "api", player_external_id: "43", player_id: null, locked: false });
+    const first = await (await POST(request({ action: "relink-preview", target: "performances", limit: 1 }))).json();
+    const second = await (await POST(request({ action: "relink-preview", target: "performances", limit: 1, afterId: first.nextAfterId }))).json();
+    const end = await (await POST(request({ action: "relink-preview", target: "performances", limit: 1, afterId: second.nextAfterId }))).json();
+    expect([first.done, second.done, end.done]).toEqual([false, false, true]);
+    const apply = async (afterId, previewDigest) => POST(request({ action: "relink-apply", target: "performances", confirmation: "RELIER", limit: 1, afterId, previewDigest }));
+    expect((await apply(null, first.previewDigest)).status).toBe(200);
+    expect((await apply(first.nextAfterId, second.previewDigest)).status).toBe(200);
+    expect((await apply(second.nextAfterId, end.previewDigest)).status).toBe(200);
+    expect(state.db.rows("match_player_stats").map((row) => row.player_id)).toEqual(["p", "p2"]);
   });
 });
