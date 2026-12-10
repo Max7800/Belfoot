@@ -10,8 +10,8 @@
 //   - seulement des valeurs vides (`is null`) : relancer ne fait rien de plus ;
 //   - jamais une ligne verrouillée ;
 //   - un identifiant qui correspond à 0 ou à plusieurs fiches n'est pas relié ;
-//   - chaque lien posé est renvoyé (et journalisé par l'appelant) pour un retour
-//     arrière exact.
+//   - les liens posés sont renvoyés à l'appelant après succès. En cas d'échec
+//     pendant un lot, le journal du plan ne prouve pas lesquels ont été posés.
 
 const MAX_BATCH = 1000;
 const chunk = (values, size) => Array.from({ length: Math.ceil(values.length / size) }, (_, index) => values.slice(index * size, index * size + size));

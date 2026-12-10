@@ -1,6 +1,7 @@
 import { getAdmin } from "@/lib/supabaseAdmin";
 import { selectAllPages } from "@/modules/football/sync";
 import { applyMatchClubLinks, applyPlayerStatLinks, relinkMatchClubs, relinkMatchPlayerStats } from "@/modules/football/relinkWithoutApi";
+import { applyRelinkJournaled } from "@/lib/relinkAudit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -95,18 +96,8 @@ export async function POST(request) {
       const result = performances ? await relinkMatchPlayerStats(auth.db, options) : await relinkMatchClubs(auth.db, options);
       if (!apply) return Response.json({ mode: "read-only", ...result, links: result.links.slice(0, 20) });
       // Journal AVANT écriture : sans journal, aucun lien n'est posé.
-      let applied = [];
-      if (result.links.length) {
-        const { error: logError } = await auth.db.from("audit_log").insert({
-          actor: auth.user.id,
-          action: performances ? "football.relink.match_player_stats" : "football.relink.match_clubs",
-          target_table: performances ? "match_player_stats" : "matches",
-          meta: { competition_id: input.competitionId || null, after_id: input.afterId || null, planned_links: result.links },
-        });
-        if (logError) throw new Error(`Journal non écrit, aucun lien posé : ${logError.message}`);
-        applied = performances ? await applyPlayerStatLinks(auth.db, result.links) : await applyMatchClubLinks(auth.db, result.links);
-      }
-      return Response.json({ mode: "applied", ...result, linked: applied.length, links: applied.length });
+      const { applied, auditWarning } = await applyRelinkJournaled(auth.db, { actor: auth.user.id, target: input.target, competitionId: input.competitionId, afterId: input.afterId, planned: result.links, operationId: crypto.randomUUID() }, performances ? applyPlayerStatLinks : applyMatchClubLinks);
+      return Response.json({ mode: "applied", ...result, linked: applied.length, links: applied.length, auditWarning });
     } catch (error) {
       return Response.json({ error: error.message || String(error) }, { status: 500 });
     }

@@ -6,7 +6,8 @@ import { canApplyRelink, nextRelinkCursor } from "@/lib/relinkSafety";
 
 // Reliaison SANS appel API : performances de match sans joueur et matchs sans
 // club. L'aperçu parcourt tous les lots sans rien écrire ; l'application exige la
-// saisie de « RELIER » et chaque lien posé est journalisé côté serveur (audit_log).
+// saisie de « RELIER ». Le plan et, après succès, les liens réellement posés
+// sont journalisés côté serveur ; une interruption peut laisser un résultat partiel.
 async function relinkRequest(payload) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error("Session administrateur expirée.");
@@ -49,12 +50,14 @@ export default function RelinkPanel() {
     const totals = { ...EMPTY, providerLeagues: {} };
     let afterId = null;
     const seen = new Set();
+    const auditWarnings = [];
     try {
       for (;;) {
         const result = await relinkRequest({ action: apply ? "relink-apply" : "relink-preview", target, competitionId: competitionId || null, afterId, confirmation: apply ? confirmation : undefined });
         totals.batches++;
         for (const key of ["scanned", "linkable", "unresolved", "ambiguous", "noExternalId"]) totals[key] += Number(result[key]) || 0;
         if (apply) totals.linked += Number(result.links) || 0;
+        if (result.auditWarning) auditWarnings.push(result.auditWarning);
         for (const [league, count] of Object.entries(result.providerLeagues || {})) totals.providerLeagues[league] = (totals.providerLeagues[league] || 0) + count;
         if (result.competition) totals.competition = result.competition;
         setReport({ ...totals, apply });
@@ -62,8 +65,9 @@ export default function RelinkPanel() {
         if (afterId === null) break;
       }
       setStatus("done");
+      if (auditWarnings.length) setMessage(auditWarnings.join(" "));
     } catch (error) {
-      setStatus("error"); setMessage(`${error.message}${apply ? ` ${totals.linked} lien(s) confirmés dans les lots terminés ; d’autres modifications ont pu être effectuées avant l’erreur. Consulte le journal.` : " Aucun aperçu incomplet ne peut être appliqué."}`);
+      setStatus("error"); setMessage(`${error.message}${apply ? ` ${totals.linked} lien(s) confirmés dans les lots terminés ; d’autres modifications ont pu être effectuées avant l’erreur. Consulte le journal.` : " Aucun aperçu incomplet ne peut être appliqué."}${auditWarnings.length ? ` ${auditWarnings.join(" ")}` : ""}`);
     }
   };
 
@@ -71,7 +75,7 @@ export default function RelinkPanel() {
   return (
     <div className="mb-4 rounded-xl border border-sky-400/20 bg-sky-400/[0.05] p-3">
       <b className="text-sm text-sky-200">Reliaison sans appel API</b>
-      <p className="mt-1 text-xs text-muted">Relie les performances sans joueur et les matchs sans club à partir des identifiants déjà enregistrés. L’aperçu n’écrit rien ; seules les valeurs vides sont remplies et chaque lien est journalisé.</p>
+      <p className="mt-1 text-xs text-muted">Relie les performances sans joueur et les matchs sans club à partir des identifiants déjà enregistrés. L’aperçu n’écrit rien ; seules les valeurs vides sont remplies. Le plan est journalisé avant l’application et le résultat après chaque lot réussi ; une interruption peut laisser des changements partiels.</p>
       <div className="mt-3 flex flex-wrap items-end gap-2 text-xs">
         <label className="flex flex-col gap-1 text-muted">Cible
           <select value={target} onChange={(event) => { setTarget(event.target.value); setReport(null); setConfirmation(""); setStatus("idle"); }} disabled={busy} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-content">
