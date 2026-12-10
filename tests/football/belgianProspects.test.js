@@ -25,6 +25,12 @@ describe("repérage de la relève", () => {
     const players = [player("449", "2007-01-01"), player("450", "2007-01-01")];
     expect(selectProspects(players, clubs, [stat("449", "local", 449), stat("450", "local", 450)], [], now).map((item) => item.player.id)).toEqual(["450"]);
   });
+  it("inclut un jeune Belge déjà suivi avec peu de minutes sans lui inventer une sélection", () => {
+    const players = [{ ...player("Nathan De Cat", "2008-07-19", "away"), tracked: true }, { ...player("suivi sans minutes", "2008-07-19", "away"), tracked: true }];
+    const result = selectProspects(players, clubs, [stat("Nathan De Cat", "away", 78)], [], now);
+    expect(result.map((item) => item.player.id)).toEqual(["Nathan De Cat"]);
+    expect(result[0]).toMatchObject({ official: false, followedWithMinutes: true, totals: { minutes: 78 } });
+  });
   it("inclut un jeune binational présent dans une liste officielle belge même si la fiche ne mentionne pas la Belgique", () => {
     const players = [{ ...player("sélection officielle", "2007-01-01"), nationality: "France" }, { ...player("sans liste", "2007-01-01"), nationality: "France" }];
     const rows = [stat("sans liste", "local", 900)];

@@ -3,12 +3,15 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { useAuth } from "@/lib/auth";
+import { saveAccountUsername } from "@/lib/accountForms";
 
 export default function ComptePage() {
   const { session, role, loading } = useAuth();
   const userId = session?.user?.id || null;
   const [username, setUsername] = useState("");
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [stats, setStats] = useState(null);
 
   useEffect(() => {
@@ -28,7 +31,15 @@ export default function ComptePage() {
 
   if (loading) return <p className="text-muted">…</p>;
   if (!session) return <p className="text-muted">Connecte-toi pour voir ton compte.</p>;
-  const save = async () => { await supabase.from("profiles").update({ username }).eq("id", userId); setSaved(true); setTimeout(() => setSaved(false), 1500); };
+  const save = async () => {
+    setSaving(true); setSaved(false); setSaveError("");
+    try {
+      const savedUsername = await saveAccountUsername(supabase, userId, username);
+      setUsername(savedUsername); setSaved(true);
+    } catch {
+      setSaveError("Le pseudo n’a pas pu être enregistré. Réessaie dans un instant.");
+    } finally { setSaving(false); }
+  };
 
   const badges = [];
   if (role === "admin") badges.push({ label: "Équipe Belfoot", color: "#dc2626" });
@@ -67,13 +78,14 @@ export default function ComptePage() {
       </div>
 
       <div className="rounded-2xl border border-line/10 bg-surface p-4">
-        <label className="mb-1 block text-xs uppercase tracking-wider text-muted">Pseudo</label>
-        <input value={username} onChange={(e) => setUsername(e.target.value)} className="w-full rounded border border-line/10 bg-surface2 px-3 py-2 outline-none focus:border-accent" />
+        <label htmlFor="account-username" className="mb-1 block text-xs uppercase tracking-wider text-muted">Pseudo</label>
+        <input id="account-username" value={username} onChange={(e) => setUsername(e.target.value)} className="w-full rounded border border-line/10 bg-surface2 px-3 py-2 outline-none focus:border-accent" />
         <div className="mt-3 flex items-center gap-3">
-          <button onClick={save} className="rounded bg-accent px-4 py-2 text-sm font-bold text-white">Enregistrer</button>
-          {saved && <span className="text-xs text-green-400">✓</span>}
+          <button onClick={save} disabled={saving} className="rounded bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{saving ? "Enregistrement…" : "Enregistrer"}</button>
+          {saved && <span role="status" className="text-xs text-green-400">Pseudo enregistré</span>}
           <button onClick={() => supabase.auth.signOut()} className="ml-auto text-sm text-muted hover:text-content">Se déconnecter</button>
         </div>
+        {saveError && <p role="alert" className="mt-3 text-sm text-red-300">{saveError}</p>}
       </div>
     </div>
   );
