@@ -25,15 +25,16 @@ export default function SeasonActivationPanel() {
   const [view, setView] = useViewPrefs("seasons-filters", { season: "all", onlyPending: false, showHidden: false });
   const [query, setQuery] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (successMessage = "") => {
     setStatus("loading");
+    setReadiness({});
     const [competitionResult, settingsResult, seasonResult] = await Promise.all([
       readAll(() => supabase.from("competitions").select(PLAN_COMPETITION_COLUMNS).not("provider", "is", null).order("name")),
       supabase.from("site_settings").select("data").eq("id", 1).maybeSingle(),
       readAll(() => supabase.from("seasons").select("id,label,competition_id,import_status,public_active,activated_at").order("label", { ascending: false })),
     ]);
     const error = competitionResult.error || settingsResult.error || seasonResult.error;
-    if (error) { setStatus("error"); setMessage(error.message); return; }
+    if (error) { setStatus("error"); setMessage(`${successMessage ? `${successMessage} ` : ""}Actualisation impossible : ${error.message}`); return; }
     const seasonRows = seasonResult.data || [];
     setCompetitions(distinctProviderCompetitions(competitionResult.data || [], seasonRows));
     setSeasons(seasonRows);
@@ -41,6 +42,7 @@ export default function SeasonActivationPanel() {
     // Contrôles chargés À LA DEMANDE (bouton par saison) : l'audit groupé de toutes
     // les saisons dépassait le timeout dès qu'on importait beaucoup de championnats.
     setReadiness({});
+    setMessage(successMessage);
     setStatus("idle");
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -53,7 +55,7 @@ export default function SeasonActivationPanel() {
       if (error.report) setReadiness((current) => ({ ...current, [season.id]: error.report }));
       setStatus("error"); setMessage(error.message); return;
     }
-    await load(); setMessage(`${season.label} est prête, mais pas encore la saison par défaut.`);
+    await load(`${season.label} est prête, mais pas encore la saison par défaut.`);
   };
   const activate = async (season) => {
     setStatus("saving"); setMessage("");
@@ -68,7 +70,7 @@ export default function SeasonActivationPanel() {
     if (!window.confirm(`Activer ${season.label} sur le site public ?\n\nLes autres saisons resteront consultables.`)) { setStatus("idle"); return; }
     const { error } = await supabase.rpc("activate_competition_season", { target_season: season.id });
     if (error) { setStatus("error"); setMessage(error.message); return; }
-    await load(); setMessage(`${season.label} est maintenant la saison proposée par défaut.`);
+    await load(`${season.label} est maintenant la saison proposée par défaut.`);
   };
 
   const competitionById = useMemo(() => Object.fromEntries(competitions.map((competition) => [competition.id, competition])), [competitions]);
@@ -134,7 +136,7 @@ export default function SeasonActivationPanel() {
   };
 
   return <div>
-    <div className="mb-5 flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-accent">Synchronisation</p><h1 className="mt-1 text-2xl font-black">Saisons</h1><p className="mt-1 max-w-3xl text-sm text-muted">Activation publique des saisons. Chaque saison est contrôlée côté serveur. Une archive prête reste consultable et une seule saison est proposée par défaut pour chaque compétition.</p></div><button type="button" onClick={load} disabled={["loading", "saving"].includes(status)} className="rounded-xl border border-line/15 bg-surface p-2 text-muted hover:text-white disabled:opacity-50" title="Actualiser"><RefreshCw className={`h-4 w-4 ${status === "loading" ? "animate-spin" : ""}`} /></button></div>
+    <div className="mb-5 flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-accent">Synchronisation</p><h1 className="mt-1 text-2xl font-black">Saisons</h1><p className="mt-1 max-w-3xl text-sm text-muted">Activation publique des saisons. Chaque saison est contrôlée côté serveur. Une archive prête reste consultable et une seule saison est proposée par défaut pour chaque compétition.</p></div><button type="button" onClick={() => load()} disabled={["loading", "saving"].includes(status)} className="rounded-xl border border-line/15 bg-surface p-2 text-muted hover:text-white disabled:opacity-50" title="Actualiser"><RefreshCw className={`h-4 w-4 ${status === "loading" ? "animate-spin" : ""}`} /></button></div>
     {message && <div className={`mb-5 rounded-xl border p-3 text-sm ${status === "error" ? "border-red-400/25 bg-red-500/10 text-red-200" : "border-emerald-400/20 bg-emerald-500/10 text-emerald-200"}`}>{message}</div>}
     <div className="mb-2 flex flex-wrap items-center gap-2">
       <SearchField value={query} onChange={setQuery} placeholder="Rechercher une compétition, un pays, une saison…" />
