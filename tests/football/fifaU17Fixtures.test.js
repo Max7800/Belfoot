@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fifaFixtureInMatches, fifaFixtureLink, fifaU17BracketExtras, withFifaU17Kickoffs, FIFA_U17_FIXTURES_KEY } from "@/lib/fifaU17Fixtures";
+import { findOfficialFixture } from "@/lib/officialFixtures";
 
 const state = vi.hoisted(() => ({ current: {} }));
 vi.mock("@/lib/siteSettings", () => ({ updateSiteSettings: async (_db, update) => { const patch = update(state.current); if (patch) state.current = { ...state.current, ...patch }; return patch; } }));
@@ -9,6 +10,18 @@ const match = (i) => ({ IdCompetition: "102", IdSeason: "292937", IdStage: "2929
 const calendar = () => ({ ContinuationToken: null, Results: [...Array.from({ length: 16 }, (_, i) => match(i)), ...Array.from({ length: 88 }, () => ({ IdCompetition: "102", IdSeason: "292937", IdStage: "other" }))] });
 
 describe("calendrier officiel FIFA du Mondial U17", () => {
+  it("expose les deux dernières affiches FIFA sans inventer de matchs dans la base", () => {
+    // Relevé stocké le 10 décembre : les fiches fournisseur sont encore absentes.
+    const final = { id: "400022673", kickoff: "2026-12-13T16:00:00Z", home: { id: "1882398", name: "Spain" }, away: { id: "1888305", name: "Italy" } };
+    const bronze = { id: "400022672", kickoff: "2026-12-13T12:30:00Z", home: { id: "1889670", name: "Senegal" }, away: { id: "1888290", name: "France" } };
+    const snapshot = { observedAt: "2026-12-10T21:00:04.621Z", stages: { "292955": [bronze], "292956": [final] } };
+    const settings = { [FIFA_U17_FIXTURES_KEY]: snapshot };
+    expect(findOfficialFixture("fifa-u17-2026", final.id, settings)).toMatchObject({ stageLabel: "Finale", fixture: final });
+    expect(findOfficialFixture("fifa-u17-2026", bronze.id, settings)).toMatchObject({ stageLabel: "Match pour la 3e place", fixture: bronze });
+    const bracket = fifaU17BracketExtras([], {}, snapshot);
+    expect(bracket.matches).toHaveLength(1);
+    expect(bracket.matches[0]).toMatchObject({ officialFixture: true, officialId: final.id, phase: "Final", status: "scheduled" });
+  });
   it("extrait les phases complètes et ignore les tours dont les équipes restent inconnues", () => {
     const stages = parseFifaU17Calendar(calendar());
     expect(stages["292957"]).toHaveLength(16);
