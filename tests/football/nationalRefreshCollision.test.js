@@ -20,6 +20,7 @@ vi.mock("@/modules/football/fifaEditionDiscovery", () => ({ syncFifaEditionDisco
 vi.mock("@/modules/football/fifaOfficialCalendarSync", () => ({ syncFifaOfficialCalendar: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/uefaYouthDrawSync", () => ({ syncUefaYouthDraws: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/uefaEditionDiscovery", () => ({ syncUefaEditionDiscovery: async () => ({ skipped: true }) }));
+vi.mock("@/modules/football/uefaOfficialCalendarSync", () => ({ syncUefaOfficialCalendar: async () => ({ skipped: true }) }));
 const { GET } = await import("@/app/api/cron/national-refresh/route");
 
 const P = "apifootball";
@@ -83,6 +84,21 @@ describe("lecture UEFA conditionnelle", () => {
   it("ne lance la source que si le réglage est explicitement vrai", async () => {
     state.db = seed(); state.db.rows("site_settings")[0].data.football_uefa_provisional_enabled = true;
     await tick(T0); expect(state.provisional).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("maintien temporaire d'une compétition internationale", () => {
+  it("maintient le direct même sans sélection belge puis laisse la règle normale reprendre après expiration", async () => {
+    state.db = seed();
+    for (const team of state.db.rows("clubs")) team.synced_at = new Date(T0).toISOString();
+    const competition = state.db.rows("competitions")[0];
+    state.db.rows("site_settings")[0].data.football_live_competition_until = { [competition.id]: new Date(T0 + HOUR).toISOString() };
+    const first = await tick(T0);
+    expect(first.liveToggle).toMatchObject({ enabled: 1, disabled: 0 });
+    expect(competition.live_enabled).toBe(true);
+    const second = await tick(T0 + HOUR);
+    expect(second.liveToggle).toMatchObject({ enabled: 0, disabled: 1 });
+    expect(competition.live_enabled).toBe(false);
   });
 });
 
