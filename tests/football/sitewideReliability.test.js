@@ -3,6 +3,7 @@ import { createFakeSupabase } from "../helpers/fakeSupabase";
 import { loadSeasonMatches } from "@/lib/publicFootballData";
 import { syncHealth } from "@/lib/syncHealth";
 import { upcomingInternationalDraws } from "@/lib/internationalDrawWatch";
+import { parseEuro2028Groups } from "@/lib/uefaProvisionalDraw";
 
 describe("lectures de compétition", () => {
   it("ne tronque pas une saison de plus de 1 000 matchs", async () => {
@@ -37,6 +38,28 @@ describe("état des synchronisations", () => {
     const snapshot = { observedAt: "2026-11-22T11:00:00Z", attemptedAt: "2026-11-22T11:00:00Z", groups: [] };
     expect(find({ football_uefa_provisional_enabled: true, football_uefa_euro_2028_provisional: snapshot }).status).toBe("missing");
     expect(find({ football_uefa_provisional_enabled: true, football_uefa_euro_2028_provisional: { ...snapshot, error: "Source indisponible" } }).status).toBe("error");
+  });
+  it("respecte l'intervalle hebdomadaire et reconnaît un tirage définitif", () => {
+    const groups = parseEuro2028Groups([
+      "Group A: Winner Spain/France, Czechia, Poland, Faroe Islands", "Group B: Defeated team Spain/France, Republic of Ireland, North Macedonia, Armenia",
+      "Group C: Winner Netherlands/Portugal, Slovenia, Iceland, Bulgaria", "Group D: Defeated team Norway/England, Serbia, Israel, Estonia",
+      "Group E: Winner Norway/England, Sweden, Romania, Belarus", "Group F: Winner Belgium/Germany, Wales, Georgia, Cyprus",
+      "Group G: Defeated team Netherlands/Portugal, Northern Ireland, Montenegro, Luxembourg, Lithuania", "Group H: Greece, Hungary, Ukraine, Kazakhstan, Liechtenstein",
+      "Group I: Defeated team Belgium/Germany, Türkiye, Slovakia, San Marino, Azerbaijan", "Group J: Denmark, Switzerland, Scotland, Latvia, Malta",
+      "Group K: Italy, Bosnia and Herzegovina, Albania, Finland, Andorra", "Group L: Croatia, Austria, Kosovo, Moldova, Gibraltar",
+    ].join("\n"));
+    const label = "UEFA · Euro 2028 places conditionnelles";
+    const settings = { football_uefa_provisional_enabled: true, football_uefa_euro_2028_provisional: { observedAt: "2026-11-17T12:00:00Z", groups } };
+    expect(syncHealth(settings, [], now).snapshots.find((r) => r.label === label).status).toBe("ok");
+    expect(syncHealth(settings, [], now + 5 * 86400000).snapshots.find((r) => r.label === label).status).toBe("stale");
+    let n = 0;
+    const finalGroups = Array.from({ length: 12 }, (_, group) => ({ id: `g${group}`, label: `Groupe ${group}`, teams: Array.from({ length: group < 6 ? 5 : 4 }, () => {
+      const index = n++; return { id: String(index + 1), code: index === 0 ? "BEL" : `A${String.fromCharCode(65 + Math.floor(index / 26))}${String.fromCharCode(65 + index % 26)}`, name: `Équipe ${index}` };
+    }) }));
+    settings.football_uefa_draw_snapshots = { "euro-2028-qualifying": { observedAt: "2026-11-22T11:00:00Z", groups: finalGroups } };
+    expect(syncHealth(settings, [], now + 5 * 86400000).snapshots.find((r) => r.label === label)).toMatchObject({ status: "ok", extra: "Tirage définitif relevé · article conditionnel devenu inutile" });
+    settings.football_uefa_draw_snapshots["euro-2028-qualifying"].error = "UEFA indisponible";
+    expect(syncHealth(settings, [], now + 5 * 86400000).snapshots.find((r) => r.label === label)).toMatchObject({ status: "error", error: "UEFA indisponible" });
   });
   it("ne déclare pas valide un classement incomplet et conserve les derniers jobs par cible", () => {
     const settings = { football_fifa_rankings_auto: { checkedAt: "2026-11-22T11:00:00Z", entries: [{ code: "BEL" }] } };

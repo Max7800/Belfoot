@@ -12,6 +12,7 @@ vi.mock("@/lib/auth", () => ({ useAuth: () => state }));
 vi.mock("@/lib/supabaseClient", () => ({ supabase: {} }));
 const { default: AdminLayout } = await import("@/app/admin/layout");
 const { default: LiveStrategyPanel } = await import("@/components/admin/LiveStrategyPanel");
+const { default: OfficialSourcesPanel } = await import("@/components/admin/OfficialSourcesPanel");
 
 describe("rendu initial de l'administration sans navigateur", () => {
   it("affiche le menu et son contenu pour un administrateur", () => {
@@ -34,6 +35,13 @@ describe("rendu initial de l'administration sans navigateur", () => {
     expect(html).toContain("maximum 31 jours");
     expect(html).toContain("CPU");
     expect(html).not.toContain("Pendant le direct");
+    expect(html).toContain("disabled");
+  });
+  it("présente la surveillance UEFA et son coût sans supposer qu'elle est activée", () => {
+    const html = renderToStaticMarkup(React.createElement(OfficialSourcesPanel));
+    expect(html).toContain("places conditionnelles Euro 2028");
+    expect(html).toContain("CPU Vercel");
+    expect(html).toContain("inconnu");
     expect(html).toContain("disabled");
   });
 });
