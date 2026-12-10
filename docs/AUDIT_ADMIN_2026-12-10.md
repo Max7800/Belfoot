@@ -1,5 +1,11 @@
 # Audit et suite de l'administration — 10 décembre 2026
 
+## Direct du Mondial U17 — constat du 10 décembre
+
+À 16 h 30 belge, la compétition était enregistrée avec `live_enabled = false`. France–Italie, début prévu à 16 h, était encore « programmé » ; Espagne–Sénégal restait « en direct ». Les deux fiches avaient été synchronisées à 16 h par `football.sync`, qui a traité la compétition entière. La tâche de fenêtre live était bien planifiée toutes les 15 minutes, mais elle ne sélectionne que les compétitions dont `live_enabled` est vrai. Une actualisation générale qui montre un match en cours ne prouve donc pas que son suivi en direct fonctionne.
+
+Le code de `national-refresh` active et désactive les compétitions internationales selon les matchs proches de sélections suivies ; le dernier match belge U17 enregistré dans cette compétition était le 3 décembre. C'est une explication plausible, non une preuve de l'instant ou de l'auteur du changement : aucun historique du champ n'a été retrouvé dans l'audit consulté. Une activation manuelle peut être annulée par le prochain passage de cette logique. Toute solution durable doit distinguer sélection automatique et choix explicite de suivre une compétition entière, avec une date de fin, une visibilité des coûts et des tests de coexistence. Aucun réglage de production n'a été modifié.
+
 État : travail préparatoire, aucun changement de production. Les contrôles de base ci-dessous sont en lecture seule ; aucune exploitation n'a été tentée. Les 45 écrans n'ont pas encore tous été audités avec chaque rôle ni testés visuellement.
 
 ## Points constatés

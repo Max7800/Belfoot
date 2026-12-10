@@ -52,6 +52,15 @@ const base = () => ({
 const byId = (rows, id) => rows.find((row) => row.id === id);
 
 describe("buildSyncOverview", () => {
+  it("distingue le direct activé, désactivé et inconnu", async () => {
+    const input = base();
+    input.competitions[0].live_enabled = true;
+    input.competitions[1].live_enabled = false;
+    const overview = await buildSyncOverview(input);
+    expect(byId(overview.competitions, "c-pl").liveEnabled).toBe(true);
+    expect(byId(overview.competitions, "c-u21").liveEnabled).toBe(false);
+    expect(byId(overview.competitions, "c-off").liveEnabled).toBeNull();
+  });
   it("compétitions visibles avec saison rafraîchie, garde du plan identique au cron et retard", async () => {
     const overview = await buildSyncOverview(base());
     expect(overview.competitions.map((row) => row.name)).toEqual(["Challenger", "Euro U21", "Pro League", "Sans saison"]);
