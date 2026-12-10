@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { readAll } from "@/lib/readAll";
+import { canApplyRelink, nextRelinkCursor } from "@/lib/relinkSafety";
 
 // Reliaison SANS appel API : performances de match sans joueur et matchs sans
 // club. L'aperçu parcourt tous les lots sans rien écrire ; l'application exige la
@@ -28,16 +30,25 @@ export default function RelinkPanel() {
   const [report, setReport] = useState(null);
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
+  const [competitionsLoaded, setCompetitionsLoaded] = useState(false);
 
   useEffect(() => {
-    supabase.from("competitions").select("id,name").order("name").then(({ data }) => setCompetitions(data || []));
+    let active = true;
+    readAll(() => supabase.from("competitions").select("id,name").order("name")).then(({ data, error }) => {
+      if (!active) return;
+      if (error) { setMessage(`Liste des compétitions indisponible : ${error.message}`); return; }
+      setCompetitions(data || []); setCompetitionsLoaded(true);
+    }).catch((error) => { if (active) setMessage(`Liste des compétitions indisponible : ${error.message}`); });
+    return () => { active = false; };
   }, []);
 
   const run = async (apply) => {
+    if (!competitionsLoaded || (apply && !canApplyRelink({ status, report, confirmation, competitionsLoaded }))) return;
     if (target === "matches" && !competitionId) { setMessage("Choisis la compétition à réparer."); return; }
     setStatus(apply ? "applying" : "previewing"); setMessage(""); setReport(null);
     const totals = { ...EMPTY, providerLeagues: {} };
     let afterId = null;
+    const seen = new Set();
     try {
       for (;;) {
         const result = await relinkRequest({ action: apply ? "relink-apply" : "relink-preview", target, competitionId: competitionId || null, afterId, confirmation: apply ? confirmation : undefined });
@@ -47,12 +58,12 @@ export default function RelinkPanel() {
         for (const [league, count] of Object.entries(result.providerLeagues || {})) totals.providerLeagues[league] = (totals.providerLeagues[league] || 0) + count;
         if (result.competition) totals.competition = result.competition;
         setReport({ ...totals, apply });
-        if (result.done || !result.nextAfterId) break;
-        afterId = result.nextAfterId;
+        afterId = nextRelinkCursor(result, seen);
+        if (afterId === null) break;
       }
       setStatus("done");
     } catch (error) {
-      setStatus("error"); setMessage(error.message);
+      setStatus("error"); setMessage(`${error.message}${apply ? ` ${totals.linked} lien(s) confirmés dans les lots terminés ; d’autres modifications ont pu être effectuées avant l’erreur. Consulte le journal.` : " Aucun aperçu incomplet ne peut être appliqué."}`);
     }
   };
 
@@ -63,24 +74,24 @@ export default function RelinkPanel() {
       <p className="mt-1 text-xs text-muted">Relie les performances sans joueur et les matchs sans club à partir des identifiants déjà enregistrés. L’aperçu n’écrit rien ; seules les valeurs vides sont remplies et chaque lien est journalisé.</p>
       <div className="mt-3 flex flex-wrap items-end gap-2 text-xs">
         <label className="flex flex-col gap-1 text-muted">Cible
-          <select value={target} onChange={(event) => { setTarget(event.target.value); setReport(null); }} disabled={busy} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-content">
+          <select value={target} onChange={(event) => { setTarget(event.target.value); setReport(null); setConfirmation(""); setStatus("idle"); }} disabled={busy} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-content">
             <option value="performances">Performances sans joueur</option>
             <option value="matches">Matchs sans club</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 text-muted">Compétition {target === "performances" ? "(facultatif)" : "(obligatoire)"}
-          <select value={competitionId} onChange={(event) => { setCompetitionId(event.target.value); setReport(null); }} disabled={busy} className="max-w-xs rounded border border-line/10 bg-surface2 px-2 py-1 text-content">
+          <select value={competitionId} onChange={(event) => { setCompetitionId(event.target.value); setReport(null); setConfirmation(""); setStatus("idle"); }} disabled={busy || !competitionsLoaded} className="max-w-xs rounded border border-line/10 bg-surface2 px-2 py-1 text-content">
             <option value="">{target === "performances" ? "Toutes" : "Choisir…"}</option>
             {competitions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
-        <button type="button" onClick={() => run(false)} disabled={busy} className="rounded-lg border border-line/15 px-3 py-1.5 font-bold">{status === "previewing" ? "Analyse…" : "Analyser (aperçu)"}</button>
+        <button type="button" onClick={() => run(false)} disabled={busy || !competitionsLoaded} className="rounded-lg border border-line/15 px-3 py-1.5 font-bold">{status === "previewing" ? "Analyse…" : "Analyser (aperçu)"}</button>
         <input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder="Recopie RELIER" disabled={busy} className="w-32 rounded border border-line/10 bg-surface2 px-2 py-1" />
-        <button type="button" onClick={() => run(true)} disabled={busy || confirmation !== "RELIER" || !report || report.apply} className="rounded-lg bg-accent px-3 py-1.5 font-bold text-white disabled:opacity-40">{status === "applying" ? "Reliaison…" : "Relier"}</button>
+        <button type="button" onClick={() => run(true)} disabled={busy || !canApplyRelink({ status, report, confirmation, competitionsLoaded })} className="rounded-lg bg-accent px-3 py-1.5 font-bold text-white disabled:opacity-40">{status === "applying" ? "Reliaison…" : "Relier"}</button>
       </div>
       {message && <p className="mt-2 text-xs text-red-300">{message}</p>}
       {report && <div className="mt-3 rounded-lg border border-line/10 bg-bg/40 p-2 text-xs">
-        <div>{report.apply ? "Appliqué" : "Aperçu"} · {report.batches} lot(s) · examinées {report.scanned}{target === "matches" ? ` (côtés vides ${report.linkable + report.unresolved + report.ambiguous + report.noExternalId})` : ""}</div>
+        <div>{status === "error" ? "Résultat partiel" : report.apply ? "Appliqué" : "Aperçu"} · {report.batches} lot(s) · examinées {report.scanned}{target === "matches" ? ` (côtés vides ${report.linkable + report.unresolved + report.ambiguous + report.noExternalId})` : ""}</div>
         <div>Réparables : <b>{report.linkable}</b> · sans fiche correspondante : {report.unresolved} · ambiguës (ignorées) : {report.ambiguous}{target === "matches" ? ` · sans identifiant : ${report.noExternalId}` : ""}{report.apply ? ` · reliées : ${report.linked}` : ""}</div>
         {report.competition && <div className="mt-1 text-muted">Compétition : {report.competition.name} · identifiant API {report.competition.externalId} · nom provider « {report.competition.providerName || "?"} »</div>}
         {Object.keys(report.providerLeagues).length > 0 && <div className="mt-1 text-amber-200">Ligues API des matchs : {Object.entries(report.providerLeagues).map(([league, count]) => `${league} (${count})`).join(" · ")} — vérifier qu’elles correspondent bien à la compétition avant de relier.</div>}
