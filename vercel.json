@@ -4,7 +4,8 @@
       "codex/refonte-belges": false,
       "fix/classement-penalty-rate": false,
       "codex/peaufiner-belges": false,
-      "sauvegarde-refonte-admin": false
+      "sauvegarde-refonte-admin": false,
+      "sauvegarde-refonte-admin-suite": false
     }
   }
 }
