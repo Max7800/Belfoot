@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { changedEntityFields, updateEntityFields } from "@/lib/entityEdit";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
+import { createClient } from "@supabase/supabase-js";
 
 describe("édition d'une fiche administrative", () => {
   it("ne renvoie que les champs modifiés, y compris les valeurs effacées", () => {
@@ -25,5 +26,17 @@ describe("édition d'une fiche administrative", () => {
     const query = { update() { return this; }, eq(key, value) { calls.push([key, value]); return this; }, select: async () => ({ data: [{ id: "1" }] }) };
     await updateEntityFields({ from: () => query }, "players", { id: "1", ext: { origine: "API" } }, { ext: { origine: "API", editorial_fields: ["name"] } });
     expect(calls).toContainEqual(["ext", '{"origine":"API"}']);
+  });
+  it("encode le filtre JSONB et la mise à jour dans la requête PostgREST", async () => {
+    let captured;
+    const fetch = async (url, options) => {
+      captured = { url: new URL(url), options };
+      return new Response('[{"id":"1"}]', { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const db = createClient("http://localhost:54321", "local-test", { global: { fetch } });
+    await updateEntityFields(db, "players", { id: "1", ext: { origine: "API" } }, { ext: { origine: "API", editorial_fields: ["name"] } });
+    expect(captured.url.searchParams.get("ext")).toBe('eq.{"origine":"API"}');
+    expect(JSON.parse(captured.options.body)).toEqual({ ext: { origine: "API", editorial_fields: ["name"] } });
+    expect(captured.options.method).toBe("PATCH");
   });
 });
