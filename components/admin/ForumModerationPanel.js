@@ -12,11 +12,12 @@ export default function ForumModerationPanel() {
   const [msg, setMsg] = useState("");
 
   const load = async () => {
-    const [{ data: cats }, { data: tops }] = await Promise.all([
-      supabase.from("forum_categories").select("id,name,slug,position").order("position"),
+    const [catResult, topicResult] = await Promise.all([
+      supabase.from("forum_categories").select("id,name,slug,position,description").order("position"),
       supabase.from("forum_topics").select("id,title,author_name,pinned,locked,created_at").order("created_at", { ascending: false }).limit(50),
     ]);
-    setCategories(cats || []); setTopics(tops || []);
+    if (catResult.error || topicResult.error) { setMsg("Chargement impossible : " + (catResult.error || topicResult.error).message); return; }
+    setMsg(""); setCategories(catResult.data || []); setTopics(topicResult.data || []);
   };
   useEffect(() => { load(); }, []);
 
@@ -25,15 +26,16 @@ export default function ForumModerationPanel() {
     const { error } = await supabase.from("forum_categories").insert({ name: name.trim(), slug: slugify(name), position: categories.length });
     if (error) setMsg(error.message); else { setName(""); load(); }
   };
-  const patchCat = async (id, patch) => { await supabase.from("forum_categories").update(patch).eq("id", id); load(); };
-  const delCat = async (id) => { if (confirm("Supprimer cette catégorie et tous ses sujets ?")) { await supabase.from("forum_categories").delete().eq("id", id); load(); } };
-  const patchTopic = async (id, patch) => { await supabase.from("forum_topics").update(patch).eq("id", id); load(); };
-  const delTopic = async (id) => { if (confirm("Supprimer ce sujet et ses messages ?")) { await supabase.from("forum_topics").delete().eq("id", id); load(); } };
+  const change = async (query) => { const { data, error } = await query.select("id"); if (error || !data?.length) { setMsg(error?.message || "Aucune modification enregistrée. Vérifie tes droits et réessaie."); return; } await load(); };
+  const patchCat = async (id, patch) => { await change(supabase.from("forum_categories").update(patch).eq("id", id)); };
+  const delCat = async (id) => { if (confirm("Supprimer cette catégorie et tous ses sujets ?")) { await change(supabase.from("forum_categories").delete().eq("id", id)); } };
+  const patchTopic = async (id, patch) => { await change(supabase.from("forum_topics").update(patch).eq("id", id)); };
+  const delTopic = async (id) => { if (confirm("Supprimer ce sujet et ses messages ?")) { await change(supabase.from("forum_topics").delete().eq("id", id)); } };
 
   return (
     <div>
       <h2 className="mb-2 text-lg font-bold">Forum</h2>
-      {msg && <p className="mb-3 text-sm text-red-300">{msg}</p>}
+      {msg && <p role="alert" className="mb-3 text-sm text-red-300">{msg}</p>}
 
       <div className="mb-6 rounded-xl border border-line/10 bg-surface p-3">
         <div className="mb-2 text-xs font-semibold text-muted">Catégories</div>

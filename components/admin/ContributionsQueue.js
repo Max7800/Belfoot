@@ -6,7 +6,7 @@ export default function ContributionsQueue() {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
-  const load = () => listContributions("pending").then(setItems).catch(() => setItems([]));
+  const load = () => listContributions("pending").then((rows) => { setError(""); setItems(rows); }).catch((e) => { setError(e?.message || "Impossible de charger les contributions."); });
   useEffect(() => { load(); }, []);
   const act = async (c, action) => {
     setBusy(c.id); setError("");
@@ -46,7 +46,7 @@ export default function ContributionsQueue() {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-sm text-muted">Aucune contribution en attente.</p>}
+        {!error && items.length === 0 && <p className="text-sm text-muted">Aucune contribution en attente.</p>}
       </div>
     </div>
   );

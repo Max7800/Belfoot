@@ -31,6 +31,15 @@ describe("repérage de la relève", () => {
     expect(result.map((item) => item.player.id)).toEqual(["Nathan De Cat"]);
     expect(result[0]).toMatchObject({ official: false, followedWithMinutes: true, totals: { minutes: 78 } });
   });
+  it("conserve un Belge sous d'autres couleurs sans l'annoncer sélectionné par la Belgique", () => {
+    const maamar = { ...player("Maamar", "2005-03-23"), nationality: "Belgique, Maroc", national_team_id: "morocco" };
+    const nationalClubs = { ...clubs, morocco: { id: "morocco", name: "Maroc", team_type: "national", national_category: "senior" } };
+    const [item] = selectProspects([maamar], nationalClubs, [stat("Maamar", "local", 900)], [], now);
+    expect(item).toMatchObject({ otherColors: true, nationalTeam: "Maroc", official: false });
+    expect(selectProspects([maamar], nationalClubs, [], [{ player_id: "Maamar", active: true }], now)[0]).toMatchObject({ otherColors: true, official: false });
+    const youth = { ...clubs, morocco: { ...nationalClubs.morocco, national_category: "u21" } };
+    expect(selectProspects([maamar], youth, [stat("Maamar", "local", 900)], [], now)[0].otherColors).toBe(false);
+  });
   it("inclut un jeune binational présent dans une liste officielle belge même si la fiche ne mentionne pas la Belgique", () => {
     const players = [{ ...player("sélection officielle", "2007-01-01"), nationality: "France" }, { ...player("sans liste", "2007-01-01"), nationality: "France" }];
     const rows = [stat("sans liste", "local", 900)];

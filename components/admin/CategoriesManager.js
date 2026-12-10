@@ -7,7 +7,8 @@ export default function CategoriesManager() {
   const scopes = [...collectionList().map((c) => c.key), "shared"];
   const [scope, setScope] = useState(scopes[0] || "shared");
   const [cats, setCats] = useState([]);
-  const load = () => listCategories(scope).then(setCats).catch(() => setCats([]));
+  const [error, setError] = useState("");
+  const load = () => listCategories(scope).then((rows) => { setError(""); setCats(rows); }).catch((e) => { setError(e?.message || "Impossible de charger les catégories."); });
   useEffect(() => { load(); }, [scope]);
 
   const add = () => saveCategory({ scope, name: "Nouvelle", color: "#1CA3DD", position: cats.length, active: true }).then(load);
@@ -31,6 +32,7 @@ export default function CategoriesManager() {
           <button onClick={add} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ Catégorie</button>
         </div>
       </div>
+      {error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}
       <div className="space-y-2">
         {cats.map((c, i) => (
           <div key={c.id} className="flex items-center gap-2 rounded border border-line/10 bg-surface p-2">
@@ -42,7 +44,7 @@ export default function CategoriesManager() {
             <button onClick={() => remove(c)} className="px-1 text-red-400">✕</button>
           </div>
         ))}
-        {cats.length === 0 && <p className="text-sm text-muted">Aucune catégorie pour « {scope} ».</p>}
+        {!error && cats.length === 0 && <p className="text-sm text-muted">Aucune catégorie pour « {scope} ».</p>}
       </div>
     </div>
   );

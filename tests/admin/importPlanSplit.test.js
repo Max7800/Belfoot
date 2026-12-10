@@ -87,8 +87,8 @@ describe("découpage de l'ancienne page « Plan d'import » en trois pages", () 
   });
   it("menu Synchronisation : l'utile d'abord, lecture et réglages en retrait (30/10/2026)", () => {
     const panels = adminSections.find((section) => section.label === "Synchronisation").panels;
-    expect(panels.map((panel) => panel.key)).toEqual(["jobs", "sync-history", "import-plan", "season-activation", "data-maintenance", "sync-overview", "system-status", "live-strategy", "providers"]);
-    expect(panels.filter((panel) => panel.secondary).map((panel) => panel.key)).toEqual(["sync-overview", "system-status", "live-strategy", "providers"]);
+    expect(panels.map((panel) => panel.key)).toEqual(["jobs", "sync-history", "import-plan", "season-activation", "data-maintenance", "live-strategy", "providers"]);
+    expect(panels.filter((panel) => panel.secondary).map((panel) => panel.key)).toEqual(["live-strategy", "providers"]);
     const registry = fs.readFileSync("components/admin/registry.js", "utf8");
     expect(registry).toContain('if (key === "season-activation") return { Comp: SeasonActivationPanel, props: {} };');
     expect(registry).toContain('if (key === "data-maintenance") return { Comp: DataMaintenancePanel, props: {} };');

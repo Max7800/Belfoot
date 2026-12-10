@@ -19,9 +19,10 @@ export default function CollectionManager({ collectionKey }) {
   const [items, setItems] = useState([]);
   const [editing, setEditing] = useState(null);
   const [status, setStatus] = useState("idle");
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => { load(); }, [collectionKey]);
-  async function load() { try { setItems(await listEntries(collectionKey)); } catch { setItems([]); } }
+  async function load() { try { setItems(await listEntries(collectionKey)); setLoadError(""); } catch (error) { setLoadError(error?.message || "Impossible de charger les entrées."); } }
   const fileRef = useRef(null);
   const exportJSON = async () => download(`${collectionKey}.json`, await exportCollectionJSON(collectionKey));
   const exportCSV = async () => download(`${collectionKey}.csv`, toCSV(await listEntries(collectionKey)), "text/csv");
@@ -82,11 +83,12 @@ export default function CollectionManager({ collectionKey }) {
           <button onClick={() => setEditing({ collection: col.key, images: [], data: {}, seo: {}, published: false, position: 0 })} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ Nouveau</button>
         </div>
       </div>
+      {loadError && <p role="alert" className="mb-3 text-sm text-red-300">Chargement impossible : {loadError}</p>}
       <div className="divide-y divide-line/10 rounded-xl border border-line/10">
         {col.ordered
           ? <SortableList items={items} getId={(it) => it.id} onReorder={(next) => { setItems(next); reorderEntries(next.map((x) => x.id)); }}>{(it) => <Row it={it} />}</SortableList>
           : items.map((it) => <Row key={it.id} it={it} />)}
-        {items.length === 0 && <div className="p-4 text-sm text-muted">Aucune entrée pour l'instant.</div>}
+        {!loadError && items.length === 0 && <div className="p-4 text-sm text-muted">Aucune entrée pour l'instant.</div>}
       </div>
     </div>
   );
