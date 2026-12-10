@@ -25,11 +25,12 @@ export default function EntityManager({ spec }) {
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const pageSize = spec.pageSize || 0;
   const relFields = useMemo(() => fields.filter((f) => f.type === "relation"), [fields]);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setLoadError("");
     let query = supabase.from(table).select("*", pageSize ? { count: "exact" } : undefined);
     if (spec.search && q.trim()) query = query.ilike(spec.searchField || "name", `%${q.trim()}%`);
     if (spec.groupBy && groupFilter !== "all") {
@@ -44,10 +45,14 @@ export default function EntityManager({ spec }) {
     if (spec.scopeField && scopedValue) query = query.eq(spec.scopeField, scopedValue);
     if (spec.orderBy) query = query.order(spec.orderBy, { ascending: spec.orderAsc !== false, nullsFirst: false });
     if (pageSize) query = query.range(page * pageSize, page * pageSize + pageSize - 1);
-    const { data, count } = await query;
-    setRows(data || []);
-    setTotal(count ?? data?.length ?? 0);
-    setLoading(false);
+    try {
+      const { data, count, error } = await query;
+      if (error) throw error;
+      setRows(data || []);
+      setTotal(count ?? data?.length ?? 0);
+    } catch (error) {
+      setRows([]); setTotal(0); setLoadError(error?.message || "Lecture indisponible");
+    } finally { setLoading(false); }
   }, [groupFilter, page, pageSize, q, quickFilters, scopedValue, spec, table]);
 
   useEffect(() => {
@@ -184,7 +189,7 @@ export default function EntityManager({ spec }) {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div><h2 className="text-lg font-bold">{title}</h2>{pageSize > 0 && <p className="mt-0.5 text-xs text-muted">{total} entrée{total > 1 ? "s" : ""}{scopedValue ? " pour ce joueur" : ""}</p>}</div>
+        <div><h2 className="text-lg font-bold">{title}</h2>{pageSize > 0 && !loadError && <p className="mt-0.5 text-xs text-muted">{total} entrée{total > 1 ? "s" : ""}{scopedValue ? " pour ce joueur" : ""}</p>}</div>
         <div className="flex flex-wrap items-center gap-2">
           {spec.search && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un nom…" className="min-w-44 rounded border border-line/10 bg-surface2 px-3 py-2 text-xs" />}
           {gb && <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-xs"><option value="all">Tous les clubs</option>{(rel[gb.relTable] || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}<option value="none">Sans club</option></select>}
@@ -193,7 +198,7 @@ export default function EntityManager({ spec }) {
           <button onClick={() => setEditing(scopedValue && spec.scopeField ? { [spec.scopeField]: scopedValue } : {})} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ {singular || "Ajouter"}</button>
         </div>
       </div>
-      {loading ? <div className="rounded-xl border border-line/10 p-8 text-center text-sm text-muted">Chargement…</div> : groups ? (
+      {loadError && !loading ? <div role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-200">Lecture impossible : {loadError}. <button type="button" className="underline" onClick={load}>Réessayer</button></div> : loading ? <div className="rounded-xl border border-line/10 p-8 text-center text-sm text-muted">Chargement…</div> : groups ? (
         <div className="space-y-4">
           {groups.map((g) => (
             <div key={g.key}>

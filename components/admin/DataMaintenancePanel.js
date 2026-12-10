@@ -32,12 +32,13 @@ export default function DataMaintenancePanel() {
 
   const load = useCallback(async () => {
     setLoading(true); setLoadError("");
+    setMaintenanceReport(null); setPurgePreview(null); setPurgeConfirmation("");
     const [competitionResult, seasonResult] = await Promise.all([
       readAll(() => supabase.from("competitions").select(PLAN_COMPETITION_COLUMNS).not("provider", "is", null).order("name")),
       readAll(() => supabase.from("seasons").select("id,label,competition_id").order("label", { ascending: false })),
     ]);
     const error = competitionResult.error || seasonResult.error;
-    if (error) { setLoadError(error.message); setLoading(false); return; }
+    if (error) { setCompetitions([]); setSeasons([]); setLoadError(error.message); setLoading(false); return; }
     const seasonRows = seasonResult.data || [];
     setCompetitions(distinctProviderCompetitions(competitionResult.data || [], seasonRows));
     setSeasons(seasonRows);
