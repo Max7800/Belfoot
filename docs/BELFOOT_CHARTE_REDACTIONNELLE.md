@@ -6,6 +6,8 @@ Belfoot raconte le football avec une voix belge, vivante, moderne et reconnaissa
 
 La voix s'adapte au sujet : sobriété et respect pour les blessures, décès, accusations et situations personnelles ; humour facultatif pour une actualité légère. Pas d'argot, d'anglicisme, de formule choc ou de familiarité forcés. Éviter les introductions passe-partout, répétitions, remplissages et conclusions artificielles. Chaque titre annonce honnêtement le contenu : pas de clic forcé, de question trompeuse ni de certitude fabriquée.
 
+La liberté de ton imaginée pour Vice City Hype et la culture football de SO FOOT sont des repères, jamais des textes ou des formules à imiter. Raconter ce qui rend une histoire intéressante pour les supporters belges, avec du rythme et un contexte concret. Une référence belge ou un belgicisme est bienvenu lorsqu'il vient naturellement et reste compréhensible ; ne pas en ajouter artificiellement. Une phrase marquante peut accompagner une information, jamais la remplacer. Le ton s'efface devant les faits et s'adapte à la gravité du sujet.
+
 ## Exactitude et sources
 
 - Chaque fait vérifiable est rattaché à une source identifiable, datée et accessible à la rédaction ; préférer les communiqués officiels et les données Belfoot vérifiées pour les faits qu'ils établissent.
