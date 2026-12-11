@@ -30,6 +30,17 @@ async function countByMatchIds(db, table, matchIds, extra = null) {
   return total;
 }
 
+// Limiter la taille des filtres PostgREST et lire chaque page : le plafond de
+// lignes de Supabase ne doit pas masquer des clubs ou joueurs dans l'analyse.
+async function selectInChunks(ids, buildQuery) {
+  const rows = [];
+  for (let index = 0; index < ids.length; index += 100) {
+    const batch = ids.slice(index, index + 100);
+    rows.push(...await selectAllPages(() => buildQuery(batch)));
+  }
+  return rows;
+}
+
 const isBelgianSelection = (team) => /^(belgium|belgique)(\s|$)/i.test(team?.name || "") || /^(belgium|belgique)$/i.test(team?.ext?.country || team?.ext?.team?.country || "");
 
 async function auditProviderDuplicates(db) {
@@ -144,11 +155,9 @@ export async function POST(request) {
       return Response.json({ error: "Action d’entretien inconnue." }, { status: 400 });
     }
 
-    const { data: matches, error: matchesError } = await db.from("matches")
+    const matches = await selectAllPages(() => db.from("matches")
       .select("id,home_club_id,away_club_id,phase")
-      .eq("season_id", season.id)
-      .limit(1000);
-    if (matchesError) throw matchesError;
+      .eq("season_id", season.id).order("id"));
     const matchIds = (matches || []).map((match) => match.id);
     const clubIds = [...new Set((matches || []).flatMap((match) => [match.home_club_id, match.away_club_id]).filter(Boolean))];
     const mainStageClubIds = new Set((matches || [])
@@ -169,34 +178,24 @@ export async function POST(request) {
     let protectedMemberships = 0;
     let membershipRows = [];
     if (clubIds.length) {
-      const [membershipResult, protectedResult, membershipRowsResult] = await Promise.all([
-        db.from("player_team_seasons").select("id", { count: "exact", head: true }).eq("season", season.label).in("club_id", clubIds),
-        db.from("player_team_seasons").select("id", { count: "exact", head: true }).eq("season", season.label).in("club_id", clubIds).or("locked.eq.true,source.eq.manual"),
-        db.from("player_team_seasons").select("club_id,player_id").eq("season", season.label).in("club_id", clubIds),
-      ]);
-      if (membershipResult.error) throw membershipResult.error;
-      if (protectedResult.error) throw protectedResult.error;
-      if (membershipRowsResult.error) throw membershipRowsResult.error;
-      memberships = membershipResult.count || 0;
-      protectedMemberships = protectedResult.count || 0;
-      membershipRows = membershipRowsResult.data || [];
+      membershipRows = await selectInChunks(clubIds, (batch) => db.from("player_team_seasons")
+        .select("id,club_id,player_id,locked,source").eq("season", season.label).in("club_id", batch).order("id"));
+      memberships = membershipRows.length;
+      protectedMemberships = membershipRows.filter((row) => row.locked === true || row.source === "manual").length;
     }
 
     const playerIds = [...new Set(membershipRows.map((row) => row.player_id).filter(Boolean))];
-    const [clubsResult, trackedResult, coverageResult] = await Promise.all([
-      clubIds.length ? db.from("clubs").select("id,name,logo_url,team_type,ext,locked,source").in("id", clubIds).order("name") : Promise.resolve({ data: [], error: null }),
-      playerIds.length ? db.from("players").select("id,club_id").in("id", playerIds).eq("tracked", true) : Promise.resolve({ data: [], error: null }),
-      db.from("club_season_coverage").select("club_id,coverage_level,reason,locked,archived_at").eq("season_id", season.id),
+    const [clubRows, trackedRows, coverageRows] = await Promise.all([
+      selectInChunks(clubIds, (batch) => db.from("clubs").select("id,name,logo_url,team_type,ext,locked,source").in("id", batch).order("id")),
+      selectInChunks(playerIds, (batch) => db.from("players").select("id,club_id").in("id", batch).eq("tracked", true).order("id")),
+      selectAllPages(() => db.from("club_season_coverage").select("id,club_id,coverage_level,reason,locked,archived_at").eq("season_id", season.id).order("id")),
     ]);
-    if (clubsResult.error) throw clubsResult.error;
-    if (trackedResult.error) throw trackedResult.error;
-    if (coverageResult.error) throw coverageResult.error;
-    const trackedIds = new Set((trackedResult.data || []).map((player) => player.id));
+    const trackedIds = new Set(trackedRows.map((player) => player.id));
     const membershipByClub = membershipRows.reduce((map, row) => { const list = map.get(row.club_id) || []; list.push(row); map.set(row.club_id, list); return map; }, new Map());
-    const coverageByClub = Object.fromEntries((coverageResult.data || []).map((row) => [row.club_id, row]));
+    const coverageByClub = Object.fromEntries(coverageRows.map((row) => [row.club_id, row]));
     const scope = season.competitions?.competition_scope || "national";
     const type = season.competitions?.competition_type || "league";
-    const clubs = (clubsResult.data || []).map((club) => {
+    const clubs = clubRows.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "fr")).map((club) => {
       const trackedPlayers = (membershipByClub.get(club.id) || []).filter((membership) => trackedIds.has(membership.player_id)).length;
       const country = String(club.ext?.country || "").toLowerCase();
       const belgian = /belg/.test(country) || /^belg(i(um|que)|ique)$/i.test(club.name || "");

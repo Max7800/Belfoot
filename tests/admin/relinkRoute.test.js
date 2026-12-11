@@ -58,3 +58,24 @@ describe("route de reliaison administrative isolée", () => {
     expect(state.db.rows("match_player_stats").map((row) => row.player_id)).toEqual(["p", "p2"]);
   });
 });
+
+describe("analyse de conservation", () => {
+  it("analyse tous les matchs et joueurs même si le serveur limite les pages", async () => {
+    state.db = createFakeSupabase({
+      profiles: [{ id: "admin", role: "admin" }],
+      seasons: [{ id: "s", label: "2026-2027", competition_id: "c", competitions: { id: "c", name: "Coupe", competition_scope: "europe", competition_type: "cup" } }],
+      matches: [1, 2, 3, 4, 5].map((n) => ({ id: `m${n}`, season_id: "s", home_club_id: `c${n}`, away_club_id: "c0", phase: "qualifying" })),
+      clubs: [0, 1, 2, 3, 4, 5].map((n) => ({ id: `c${n}`, name: `Club ${n}` })),
+      player_team_seasons: [1, 2, 3, 4, 5].map((n) => ({ id: `ps${n}`, season: "2026-2027", club_id: `c${n}`, player_id: `p${n}`, locked: n === 5 })),
+      players: [1, 2, 3, 4, 5].map((n) => ({ id: `p${n}`, club_id: `c${n}`, tracked: n === 5 })),
+      club_season_coverage: [],
+    }, { maxRows: 2 });
+    state.db.auth = { getUser: async () => ({ data: { user: { id: "admin" } }, error: null }) };
+    const response = await POST(request({ action: "analyze", seasonId: "s" }));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.counts).toMatchObject({ matches: 5, clubs: 6, memberships: 5, protectedRows: 1 });
+    expect(result.clubs).toHaveLength(6);
+    expect(result.clubs.find((club) => club.id === "c5")).toMatchObject({ trackedPlayers: 1, suggested: "full" });
+  });
+});
