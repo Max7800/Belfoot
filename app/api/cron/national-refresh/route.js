@@ -166,6 +166,10 @@ export async function GET(request) {
       // Flames) : écartée sans job ni appel, et ce n'est pas un échec du cron.
       try { await assertImportTargetAllowed(db, "football.national-team", { teamExternalId: team.external_id, season }, JOB_CATALOG["football.national-team"]); }
       catch (error) { results.push({ team: team.name, windowActive, skipped: true, reason: String(error?.message || error).slice(0, 200) }); continue; }
+      // Un job peut échouer après des appels fournisseur : réserver son budget
+      // avant de le lancer évite de dépasser le plafond sur les échecs partiels.
+      // L'estimation reste volontairement prudente s'il échoue avant tout appel.
+      used += callsPerSelection;
       try {
         const result = await runJob("football.national-team", {
           db,
@@ -176,7 +180,6 @@ export async function GET(request) {
           requestLimit: callsPerSelection,
           apifootballKey: process.env.APIFOOTBALL_KEY,
         });
-        used += callsPerSelection;
         results.push({ team: team.name, windowActive, ok: true, result });
       } catch (error) {
         // Une sélection bloquée par le plan ou en erreur ne doit pas casser le cron.
