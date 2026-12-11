@@ -6,11 +6,13 @@ export default function ContributionsQueue() {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
-  const load = () => listContributions("pending").then(setItems).catch(() => setItems([]));
+  const load = () => listContributions("pending").then((rows) => { setError(""); setItems(rows); }).catch((e) => { setError(e?.message || "Impossible de charger les contributions."); });
   useEffect(() => { load(); }, []);
   const act = async (c, action) => {
+    const response = action === "reject" ? prompt("Motif du refus (optionnel) :") : "";
+    if (response === null) return;
+    const note = response;
     setBusy(c.id); setError("");
-    const note = action === "reject" ? (prompt("Motif du refus (optionnel) :") || "") : "";
     try { await reviewContribution(c.id, action, note); await load(); }
     catch (e) { setError(e.message); }
     setBusy(null);
@@ -46,7 +48,7 @@ export default function ContributionsQueue() {
             </div>
           </div>
         ))}
-        {items.length === 0 && <p className="text-sm text-muted">Aucune contribution en attente.</p>}
+        {!error && items.length === 0 && <p className="text-sm text-muted">Aucune contribution en attente.</p>}
       </div>
     </div>
   );
