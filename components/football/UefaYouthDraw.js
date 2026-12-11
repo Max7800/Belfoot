@@ -1,10 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { UEFA_DRAW_SNAPSHOTS_KEY, allUefaDrawEvents, selectYouthDrawEvent, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
+import { allUefaDrawEvents, selectYouthDrawEvent } from "@/lib/internationalDrawWatch";
 import { teamCategory, teamGender } from "@/lib/nationalCategories";
-import { UEFA_CALENDARS_KEY, UEFA_KNOCKOUT_STAGES, uefaOfficialSource, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
+import { UEFA_CALENDARS_KEY, UEFA_KNOCKOUT_STAGES, uefaCalendarStatus, uefaOfficialSource, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
 import { officialFixturePath } from "@/lib/officialFixtures";
+import { UEFA_EURO_2028_DRAW_URL } from "@/lib/uefaProvisionalDraw";
+import { selectUefaDrawState } from "@/lib/uefaDrawSelection";
+import { frenchNationName } from "@/lib/frenchNations";
 import Link from "next/link";
 
 export default function UefaYouthDraw({ team = null, competition = null, season = null }) {
@@ -20,15 +23,19 @@ export default function UefaYouthDraw({ team = null, competition = null, season 
     return () => { active = false; };
   }, [enabled]);
   const event = selectYouthDrawEvent({ ...(team ? { category } : { competition, season }), events: allUefaDrawEvents(settings) });
-  const draw = settings?.[UEFA_DRAW_SNAPSHOTS_KEY]?.[event?.id];
-  if (!event || !Number.isFinite(Date.parse(draw?.observedAt || "")) || !validStoredUefaDraw(event, draw.groups)) return null;
-  const groups = team ? draw.groups.filter((group) => group.teams?.some((entry) => entry.code === "BEL")) : draw.groups;
-  if (!groups.length) return null;
-  const fixtures = (settings?.[UEFA_CALENDARS_KEY]?.[event.id]?.fixtures || []).filter((fixture) => validUefaCalendarFixture(event, fixture, draw.groups) && Date.parse(fixture.kickoff) > Date.now() && (!team || [fixture.home.code, fixture.away.code].includes("BEL"))).slice(0, team ? 8 : 12);
+  const selected = selectUefaDrawState(event, settings, { belgiumOnly: Boolean(team) });
+  if (!selected) return null;
+  if (selected.type === "provisional") {
+    return <section className="rounded-2xl border border-amber-400/20 bg-surface/60 p-4"><h2 className="text-sm font-black uppercase tracking-wider text-amber-300">Qualifications Euro 2028 · tirage officiel</h2><p className="mt-2 text-xs text-muted">Places conditionnelles au tirage : leur issue peut avoir évolué. Aucun classement ni match n'est déduit. <a href={UEFA_EURO_2028_DRAW_URL} target="_blank" rel="noreferrer" className="underline">Source UEFA</a> · relevé du {new Date(selected.observedAt).toLocaleString("fr-BE", { timeZone: "Europe/Brussels" })}.{selected.error ? " Dernière vérification en erreur ; dernier relevé valide conservé." : ""}</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{selected.groups.map((group) => <div key={group.label} className="rounded-xl border border-line/10 p-3"><h3 className="text-xs font-black uppercase text-muted">{group.label}</h3><p className="mt-2 text-sm">{group.teams.map((entry) => entry.kind === "confirmed" ? frenchNationName(entry.name) : `${entry.outcome === "winner" ? "Vainqueur" : "Perdant"} ${entry.candidates.map(frenchNationName).join(" / ")}`).join(" · ")}</p></div>)}</div></section>;
+  }
+  const groups = selected.groups;
+  const calendar = settings?.[UEFA_CALENDARS_KEY]?.[event.id];
+  const calendarStatus = uefaCalendarStatus(calendar);
+  const fixtures = (calendar?.fixtures || []).filter((fixture) => validUefaCalendarFixture(event, fixture, selected.allGroups) && Date.parse(fixture.kickoff) > Date.now() && (!team || [fixture.home.code, fixture.away.code].includes("BEL"))).slice(0, team ? 8 : 12);
   return <section className="rounded-2xl border border-amber-400/20 bg-surface/60 p-4">
     <h2 className="text-sm font-black uppercase tracking-wider text-amber-300">{event.title} · tirage officiel</h2>
-    <p className="mt-2 text-xs text-muted"><a href={["senior", "u21"].includes(event.category) ? event.source : `https://www.uefa.com/under${event.category === "u17" ? "17" : "19"}/standings/`} target="_blank" rel="noreferrer" className="underline">Source UEFA</a> · relevé du {new Date(draw.observedAt).toLocaleString("fr-BE")}. Groupes du tirage ; le classement n'est pas déduit.</p>
+    <p className="mt-2 text-xs text-muted"><a href={["senior", "u21"].includes(event.category) ? event.source : `https://www.uefa.com/under${event.category === "u17" ? "17" : "19"}/standings/`} target="_blank" rel="noreferrer" className="underline">Source UEFA</a> · relevé du {new Date(selected.observedAt).toLocaleString("fr-BE", { timeZone: "Europe/Brussels" })}. Groupes du tirage ; le classement n'est pas déduit.{selected.error ? " Dernière vérification en erreur ; dernier relevé valide conservé." : selected.pending ? " Dernière réponse incomplète ; dernier relevé valide conservé." : ""}</p>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">{groups.map((group) => <div key={group.id} className="rounded-xl border border-line/10 p-3"><h3 className="text-xs font-black uppercase text-muted">{group.label}</h3><p className="mt-2 text-sm">{group.teams.map((entry) => entry.name).join(" · ")}</p></div>)}</div>
-    {fixtures.length > 0 && <div className="mt-4"><h3 className="text-xs font-black uppercase text-muted">Prochains matchs officiels</h3><div className="mt-2 grid gap-2 sm:grid-cols-2">{fixtures.map((fixture) => <Link key={fixture.id} href={officialFixturePath(uefaOfficialSource(event), fixture.id)} className="rounded-xl border border-line/10 p-3 hover:border-accent/40"><div className="text-xs text-muted">{fixture.stage ? `${UEFA_KNOCKOUT_STAGES[fixture.stage]} · ` : ""}{new Date(fixture.kickoff).toLocaleString("fr-BE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Brussels" })}</div><div className="mt-1 text-sm font-bold">{fixture.home.name} – {fixture.away.name}</div></Link>)}</div></div>}
+    {fixtures.length > 0 && <div className="mt-4"><h3 className="text-xs font-black uppercase text-muted">Prochains matchs officiels</h3><p className="mt-1 text-xs text-muted">{calendarStatus.observedAt ? `Calendrier relevé le ${new Date(calendarStatus.observedAt).toLocaleString("fr-BE", { timeZone: "Europe/Brussels" })}. ` : ""}{calendarStatus.warning}</p><div className="mt-2 grid gap-2 sm:grid-cols-2">{fixtures.map((fixture) => <Link key={fixture.id} href={officialFixturePath(uefaOfficialSource(event), fixture.id)} className="rounded-xl border border-line/10 p-3 hover:border-accent/40"><div className="text-xs text-muted">{fixture.stage ? `${UEFA_KNOCKOUT_STAGES[fixture.stage]} · ` : ""}{new Date(fixture.kickoff).toLocaleString("fr-BE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Brussels" })}</div><div className="mt-1 text-sm font-bold">{fixture.home.name} – {fixture.away.name}</div></Link>)}</div></div>}
   </section>;
 }
