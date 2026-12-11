@@ -8,9 +8,9 @@ describe("menu de l'administration", () => {
     for (const key of ["media", "seo", "io", "config", "modules", "flags", "moderation", "forum"]) expect(adminPanelIndex[key], key).toBeUndefined();
   });
   it("« Historique » enfin dans le menu ; « Préparation 2026 » renommée d'après son contenu", () => {
-    expect(adminPanelIndex["sync-history"]).toMatchObject({ label: "Historique", section: "Synchronisation" });
+    expect(adminPanelIndex["sync-history"]).toMatchObject({ label: "Journal des synchronisations", section: "Synchronisation" });
     expect(adminPanelIndex.jobs.label).toBe("Synchronisations");
-    expect(adminPanelIndex["system-status"].label).toBe("Fiabilité des données");
+    expect(adminPanelIndex["system-status"].label).toBe("Fiabilité des sources");
   });
   it("chaque entrée a une clé unique", () => {
     const keys = adminSections.flatMap((section) => section.panels.map((panel) => panel.key));
