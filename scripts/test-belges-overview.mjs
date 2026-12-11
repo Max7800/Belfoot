@@ -38,6 +38,8 @@ await waitServer();
 try {
  for (const [label,viewport] of [["ordinateur",{width:1440,height:900}],["mobile",{width:390,height:844}]]) {
   const context = await setup(viewport), page = await context.newPage();
+  page.on("pageerror", (error) => console.log("BROWSER_ERROR:", error.message));
+  page.on("console", (message) => { if (message.type() === "error") console.log("BROWSER_CONSOLE_ERROR:", message.text()); });
   await page.goto("http://localhost:3000/competitions/ligue-conference?tab=overview",{waitUntil:"domcontentloaded"});
   const resultCard = page.locator("div.relative.flex.h-full.flex-col").filter({hasText:"Résultats — Journée 4"}).first();
   const nextCard = page.locator("div.relative.flex.h-full.flex-col").filter({hasText:"Prochaine journée — J5"}).first();
