@@ -3,7 +3,7 @@
 // et Forum ouvraient une page vide, Configuration, Modules et Feature flags un JSON en
 // lecture seule (la configuration se modifie dans config/site.js).
 export const adminSections = [
-  { label: "Accueil", icon: "home", panels: [{ key: "dashboard", label: "Vue d'ensemble" }] },
+  { label: "Pilotage", icon: "home", panels: [{ key: "dashboard", label: "Vue d'ensemble" }, { key: "sync-overview", label: "État des traitements" }, { key: "system-status", label: "Fiabilité des sources" }] },
   { label: "Contenu", icon: "editorial", panels: [
     { key: "news", label: "Actualités" },
     { key: "newsroom-lab", label: "Labo rédaction IA" },
@@ -41,12 +41,10 @@ export const adminSections = [
   // Rangé le 30/10/2026 : l'utile d'abord, les pages de lecture et de réglage en retrait.
   { label: "Synchronisation", icon: "refresh", panels: [
     { key: "jobs", label: "Synchronisations" },
-    { key: "sync-history", label: "Historique" },
+    { key: "sync-history", label: "Journal des synchronisations" },
     { key: "import-plan", label: "Plan d'import" },
     { key: "season-activation", label: "Saisons (activation)" },
     { key: "data-maintenance", label: "Entretien des données" },
-    { key: "sync-overview", label: "État détaillé (lecture seule)", secondary: true },
-    { key: "system-status", label: "Fiabilité des données", secondary: true },
     { key: "live-strategy", label: "Stratégie du direct", secondary: true },
     { key: "providers", label: "Sources de données", secondary: true },
   ] },
