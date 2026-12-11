@@ -23,6 +23,7 @@ async function setup(viewport) {
  await context.addInitScript((data) => localStorage.setItem("sb-fake-auth-token",JSON.stringify(data)),session);
  await context.route("https://fake.supabase.co/**", async route => {
    const request=route.request(), url=new URL(request.url()), name=url.pathname.split("/").pop();
+   console.log("MOCK:", name, url.searchParams.toString());
    let data = name==="competitions" ? [fakeComp] : name==="seasons" ? [fakeSeason] : name==="matches" ? fakeMatches : name==="clubs" ? fakeClubs : name==="profiles" ? [{role:"admin"}] : name==="site_settings" ? [{id:1,data:{}}] : [];
    if (url.pathname.includes("/auth/v1/user")) data = user;
    else if ((request.headers().accept||"").includes("application/vnd.pgrst.object+json")) data = data[0] || null;
@@ -38,7 +39,7 @@ try {
   await page.goto("http://127.0.0.1:3000/competitions/ligue-conference?tab=matchs",{waitUntil:"domcontentloaded"});
   if(label==="mobile") await page.getByRole("button",{name:"Liste",exact:true}).click({timeout:30000});
   const first = page.locator("details").filter({hasText:"Journée 4"}).first();
-  await first.waitFor({state:"visible",timeout:30000});
+  await first.waitFor({state:"visible",timeout:30000}).catch(async (error) => { console.log("PAGE:", await page.locator("body").innerText()); await page.screenshot({path:"/tmp/belfoot-echec.png",fullPage:true}); throw error; });
   assert.equal(await first.getAttribute("open"),"");
   assert.equal(await first.getByText("Club belge",{exact:true}).count(),1);
   assert.equal(await page.getByText("Club belge",{exact:true}).count(),1);
