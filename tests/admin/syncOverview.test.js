@@ -179,8 +179,8 @@ describe("panneau en lecture seule", () => {
     const registry = fs.readFileSync("components/admin/registry.js", "utf8");
     expect(registry).toContain('import SyncOverviewPanel from "./SyncOverviewPanel";');
     expect(registry).toContain('if (key === "sync-overview") return { Comp: SyncOverviewPanel, props: {} };');
-    const group = adminSections.find((section) => section.label === "Synchronisation");
-    expect(group.panels.find((panel) => panel.key === "sync-overview")).toEqual({ key: "sync-overview", label: "État détaillé (lecture seule)", secondary: true });
+    const group = adminSections.find((section) => section.label === "Pilotage");
+    expect(group.panels.find((panel) => panel.key === "sync-overview")).toEqual({ key: "sync-overview", label: "État des traitements" });
     expect(group.panels.some((panel) => panel.key === "sync-errors")).toBe(false); // ancien emplacement vide remplacé
   });
 });

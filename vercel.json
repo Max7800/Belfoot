@@ -8,7 +8,8 @@
       "codex/euro-u21-saison": false,
       "codex/admin-fiabilite": false,
       "codex/admin-lecture-contributions": false,
-      "codex/euro-places-conditionnelles": false
+      "codex/euro-places-conditionnelles": false,
+      "codex/admin-navigation": false
     }
   }
 }
