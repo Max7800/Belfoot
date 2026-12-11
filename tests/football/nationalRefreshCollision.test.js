@@ -88,6 +88,21 @@ describe("lecture UEFA conditionnelle", () => {
 });
 
 describe("maintien temporaire d'une compétition internationale", () => {
+  it("ne modifie pas le direct si la lecture des réglages échoue", async () => {
+    state.db = seed();
+    const competition = state.db.rows("competitions")[0];
+    competition.live_enabled = true;
+    const from = state.db.from.bind(state.db);
+    state.db.from = (table) => {
+      const builder = from(table);
+      if (table === "site_settings") builder.maybeSingle = async () => ({ data: null, error: new Error("Lecture indisponible") });
+      return builder;
+    };
+    const result = await tick(T0);
+    expect(result.ok).toBe(false);
+    expect(competition.live_enabled).toBe(true);
+    expect(calls).toEqual({ 8183: 0, 1777: 0 });
+  });
   it("maintient le direct même sans sélection belge puis laisse la règle normale reprendre après expiration", async () => {
     state.db = seed();
     for (const team of state.db.rows("clubs")) team.synced_at = new Date(T0).toISOString();

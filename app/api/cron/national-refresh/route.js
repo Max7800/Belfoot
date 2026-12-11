@@ -62,7 +62,11 @@ export async function GET(request) {
   const dryRun = new URL(request.url).searchParams.get("dryRun") === "1";
 
   try {
-    const { data: settings } = await db.from("site_settings").select("data").eq("id", 1).maybeSingle();
+    const { data: settings, error: settingsError } = await db.from("site_settings").select("data").eq("id", 1).maybeSingle();
+    // Sans réglages fiables, le maintien explicite d'une compétition serait
+    // considéré comme absent et son direct pourrait être désactivé à tort.
+    if (settingsError) throw settingsError;
+    if (!settings?.data || typeof settings.data !== "object" || Array.isArray(settings.data)) throw new Error("Réglages du site indisponibles");
     const strategy = { ...DEFAULTS, ...(settings?.data?.football_national_refresh || {}) };
     const windowBefore = clamp(strategy.window_before_hours, 6, 168, DEFAULTS.window_before_hours);
     const windowAfter = clamp(strategy.window_after_hours, 1, 24, DEFAULTS.window_after_hours);
