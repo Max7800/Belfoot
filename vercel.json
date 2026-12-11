@@ -3,7 +3,8 @@
     "deploymentEnabled": {
       "codex/refonte-belges": false,
       "fix/classement-penalty-rate": false,
-      "codex/peaufiner-belges": false
+      "codex/peaufiner-belges": false,
+      "codex/direct-u17-securise": false
     }
   }
 }

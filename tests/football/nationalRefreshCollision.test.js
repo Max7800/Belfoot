@@ -72,6 +72,32 @@ beforeEach(() => {
   });
 });
 
+describe("maintien temporaire d'une compétition internationale", () => {
+  it("maintient le direct sans sélection suivie dans le match, puis reprend la règle normale après expiration", async () => {
+    state.db = seed();
+    for (const team of state.db.rows("clubs")) team.synced_at = new Date(T0).toISOString();
+    const competition = state.db.rows("competitions")[0];
+    state.db.rows("site_settings")[0].data.football_live_competition_until = { [competition.id]: new Date(T0 + HOUR).toISOString() };
+    expect((await tick(T0)).liveToggle).toMatchObject({ enabled: 1, disabled: 0 });
+    expect(competition.live_enabled).toBe(true);
+    expect((await tick(T0 + HOUR)).liveToggle).toMatchObject({ enabled: 0, disabled: 1 });
+    expect(competition.live_enabled).toBe(false);
+  });
+  it("ne modifie pas le direct si la lecture des réglages échoue", async () => {
+    state.db = seed();
+    const competition = state.db.rows("competitions")[0]; competition.live_enabled = true;
+    const from = state.db.from.bind(state.db);
+    state.db.from = (table) => {
+      const builder = from(table);
+      if (table === "site_settings") builder.maybeSingle = async () => ({ data: null, error: new Error("Lecture indisponible") });
+      return builder;
+    };
+    expect((await tick(T0)).ok).toBe(false);
+    expect(competition.live_enabled).toBe(true);
+    expect(calls).toEqual({ 8183: 0, 1777: 0 });
+  });
+});
+
 describe("cron national-refresh — collision persistante", () => {
   it("la sélection en collision n'est pas relancée toutes les 15 min ; les autres sont traitées ; relance à l'intervalle normal", async () => {
     state.db = seed();
