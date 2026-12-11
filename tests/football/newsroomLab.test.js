@@ -44,6 +44,21 @@ describe("laboratoire rédactionnel", () => {
     const result = await compareNewsroomModels(input, { key: "test", charter: "charte", fetcher });
     expect(result.every((entry) => !entry.ok && entry.error.includes("aucun texte"))).toBe(true);
   });
+  it("désactive le raisonnement uniquement quand le catalogue le permet explicitement", async () => {
+    const modelCatalog = { data: [
+      { id: input.models[0], pricing: { prompt: "0", completion: "0" }, reasoning: { mandatory: false }, supported_parameters: ["reasoning"] },
+      { id: input.models[1], pricing: { prompt: "0", completion: "0" }, reasoning: { mandatory: true }, supported_parameters: ["reasoning"] },
+    ] };
+    const requests = [];
+    const fetcher = vi.fn(async (url, opts) => {
+      if (url.endsWith("/models")) return Response.json(modelCatalog);
+      requests.push(JSON.parse(opts.body));
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: "Article" } }] });
+    });
+    await compareNewsroomModels(input, { key: "test", charter: "charte", fetcher });
+    expect(requests[0].reasoning).toEqual({ enabled: false });
+    expect(requests[1]).not.toHaveProperty("reasoning");
+  });
   it("identifie une limite OpenRouter ou fournisseur sans afficher la réponse brute", async () => {
     const fetcher = vi.fn(async (url, opts) => {
       if (url.endsWith("/models")) return Response.json(catalog);

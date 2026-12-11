@@ -13,7 +13,8 @@
       "codex/journees-clubs-belges": false,
       "codex/belges-vue-ensemble": false,
       "codex/matchs-club-groupes-uefa": false,
-      "codex/labo-redaction-essai": false
+      "codex/labo-redaction-essai": false,
+      "codex/labo-reponse-complete": false
     }
   }
 }
