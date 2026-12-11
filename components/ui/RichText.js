@@ -3,11 +3,14 @@ import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
-import { useEffect } from "react";
-import { Bold, Italic, Heading2, Heading3, List, ListOrdered, Link as LinkIcon, Undo, Redo, Quote, ImagePlus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bold, Italic, Heading2, Heading3, List, ListOrdered, Link as LinkIcon, Undo, Redo, Quote, ImagePlus, Upload } from "lucide-react";
+import { uploadImage } from "@/lib/media";
 
 // Éditeur riche du moteur : rendu automatique de tout champ `type: "richtext"`.
-export default function RichText({ value, onChange }) {
+export default function RichText({ value, onChange, uploadScope = "admin" }) {
+  const imageInput = useRef(null);
+  const [uploading, setUploading] = useState(false);
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [StarterKit, Link.configure({ openOnClick: false }), Image.configure({ allowBase64: false })],
@@ -41,6 +44,17 @@ export default function RichText({ value, onChange }) {
     const alt = prompt("Description de l'image (texte alternatif) :") || "";
     editor.chain().focus().setImage({ src: url, alt }).run();
   };
+  const uploadInlineImage = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const url = await uploadImage(file, { scope: uploadScope });
+      const alt = prompt("Description de l'image (texte alternatif) :") || "";
+      editor.chain().focus().setImage({ src: url, alt }).run();
+    } catch (error) { alert(`Envoi de l'image impossible : ${error.message}`); }
+    finally { setUploading(false); event.target.value = ""; }
+  };
 
   return (
     <div className="rounded border border-line/10 bg-surface2">
@@ -54,6 +68,8 @@ export default function RichText({ value, onChange }) {
         <Btn label="Citation" on={() => editor.chain().focus().toggleBlockquote().run()} active={editor.isActive("blockquote")}><Quote className="h-4 w-4" /></Btn>
         <Btn label="Ajouter ou modifier un lien" on={setLink} active={editor.isActive("link")}><LinkIcon className="h-4 w-4" /></Btn>
         <Btn label="Insérer une image par URL" on={addImage}><ImagePlus className="h-4 w-4" /></Btn>
+        <Btn label={uploading ? "Envoi en cours" : "Ajouter une image depuis l’appareil"} on={() => { if (!uploading) imageInput.current?.click(); }}><Upload className="h-4 w-4" /></Btn>
+        <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={uploadInlineImage} />
         <span className="mx-1 h-4 w-px bg-line/20" />
         <Btn label="Annuler" on={() => editor.chain().focus().undo().run()}><Undo className="h-4 w-4" /></Btn>
         <Btn label="Rétablir" on={() => editor.chain().focus().redo().run()}><Redo className="h-4 w-4" /></Btn>
