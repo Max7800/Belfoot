@@ -32,7 +32,7 @@ describe("UEFA official calendar", () => {
     const fixture = { id: "2050921", groupId: "2012763", kickoff: "2027-06-16T16:00:00Z", home: draw[1].teams[3], away: draw[1].teams[2] };
     const settings = { [UEFA_DRAW_SNAPSHOTS_KEY]: { "euro-u21-2027-finals": { groups: draw } }, [UEFA_CALENDARS_KEY]: { "euro-u21-2027-finals": { observedAt: "2026-12-05T14:03:00Z", fixtures: [fixture] } } };
     const found = findUefaOfficialFixture("uefa-euro-u21-2027-finals", fixture.id, settings);
-    expect(found).toMatchObject({ stageLabel: "Groupe B", apiCompetition: "38", season: "2026-2027", groupStage: true });
+    expect(found).toMatchObject({ stageLabel: "Groupe B", apiCompetition: "38", season: "2027-2028", groupStage: true });
     const match = { id: "candidate", kickoff: fixture.kickoff, phase: "Group Stage", home_club_id: "ita", away_club_id: "fin" };
     const clubs = { ita: { name: "Italie U21" }, fin: { name: "Finlande U21" } };
     expect(findLinkedMatch(found, [match], clubs)).toEqual({ status: "linked", id: "candidate" });

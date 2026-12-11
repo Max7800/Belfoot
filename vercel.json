@@ -4,7 +4,8 @@
       "codex/refonte-belges": false,
       "fix/classement-penalty-rate": false,
       "codex/peaufiner-belges": false,
-      "codex/direct-u17-securise": false
+      "codex/direct-u17-securise": false,
+      "codex/euro-u21-saison": false
     }
   }
 }
