@@ -50,7 +50,7 @@ try {
   await page.screenshot({path:"/tmp/belfoot-"+label+"-matchs.png",fullPage:true});
   await page.goto("http://localhost:3000/admin/dashboard",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Vue d'ensemble"}).waitFor({state:"visible",timeout:30000});
-  if(label==="mobile") await page.getByRole("button",{name:"Ouvrir le menu"}).click();
+  if(label==="mobile") await page.getByRole("button",{name:"Ouvrir le menu"}).last().click();
   const search = page.getByPlaceholder("Trouver un réglage…").filter({visible:true}).first();
   await search.fill("fiabilite");
   await page.getByRole("link",{name:"Fiabilité des sources"}).filter({visible:true}).first().waitFor({state:"visible"});
