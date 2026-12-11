@@ -11,7 +11,8 @@
       "codex/euro-places-conditionnelles": false,
       "codex/admin-navigation": false,
       "codex/journees-clubs-belges": false,
-      "codex/belges-vue-ensemble": false
+      "codex/belges-vue-ensemble": false,
+      "codex/test-belges-overview": false
     }
   }
 }
