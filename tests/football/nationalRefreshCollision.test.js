@@ -118,6 +118,21 @@ describe("maintien temporaire d'une compétition internationale", () => {
 });
 
 describe("cron national-refresh — collision persistante", () => {
+  it("réserve le budget d'un job échoué avant de lancer une autre sélection", async () => {
+    state.db = seed();
+    state.db.rows("site_settings")[0].data.football_national_refresh = { reserved_calls: 5 };
+    registerProvider({
+      key: P,
+      async fetchClubById(id) { return { external_id: String(id), name: TEAMS[id], logo_url: null, city: null }; },
+      async fetchNationalTeamMatches(id) { calls[id]++; throw new Error("Échec après début des appels"); },
+      async fetchCurrentSquad() { return []; },
+    });
+    const result = await tick(T0);
+    expect(result.estimatedCalls).toBe(5);
+    expect(result.results).toHaveLength(1);
+    expect(result.results[0].ok).toBe(false);
+    expect(calls[8183] + calls[1777]).toBe(1);
+  });
   it("la sélection en collision n'est pas relancée toutes les 15 min ; les autres sont traitées ; relance à l'intervalle normal", async () => {
     state.db = seed();
 
