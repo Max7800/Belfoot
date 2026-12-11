@@ -31,12 +31,12 @@ async function setup(viewport) {
  });
  return context;
 }
-async function waitServer() { for(let i=0;i<60;i++){ try { const r=await fetch("http://127.0.0.1:3000"); if(r.status<500)return; } catch {} await new Promise(r=>setTimeout(r,1000)); } throw Error("Serveur de test indisponible"); }
+async function waitServer() { for(let i=0;i<60;i++){ try { const r=await fetch("http://localhost:3000"); if(r.status<500)return; } catch {} await new Promise(r=>setTimeout(r,1000)); } throw Error("Serveur de test indisponible"); }
 await waitServer();
 try {
  for (const [label,viewport] of [["ordinateur",{width:1440,height:900}],["mobile",{width:390,height:844}]]) {
   const context = await setup(viewport), page = await context.newPage();
-  await page.goto("http://127.0.0.1:3000/competitions/ligue-conference?tab=matchs",{waitUntil:"domcontentloaded"});
+  await page.goto("http://localhost:3000/competitions/ligue-conference?tab=matchs",{waitUntil:"domcontentloaded"});
   if(label==="mobile") await page.getByRole("button",{name:"Liste",exact:true}).click({timeout:30000});
   const first = page.locator("details").filter({hasText:"Journée 4"}).first();
   await first.waitFor({state:"visible",timeout:30000}).catch(async (error) => { console.log("PAGE:", await page.locator("body").innerText()); await page.screenshot({path:"/tmp/belfoot-echec.png",fullPage:true}); throw error; });
@@ -48,7 +48,7 @@ try {
   await first.locator("summary").click();
   assert.equal(await first.getAttribute("open"),"");
   await page.screenshot({path:"/tmp/belfoot-"+label+"-matchs.png",fullPage:true});
-  await page.goto("http://127.0.0.1:3000/admin/dashboard",{waitUntil:"domcontentloaded"});
+  await page.goto("http://localhost:3000/admin/dashboard",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"Vue d'ensemble"}).waitFor({state:"visible",timeout:30000});
   if(label==="mobile") await page.getByRole("button",{name:"Ouvrir le menu"}).click();
   const search = page.getByPlaceholder("Trouver un réglage…").filter({visible:true}).first();
