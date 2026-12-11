@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseUefaCalendar, syncUefaOfficialCalendar } from "@/modules/football/uefaOfficialCalendarSync";
-import { UEFA_CALENDARS_KEY, validUefaCalendarFixture, findUefaOfficialFixture } from "@/lib/uefaOfficialCalendar";
+import { UEFA_CALENDARS_KEY, validUefaCalendarFixture, findUefaOfficialFixture, uefaCalendarStatus } from "@/lib/uefaOfficialCalendar";
 import { findLinkedMatch } from "@/lib/officialFixtures";
 import { UEFA_DRAW_SNAPSHOTS_KEY } from "@/lib/internationalDrawWatch";
 
@@ -20,6 +20,15 @@ const dbWithDraw = () => ({ settings: { [UEFA_DRAW_SNAPSHOTS_KEY]: { test: { obs
 const response = (rows) => new Response(JSON.stringify(rows), { status: 200 });
 
 describe("UEFA official calendar", () => {
+  it("signale la fraîcheur et les erreurs du calendrier conservé", () => {
+    const observedAt = "2026-12-06T00:00:00Z";
+    expect(uefaCalendarStatus({ observedAt }, now.getTime()).warning).toBeNull();
+    expect(uefaCalendarStatus({ observedAt, error: "offline" }, now.getTime()).warning).toMatch(/erreur/);
+    expect(uefaCalendarStatus({ observedAt, pending: true }, now.getTime()).warning).toMatch(/sans match/);
+    expect(uefaCalendarStatus({ observedAt }, now.getTime() + 72 * 3600000).warning).toMatch(/48 heures/);
+    expect(uefaCalendarStatus({}, now.getTime()).observedAt).toBeNull();
+    expect(uefaCalendarStatus({ observedAt: "2027-01-01T00:00:00Z" }, now.getTime()).warning).toMatch(/indisponible/);
+  });
   it("relie une affiche officielle U21 à la phase de groupes Belfoot sans confusion de tour", () => {
     // Affiche Italie–Finlande et identités issues du calendrier U21 enregistré en production.
     const make = (id, label, values) => ({ id, label, teams: values.map(([teamId, code, name]) => ({ id: teamId, code, name })) });
