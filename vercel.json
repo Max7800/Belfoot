@@ -6,7 +6,8 @@
       "codex/peaufiner-belges": false,
       "codex/direct-u17-securise": false,
       "codex/euro-u21-saison": false,
-      "codex/admin-fiabilite": false
+      "codex/admin-fiabilite": false,
+      "codex/admin-lecture-contributions": false
     }
   }
 }
