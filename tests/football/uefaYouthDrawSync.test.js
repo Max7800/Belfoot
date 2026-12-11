@@ -150,6 +150,8 @@ it("valide séparément la phase finale de l'Euro U21", () => {
   const rows = build().slice(0, 4);
   for (const row of rows) Object.assign(row.group, { roundId: final.round, competitionId: final.uefaCompetition, seasonYear: final.uefaSeason, phase: "TOURNAMENT" });
   expect(parseUefaDraw(rows, final)).toHaveLength(4);
+  expect(selectYouthDrawEvent({ competition: { provider: "apifootball", external_id: "38" }, season: "2027-2028" })?.id).toBe(final.id);
+  expect(selectYouthDrawEvent({ competition: { provider: "apifootball", external_id: "38" }, season: "2026-2027" })).toBeNull();
   rows[0].group.phase = "QUALIFYING";
   expect(() => parseUefaDraw(rows, final)).toThrow();
 });
