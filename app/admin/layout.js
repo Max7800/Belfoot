@@ -16,7 +16,7 @@ const ICONS = {
   palette: Palette, refresh: RefreshCw, settings: Settings, trophy: Trophy, users: Users,
 };
 
-function AdminNavigation({ onNavigate }) {
+function AdminNavigation({ onNavigate, editorialOnly = false }) {
   const pathname = usePathname();
   const activeKey = pathname.split("/").filter(Boolean)[1] || "dashboard";
   const [query, setQuery] = useState("");
@@ -33,17 +33,18 @@ function AdminNavigation({ onNavigate }) {
 
   const sections = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("fr");
-    if (!normalized) return adminSections;
-    return adminSections.map((section) => ({
+    const available = editorialOnly ? adminSections.map((section) => ({ ...section, panels: section.panels.filter((panel) => panel.key === "news") })).filter((section) => section.panels.length) : adminSections;
+    if (!normalized) return available;
+    return available.map((section) => ({
       ...section,
       panels: section.panels.filter((panel) => matchesQuery([panel.label, section.label], normalized)),
     })).filter((section) => section.panels.length);
-  }, [query]);
+  }, [query, editorialOnly]);
 
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-line/10 px-4 pb-4 pt-5">
-        <Link href="/admin/dashboard" onClick={onNavigate} className="flex items-center gap-3">
+        <Link href={editorialOnly ? "/admin/news" : "/admin/dashboard"} onClick={onNavigate} className="flex items-center gap-3">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent text-white"><Shield size={18} /></span>
           <span><b className="block leading-none">Belfoot</b><span className="text-[10px] uppercase tracking-[0.18em] text-muted">Administration</span></span>
         </Link>
@@ -84,11 +85,12 @@ function AdminNavigation({ onNavigate }) {
 }
 
 export default function AdminLayout({ children }) {
-  const { isAdmin, loading, session } = useAuth();
+  const { isAdmin, role, loading, session } = useAuth();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const activeKey = pathname.split("/").filter(Boolean)[1] || "dashboard";
   const current = adminPanelIndex[activeKey];
+  const editorialOnly = ["writer", "reviewer"].includes(role);
 
   useEffect(() => { setMobileOpen(false); }, [pathname]);
 
@@ -101,14 +103,14 @@ export default function AdminLayout({ children }) {
       {mobileOpen && <button type="button" aria-label="Fermer le menu" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-40 bg-black/65 lg:hidden" />}
       <aside className={`fixed inset-y-0 left-0 z-50 w-[min(86vw,280px)] border-r border-line/10 bg-surface2 shadow-2xl transition-transform lg:w-64 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <button type="button" onClick={() => setMobileOpen(false)} aria-label="Fermer" className="absolute right-3 top-4 grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-surface lg:hidden"><X size={17} /></button>
-        <AdminNavigation onNavigate={() => setMobileOpen(false)} />
+        <AdminNavigation editorialOnly={editorialOnly} onNavigate={() => setMobileOpen(false)} />
       </aside>
       <main className="lg:pl-64">
         <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
           <div className="mb-5 hidden items-center gap-2 text-xs text-muted lg:flex"><span>Administration</span><span>/</span><span>{current?.section || "—"}</span><span>/</span><span className="text-content">{current?.label || activeKey}</span></div>
           {loading ? <p className="text-muted">Chargement…</p>
             : !session ? <p className="rounded-xl border border-line/10 bg-surface p-5 text-muted">Connexion requise.</p>
-            : !isAdmin ? <p className="rounded-xl border border-line/10 bg-surface p-5 text-muted">Accès réservé aux administrateurs.</p>
+            : !isAdmin && !(editorialOnly && activeKey === "news") ? <p className="rounded-xl border border-line/10 bg-surface p-5 text-muted">Accès réservé aux personnes autorisées.</p>
             : children}
         </div>
       </main>
