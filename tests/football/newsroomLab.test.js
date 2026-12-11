@@ -44,4 +44,25 @@ describe("laboratoire rédactionnel", () => {
     const result = await compareNewsroomModels(input, { key: "test", charter: "charte", fetcher });
     expect(result.every((entry) => !entry.ok && entry.error.includes("aucun texte"))).toBe(true);
   });
+  it("identifie une limite OpenRouter ou fournisseur sans afficher la réponse brute", async () => {
+    const fetcher = vi.fn(async (url, opts) => {
+      if (url.endsWith("/models")) return Response.json(catalog);
+      const { model } = JSON.parse(opts.body);
+      const source = model === input.models[0] ? "openrouter_free_tier_per_minute" : "upstream_provider_shared_pool";
+      return Response.json({ error: { metadata: { limit_source: source }, message: "secret interne" } }, { status: 429 });
+    });
+    const result = await compareNewsroomModels(input, { key: "test", charter: "charte", fetcher });
+    expect(result[0].error).toContain("par minute");
+    expect(result[1].error).toContain("fournisseur");
+    expect(JSON.stringify(result)).not.toContain("secret interne");
+  });
+  it("refuse une génération filtrée ou interrompue par une erreur fournisseur", async () => {
+    const fetcher = vi.fn(async (url, opts) => {
+      if (url.endsWith("/models")) return Response.json(catalog);
+      const { model } = JSON.parse(opts.body);
+      return Response.json({ choices: [{ finish_reason: model === input.models[0] ? "content_filter" : "error", message: { content: "Texte incomplet" } }] });
+    });
+    const result = await compareNewsroomModels(input, { key: "test", charter: "charte", fetcher });
+    expect(result.every((entry) => !entry.ok && !entry.article)).toBe(true);
+  });
 });
