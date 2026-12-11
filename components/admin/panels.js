@@ -23,6 +23,7 @@ import { healthItems, historyRows, resumableRuns, syncSections } from "@/lib/adm
 import { EXTRA_HISTORY_TARGETS } from "@/lib/divisionHistoryTargets";
 import RbfaSelectionPreview from "./RbfaSelectionPreview";
 import ProtectedCoaches from "./ProtectedCoaches";
+import { removeReportedPost, resolveReport } from "@/lib/adminReports";
 
 // Écriture sûre de site_settings (lib/siteSettings.js) : ne remplace que les
 // clés données, sans effacer une écriture concurrente (cron, job, autre onglet).
@@ -65,24 +66,42 @@ export function ProfilesPanel() {
 export function ReportsPanel() {
   const [rows, setRows] = useState([]);
   const [posts, setPosts] = useState({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(null);
+  const [loading, setLoading] = useState(true);
   const load = async () => {
-    const { data } = await supabase.from("reports").select("*").eq("status", "open").order("created_at", { ascending: false });
-    const list = data || [];
-    setRows(list);
-    const postIds = list.filter((r) => r.target_type === "forum_post").map((r) => r.target_id);
-    if (postIds.length) {
-      const { data: pdata } = await supabase.from("forum_posts").select("id,body,topic_id,author_name").in("id", postIds);
-      setPosts(Object.fromEntries((pdata || []).map((p) => [p.id, p])));
-    } else setPosts({});
+    setLoading(true);
+    try {
+      const { data, error: readError } = await supabase.from("reports").select("*").eq("status", "open").order("created_at", { ascending: false });
+      if (readError) throw readError;
+      const list = data || [];
+      const postIds = list.filter((r) => r.target_type === "forum_post").map((r) => r.target_id);
+      let nextPosts = {};
+      if (postIds.length) {
+        const { data: pdata, error: postError } = await supabase.from("forum_posts").select("id,body,topic_id,author_name").in("id", postIds);
+        if (postError) throw postError;
+        nextPosts = Object.fromEntries((pdata || []).map((p) => [p.id, p]));
+      }
+      setRows(list); setPosts(nextPosts);
+    } catch (e) { setError(`Lecture des signalements impossible : ${e.message || "erreur inconnue"}`); }
+    finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
-  const act = async (r, status) => { await supabase.from("reports").update({ status }).eq("id", r.id); load(); };
+  const act = async (r, status) => {
+    setBusy(r.id); setError("");
+    try { await resolveReport(supabase, r, status); await load(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(null); }
+  };
   const removePost = async (r) => {
     if (!confirm("Supprimer le message signalé ?")) return;
-    await supabase.from("forum_posts").update({ deleted_at: new Date().toISOString() }).eq("id", r.target_id);
-    await act(r, "resolved");
+    setBusy(r.id); setError("");
+    try { await removeReportedPost(supabase, r); await load(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(null); }
   };
   return (<div><h2 className="mb-4 text-lg font-bold">Signalements <span className="text-sm font-normal text-muted">({rows.length})</span></h2>
+    {error && <p role="alert" className="mb-3 rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
     <div className="divide-y divide-line/10 rounded-xl border border-line/10">
       {rows.map((r) => {
         const post = r.target_type === "forum_post" ? posts[r.target_id] : null;
@@ -90,22 +109,22 @@ export function ReportsPanel() {
           <div key={r.id} className="p-3 text-sm">
             <div className="flex items-center gap-3">
               <span className="flex-1"><span className="text-xs uppercase tracking-wider text-muted">{r.target_type}</span> · {r.reason || "(sans motif)"}</span>
-              <button onClick={() => act(r, "resolved")} className="text-green-400">Traiter</button>
-              <button onClick={() => act(r, "dismissed")} className="text-muted">Ignorer</button>
+              <button disabled={busy !== null} onClick={() => act(r, "resolved")} className="text-green-400 disabled:opacity-50">Traiter</button>
+              <button disabled={busy !== null} onClick={() => act(r, "dismissed")} className="text-muted disabled:opacity-50">Ignorer</button>
             </div>
             {post && (
               <div className="mt-2 rounded-lg border border-line/10 bg-surface2 p-2">
                 <div className="text-[11px] text-muted">{post.author_name || "Membre"} :</div>
                 <div className="whitespace-pre-wrap text-xs">{(post.body || "").slice(0, 300)}{(post.body || "").length > 300 ? "…" : ""}</div>
                 <a href={`/forum/${post.topic_id}`} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs text-accent hover:underline">Voir dans le sujet ↗</a>
-                <button onClick={() => removePost(r)} className="ml-3 text-xs text-red-300 hover:underline">Supprimer le message</button>
+                <button disabled={busy !== null} onClick={() => removePost(r)} className="ml-3 text-xs text-red-300 hover:underline disabled:opacity-50">Supprimer le message</button>
               </div>
             )}
             {r.target_type === "forum_post" && !post && <div className="mt-1 text-[11px] text-muted">(message introuvable ou déjà supprimé)</div>}
           </div>
         );
       })}
-      {rows.length === 0 && <div className="p-4 text-sm text-muted">Aucun signalement.</div>}
+      {rows.length === 0 && !error && <div className="p-4 text-sm text-muted">{loading ? "Chargement…" : "Aucun signalement."}</div>}
     </div></div>);
 }
 
