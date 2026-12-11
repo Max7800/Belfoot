@@ -22,7 +22,7 @@ import { phaseLabel } from "@/lib/phaseLabels";
 import ClubSeasonWidget from "@/components/football/ClubSeasonWidget";
 import { summarizeClubSeason } from "@/lib/clubSeasonWidget";
 import { nationalTeamPagePath } from "@/lib/nationalCategories";
-import { nextClubFixture } from "@/lib/clubOverview";
+import { nextClubFixture, selectClubSeasonMatches } from "@/lib/clubOverview";
 import { loadClubsForMatches } from "@/lib/publicFootballData";
 import { loadClubRosterData, selectClubRoster } from "@/lib/clubRoster";
 import { clubCompetitionHonours, mergeClubHonours } from "@/lib/competitionHonours";
@@ -42,6 +42,7 @@ export default function ClubPage() {
   const router = useRouter();
   const [club, setClub] = useState(undefined);
   const [matches, setMatches] = useState([]);
+  const [matchSeasons, setMatchSeasons] = useState([]);
   const [clubsMap, setClubsMap] = useState({});
   const [matchClubsError, setMatchClubsError] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(true);
@@ -96,6 +97,7 @@ export default function ClubPage() {
     const { data: seasonRows } = competitionIds.length
       ? await supabase.from("seasons").select("id,competition_id,label").in("competition_id", competitionIds)
       : { data: [] };
+    setMatchSeasons(seasonRows || []);
     const seasonById = new Map((seasonRows || []).map((row) => [row.id, row]));
     const requestedYear = seasonYear(requestedSeason);
     const requestedContext = requestedYear
@@ -148,8 +150,8 @@ export default function ClubPage() {
 
   const selectedSeasonId = sport?.season?.id;
   const requestedYear = seasonYear(requestedSeason);
-  const seasonMatches = selectedSeasonId ? matches.filter((match) => match.season_id === selectedSeasonId) : requestedYear ? [] : matches;
-  const finished = seasonMatches.filter((match) => match.status === "finished");
+  const seasonMatches = selectClubSeasonMatches(matches, matchSeasons, { requestedYear, contextYear: seasonYear(sport?.season?.label), selectedSeasonId });
+  const finished = seasonMatches.filter((match) => match.status === "finished").sort((a, b) => Date.parse(b.kickoff || 0) - Date.parse(a.kickoff || 0));
   const upcoming = seasonMatches.filter((match) => match.status !== "finished").sort((a, b) => new Date(a.kickoff || 0) - new Date(b.kickoff || 0));
   const contextYear = seasonYear(sport?.season?.label);
   const now = new Date();
