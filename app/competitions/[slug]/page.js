@@ -664,7 +664,27 @@ export default function CompetitionPage() {
           {matchView === "calendar" ? <SeasonCalendar matches={phaseMatches} clubs={clubsMap} selectedRound={round} onRoundChange={setRound} /> : <>
             {rounds.length > 1 && <select value={round} onChange={(event) => setRound(event.target.value)} className="mb-4 w-full rounded-xl border border-line/10 bg-surface px-3 py-2 text-sm sm:hidden"><option value="all">{L("filter.allRounds", "Toutes les journées")}</option>{rounds.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}</select>}
             {rounds.length > 1 && <div className="mb-4 hidden flex-wrap gap-1 sm:flex"><button onClick={() => setRound("all")} className={`rounded-full border px-3 py-1 text-xs ${round === "all" ? "border-accent bg-accent/10 text-accent" : "border-line/20 text-muted"}`}>{L("filter.all", "Tout")}</button>{rounds.map((r) => <button key={r.key} onClick={() => setRound(r.key)} className={`rounded-full border px-3 py-1 text-xs ${round === r.key ? "border-accent bg-accent/10 text-accent" : "border-line/20 text-muted"}`}>{r.num != null ? `J${r.num}` : r.label}</button>)}</div>}
-            {grouped.map((g) => { const ds = g.items.map((m) => m.kickoff).filter(Boolean).sort(); const range = ds.length ? new Date(ds[0]).toLocaleDateString("fr-BE", { day: "numeric", month: "short" }) + (ds[0].slice(0, 10) !== ds[ds.length - 1].slice(0, 10) ? " – " + new Date(ds[ds.length - 1]).toLocaleDateString("fr-BE", { day: "numeric", month: "short" }) : "") : ""; return (<div key={g.label} className="mb-5"><div className="mb-2 flex items-baseline gap-2"><span className="text-xs font-bold uppercase tracking-wider text-muted">{g.label}</span>{range && <span className="text-[11px] text-muted/60">{range}</span>}</div><div className="space-y-2">{g.items.map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} />)}</div></div>); })}
+            {grouped.map((g) => {
+              const ds = g.items.map((m) => m.kickoff).filter(Boolean).sort();
+              const range = ds.length ? new Date(ds[0]).toLocaleDateString("fr-BE", { day: "numeric", month: "short" }) + (ds[0].slice(0, 10) !== ds[ds.length - 1].slice(0, 10) ? " – " + new Date(ds[ds.length - 1]).toLocaleDateString("fr-BE", { day: "numeric", month: "short" }) : "") : "";
+              return (
+                <details key={g.label} open className="group/round mb-5">
+                  <summary className="mb-2 flex cursor-pointer list-none items-baseline gap-2 rounded-lg py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+                    <span aria-hidden="true" className="text-muted transition-transform group-open/round:rotate-90">▶</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted">{g.label}</span>
+                    {range && <span className="text-[11px] text-muted/60">{range}</span>}
+                    <span className="ml-auto text-[11px] text-muted">{g.items.length} match{g.items.length > 1 ? "s" : ""}</span>
+                  </summary>
+                  <div className="space-y-2">{g.items.map((m) => {
+                    const belgian = europeanClubCompetition && [m.home_club_id, m.away_club_id].some((id) => isBelgianClubCountry(clubsMap[id]?.ext?.country));
+                    return <div key={m.id} className={belgian ? "rounded-xl border-l-4 border-amber-400 bg-amber-400/10 pl-1" : undefined}>
+                      {belgian && <div className="px-2 pt-1 text-[10px] font-bold uppercase tracking-wider text-amber-300">Club belge</div>}
+                      <MatchRow m={m} clubs={clubsMap} href={`/matchs/${m.id}`} />
+                    </div>;
+                  })}</div>
+                </details>
+              );
+            })}
             {shownMatches.length === 0 && <p className="text-muted">{L("empty.matches", "Aucun match.")}</p>}
           </>}
         </div>

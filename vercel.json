@@ -9,7 +9,8 @@
       "codex/admin-fiabilite": false,
       "codex/admin-lecture-contributions": false,
       "codex/euro-places-conditionnelles": false,
-      "codex/admin-navigation": false
+      "codex/admin-navigation": false,
+      "codex/journees-clubs-belges": false
     }
   }
 }
