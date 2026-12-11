@@ -26,6 +26,7 @@ import StandingMovement from "@/components/football/StandingMovement";
 import { canLoadCompetitionSeason, competitionTabLoading, loadCompetitionMatchesStage } from "@/lib/competitionMatchesStage";
 import { isMatchOver } from "@/lib/matchStatus";
 import { knockoutOverview } from "@/lib/knockoutOverview";
+import { isBelgianClubCountry, isBelgianClubMatch, prioritizeBelgianMatches } from "@/lib/belgianMatchPriority";
 import { isSeasonOver, nextMatchday, upcomingMatches } from "@/lib/matchdays";
 import { competitionPhases, currentInternationalKnockoutPhase, formatCompetitionName, getCompetitionType, isEuropeanClubCompetition, isKnockoutPhase } from "@/lib/competitionType";
 import { competitionPath, resolveCompetitionRoute } from "@/lib/competitionRoutes";
@@ -59,7 +60,6 @@ const VARIANTS = {
   topassist: { border: "border-red-500/50", glow: "shadow-[0_0_34px_-12px_rgba(239,68,68,0.45)]", grad: "from-red-500/10", accent: "#ef4444", wm: "boot", icon: "👟" },
   cleansheet: { border: "border-sky-400/50", glow: "shadow-[0_0_34px_-12px_rgba(56,189,248,0.45)]", grad: "from-sky-400/10", accent: "#38bdf8", wm: "glove", icon: "🧤" },
 };
-const isBelgianClubCountry = (value) => ["belgium", "belgique"].includes(String(value || "").trim().toLowerCase());
 function seasonKey(value) { return (String(value || "").match(/\d{4}/) || [String(value || "")])[0]; }
 function clubForm(ms, clubId) {
   const rel = ms.filter((m) => m.home_score != null && (m.home_club_id === clubId || m.away_club_id === clubId)).sort((a, b) => new Date(b.kickoff) - new Date(a.kickoff)).slice(0, 5).reverse();
@@ -386,14 +386,25 @@ export default function CompetitionPage() {
   // Journée en cours → journée complète suivante ; reports, annulations et
   // directs bloqués ne retiennent jamais la carte (règle dans lib/matchdays.js).
   const nowMs = Date.now();
-  const knockout = phaseIsKnockout ? knockoutOverview(phaseMatches, nowMs) : null;
+  const prioritizeOverview = (rows) => prioritizeBelgianMatches(rows, clubsMap, europeanClubCompetition);
+  const knockout = phaseIsKnockout ? knockoutOverview(phaseMatches, nowMs, prioritizeOverview) : null;
   const nextDay = nextMatchday(phaseMatches, nowMs);
   const nextRound = nextDay ? nextDay.round : Infinity;
   const upcoming = nextDay ? nextDay.matches : upcomingMatches(seasonMatches, nowMs);
+  const overviewResults = prioritizeOverview(knockout ? knockout.results : lastResults);
+  const overviewUpcoming = prioritizeOverview(knockout ? knockout.upcoming : upcoming);
   const allFinished = isSeasonOver(seasonMatches, nowMs);
 
   const clubHref = (id) => `/clubs/${id}?season=${encodeURIComponent(seasonLabel)}`;
   const ClubChip = ({ id }) => <Link href={clubHref(id)} className="inline-flex min-w-0 items-center gap-2 hover:text-accent">{clubsMap[id]?.logo_url && <img src={clubsMap[id].logo_url} className="h-5 w-5 shrink-0 object-contain" alt="" />}<span className="truncate">{clubName(id)}</span></Link>;
+
+  const OverviewMatch = ({ match }) => {
+    const belgian = europeanClubCompetition && isBelgianClubMatch(match, clubsMap);
+    return <div className={belgian ? "rounded-xl border-l-2 border-amber-400 pl-1" : undefined}>
+      {belgian && <span className="sr-only">Match d’un club belge</span>}
+      <MatchRow m={match} clubs={clubsMap} href={`/matchs/${match.id}`} compact />
+    </div>;
+  };
 
   const Card = ({ title, onSee, children, bgKey, className = "" }) => {
     const t = bgKey ? tiles(bgKey) : null;
@@ -602,10 +613,10 @@ export default function CompetitionPage() {
               </Card>
             )}
             <Card title={phaseIsKnockout ? `${knockout.live.length ? "En direct et résultats" : L("comp.results", "Résultats")} — ${phaseLabel(curPhase) || L("cup.round", "Tour")}` : (lastRound >= 0 ? `${L("comp.results", "Résultats")} — ${L("comp.round", "Journée")} ${lastRound}` : L("comp.results", "Derniers résultats"))} onSee={() => setTab("matchs")}>
-              <div className="space-y-1.5">{(knockout ? knockout.results : lastResults).map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}{(knockout ? knockout.results : lastResults).length === 0 && <p className="text-sm text-muted">Aucun résultat pour ce tour pour le moment.</p>}</div>
+              <div className="space-y-1.5">{overviewResults.map((m) => <OverviewMatch key={m.id} match={m} />)}{overviewResults.length === 0 && <p className="text-sm text-muted">Aucun résultat pour ce tour pour le moment.</p>}</div>
             </Card>
             <Card title={!phaseIsKnockout && Number.isFinite(nextRound) ? `${L("comp.upcoming", "Prochaine journée")} — J${nextRound}` : L("comp.upcoming", "Prochains matchs")} onSee={() => setTab("matchs")} bgKey="upcoming">
-              {(knockout ? knockout.upcoming : upcoming).length ? <div className="space-y-1.5">{(knockout ? knockout.upcoming : upcoming).map((m) => <MatchRow key={m.id} m={m} clubs={clubsMap} href={`/matchs/${m.id}`} compact />)}</div>
+              {overviewUpcoming.length ? <div className="space-y-1.5">{overviewUpcoming.map((m) => <OverviewMatch key={m.id} match={m} />)}</div>
                 : <div className="flex flex-col items-center gap-2 py-10 text-muted"><Calendar className="h-6 w-6" /><span className="text-sm">{allFinished ? L("empty.season", "Saison terminée") : L("empty.upcoming", "Aucun match à venir")}</span></div>}
             </Card>
           </div>
