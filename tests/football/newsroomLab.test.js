@@ -26,11 +26,22 @@ describe("laboratoire rédactionnel", () => {
     expect(result.map((entry) => entry.article)).toEqual(["Article author/model-a:free", "Article author/model-b:free"]);
     const calls = fetcher.mock.calls.slice(1).map(([, opts]) => JSON.parse(opts.body));
     expect(calls[0].messages).toEqual(calls[1].messages);
-    expect(calls.every((call) => call.max_tokens === 1100)).toBe(true);
+    expect(calls.every((call) => call.max_tokens === 2200)).toBe(true);
   });
   it("n'affiche pas de réponse inventée quand un fournisseur échoue", async () => {
     const fetcher = vi.fn(async (url) => url.endsWith("/models") ? Response.json(catalog) : new Response("error", { status: 429 }));
     const result = await compareNewsroomModels(input, { key: "test", charter: "charte", fetcher });
     expect(result.every((entry) => !entry.ok && !entry.article)).toBe(true);
+    expect(result[0].error).toContain("429");
+  });
+  it("signale une génération interrompue sans présenter un texte partiel comme terminé", async () => {
+    const fetcher = vi.fn(async (url) => url.endsWith("/models") ? Response.json(catalog) : Response.json({ choices: [{ finish_reason: "length", message: { content: "Texte tronqué" } }] }));
+    const result = await compareNewsroomModels(input, { key: "test", charter: "charte", fetcher });
+    expect(result.every((entry) => !entry.ok && !entry.article && entry.error.includes("interrompue"))).toBe(true);
+  });
+  it("distingue une réponse vide d'une génération interrompue", async () => {
+    const fetcher = vi.fn(async (url) => url.endsWith("/models") ? Response.json(catalog) : Response.json({ choices: [{ finish_reason: "stop", message: { content: "" } }] }));
+    const result = await compareNewsroomModels(input, { key: "test", charter: "charte", fetcher });
+    expect(result.every((entry) => !entry.ok && entry.error.includes("aucun texte"))).toBe(true);
   });
 });
