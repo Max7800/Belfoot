@@ -50,8 +50,8 @@ try {
   await page.screenshot({path:"/tmp/belfoot-"+label+"-club.png",fullPage:true});
   await page.goto("http://localhost:3000/competitions/international-38?tab=classement",{waitUntil:"domcontentloaded"});
   await page.getByRole("heading",{name:"EURO U21 2027 · tirage officiel"}).waitFor({state:"visible",timeout:30000});
-  const groupA=page.locator("section").filter({has:page.getByRole("heading",{name:"Groupe A",exact:true})}).first();
-  const groupD=page.locator("section").filter({has:page.getByRole("heading",{name:"Groupe D",exact:true})}).first();
+  const groupA=page.locator("section").filter({has:page.getByRole("heading",{name:"Groupe A",exact:true})}).last();
+  const groupD=page.locator("section").filter({has:page.getByRole("heading",{name:"Groupe D",exact:true})}).last();
   assert.equal(await groupA.locator("li").count(),4);
   assert.equal(await groupD.locator("li").count(),4);
   assert.equal(await groupD.getByText("Belgique",{exact:true}).count(),1);
