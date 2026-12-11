@@ -1,0 +1,36 @@
+name: Controle isole des ecrans
+on:
+  push:
+    branches:
+      - codex/controle-ecrans-local
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://fake.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: fake-public-key
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - name: Demarrer le site de test
+        run: npm run dev > /tmp/belfoot-dev.log 2>&1 &
+      - name: Tester sur ordinateur et mobile avec donnees fictives
+        run: node scripts/controle-ecrans-local.mjs
+      - name: Journal en cas d'erreur
+        if: failure()
+        run: cat /tmp/belfoot-dev.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controle-ecrans
+          path: /tmp/belfoot-*.png
+          if-no-files-found: ignore

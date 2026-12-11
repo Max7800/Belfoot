@@ -10,7 +10,8 @@
       "codex/admin-lecture-contributions": false,
       "codex/euro-places-conditionnelles": false,
       "codex/admin-navigation": false,
-      "codex/controle-visuel-temporaire": true
+      "codex/controle-visuel-temporaire": true,
+      "codex/controle-ecrans-local": false
     }
   }
 }
