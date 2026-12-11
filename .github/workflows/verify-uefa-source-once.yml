@@ -1,0 +1,18 @@
+name: Verification ponctuelle source UEFA
+on:
+  push:
+    branches:
+      - codex/verifier-source-uefa
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Lire la source officielle et verifier le parseur
+        run: node scripts/verify-uefa-source-once.mjs
