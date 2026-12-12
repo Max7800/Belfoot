@@ -36,4 +36,28 @@ describe("reprise des effectifs européens", () => {
     await syncSquads(db, competition, { season: "2026-2027", optimizeEuropeanSquads: true, europeBaselineAt: "2026-11-27T00:00:00Z", clubBatchSize: 1 });
     expect(calls).toEqual(["a"]);
   });
+  it("réutilise les stats à jour de la phase de ligue et rattrape celles d'avant le dernier match", async () => {
+    const calls = [];
+    registerProvider({ key: "unchanged-main", async fetchSquadPlayers(club) { calls.push(club.external_id); return []; } });
+    const competition = { id: "comp", name: "Europa", provider: "unchanged-main", external_id: "3" };
+    const clubs = ["a", "b", "c", "d"].map((id) => ({ id, source: competition.provider, external_id: id,
+      ext: { country: id === "d" ? "Belgium" : "France" } }));
+    const db = createFakeSupabase({
+      clubs, seasons: [{ id: "season", competition_id: "comp", label: "2026-2027" }],
+      matches: [["a", "b"], ["c", "d"]].map(([home, away]) => ({ competition_id: "comp", season_id: "season",
+        phase: "League Stage", status: "finished", kickoff: "2026-12-01T20:00:00Z", home_club_id: home, away_club_id: away })),
+      player_season_stats: [
+        { id: "a", club_id: "a", synced_at: "2026-12-03T00:00:00Z" },
+        { id: "b", club_id: "b", synced_at: "2026-11-29T00:00:00Z" },
+        { id: "d", club_id: "d", synced_at: "2026-12-03T00:00:00Z" },
+      ].map((row) => ({ ...row, competition_id: "comp", season_id: "season" })),
+    });
+    const ctx = { season: "2026-2027", optimizeEuropeanSquads: true, incrementalEuropeanMain: true,
+      europeBaselineAt: "2026-11-27T00:00:00Z", clubBatchSize: 4 };
+    expect((await syncSquads(db, competition, ctx)).progress).toMatchObject({ current: 4, total: 4 });
+    expect(calls).toEqual(["b", "c", "d"]);
+    calls.length = 0;
+    await syncSquads(db, competition, { ...ctx, europeChangedClubIds: ["a"] });
+    expect(calls).toEqual(["a", "b", "c", "d"]);
+  });
 });
