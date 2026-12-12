@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { ArrowRight, Radio } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isMatchLive } from "@/lib/matchStatus";
+import { isMatchFinished, isMatchLive } from "@/lib/matchStatus";
 import { supabase } from "@/lib/supabaseClient";
-import { dayWindow, homeDefaultDay, matchesByDay, ribbonViewLabel } from "@/lib/liveDays";
+import { dayWindow, homeDefaultDay, localDayKey, matchesByDay, ribbonViewLabel } from "@/lib/liveDays";
 import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
 import { ScoreRow, isBelgiumTeam } from "./ScoreLine";
 
@@ -14,8 +14,14 @@ import { ScoreRow, isBelgiumTeam } from "./ScoreLine";
 // autres matchs », sans notion de jour). Vue par défaut : lib/liveDays.js (homeDefaultDay).
 const DAYS_BACK = 2;
 const DAYS_AHEAD = 7;
+const MATCH_FIELDS = "id,competition_id,home_club_id,away_club_id,kickoff,status,minute,home_score,away_score,ext";
+const weekday = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "Europe/Brussels" });
 
-export default function LiveScoreRibbon({ config = {}, competitions = [], clubs: knownClubs = {}, followedClubIds = [] }) {
+function matchStatusIsUpcoming(match, now) {
+  return match.status === "scheduled" && Date.parse(match.kickoff) > now.getTime();
+}
+
+export default function LiveScoreRibbon({ config = {}, competitions = [], clubs: knownClubs = {}, followedClubIds = [], onMatchContext }) {
   const [matches, setMatches] = useState([]);
   const [extraClubs, setExtraClubs] = useState({});
   const [latestEvents, setLatestEvents] = useState({});
@@ -34,8 +40,8 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
     if (!ids.length) { setLoading(false); return; }
     const { start, end } = dayWindow(new Date(), DAYS_BACK, DAYS_AHEAD);
     const [windowResult, liveResult] = await Promise.all([
-      supabase.from("matches").select("*").in("competition_id", ids).gte("kickoff", start.toISOString()).lt("kickoff", end.toISOString()).order("kickoff", { ascending: true }),
-      supabase.from("matches").select("*").in("competition_id", ids).eq("status", "live"),
+      supabase.from("matches").select(MATCH_FIELDS).in("competition_id", ids).gte("kickoff", start.toISOString()).lt("kickoff", end.toISOString()).order("kickoff", { ascending: true }),
+      supabase.from("matches").select(MATCH_FIELDS).in("competition_id", ids).eq("status", "live"),
     ]);
     const merged = [...new Map([...(windowResult.data || []), ...(liveResult.data || [])].map((match) => [match.id, match])).values()];
     loadedIds.current = new Set(merged.map((match) => match.id));
@@ -81,40 +87,50 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
   }, [clubs, competitionMap, followed]);
 
   const view = loading ? null : homeDefaultDay(matches, new Date());
-  const pool = view === "live" ? matches.filter(isMatchLive) : (matchesByDay(matches)[view] || []);
+  const days = matchesByDay(matches);
+  const now = new Date();
+  const today = days[localDayKey(now)] || [];
+  const pool = view === "live" ? matches.filter(isMatchLive) : (days[view] || []);
+  const live = view === "live";
+  const results = today.some(isMatchFinished) && !today.some((match) => matchStatusIsUpcoming(match, now));
+  const quiet = today.length === 0;
+  const international = today.length > 0 && today.every((match) => competitionMap[match.competition_id]?.competition_scope === "international");
+  const monday = weekday.format(now) === "Mon";
+  useEffect(() => {
+    if (!loading) onMatchContext?.({ live, results, quiet, international, monday, now: Date.now() });
+  }, [loading, live, results, quiet, international, monday, onMatchContext]);
   const competitionIds = [...new Set(pool.map((match) => match.competition_id))];
   const selection = selectedCompetition === "all" || competitionIds.includes(selectedCompetition) ? selectedCompetition : "all";
   const filtered = selection === "all" ? pool : pool.filter((match) => match.competition_id === selection);
   const shown = [...filtered].sort((a, b) => Number(Boolean(followedSide(b))) - Number(Boolean(followedSide(a))) || new Date(a.kickoff || 0) - new Date(b.kickoff || 0)).slice(0, maxMatches);
-  const groups = [...shown.reduce((map, match) => {
-    const group = map.get(match.competition_id) || [];
-    group.push(match);
-    map.set(match.competition_id, group);
-    return map;
-  }, new Map()).entries()];
-  const liveCount = matches.filter(isMatchLive).length;
+  const liveCount = live ? pool.length : 0;
   if (!loading && !shown.length && config.empty_mode === "hide") return null;
+  const heading = config.label && config.label !== "Scores en direct" ? config.label : "Les matchs du jour";
+  const label = view === localDayKey(now) && today.length
+    ? results ? "Résultats" : today.some(isMatchFinished) ? "Aujourd’hui" : "Programme"
+    : view ? ribbonViewLabel(view, now) : null;
 
-  return <section className="overflow-hidden rounded-3xl border shadow-[0_24px_70px_-48px_rgba(239,68,68,.75)]" style={{ backgroundColor: config.background_color || "#101a2d", borderColor: config.border_color || "#7f1d2d" }}>
-    <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
-      <span className={`relative flex h-2.5 w-2.5 shrink-0 rounded-full ${liveCount ? "bg-red-500" : "bg-white/35"}`}>{liveCount > 0 && <span className="absolute inset-0 animate-ping rounded-full bg-red-400 opacity-60" />}</span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><h2 className="truncate text-sm font-black text-white sm:text-base">{config.label || "Scores en direct"}</h2>{view && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${view === "live" ? "bg-red-500/20 text-red-200" : "bg-white/10 text-white/75"}`}>{ribbonViewLabel(view)}</span>}</div>
-        {config.subtitle && <p className="hidden truncate text-[11px] text-white/55 sm:block">{config.subtitle}</p>}
+  return <section data-force-dark={live ? "" : undefined} className={`min-w-0 overflow-hidden rounded-2xl border text-content ${live ? "border-red-400/55 bg-[#181421]" : "border-line/15 bg-surface"}`}
+    style={live ? { backgroundColor: config.background_color, borderColor: config.border_color } : undefined}>
+    <div className="flex items-center gap-2.5 border-b border-line/15 px-3 py-2.5">
+      <Radio aria-hidden size={16} className={liveCount ? "shrink-0 text-red-400" : "shrink-0 text-muted"} />
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+        <h2 className="text-sm font-black">{heading}</h2>
+        {label && <span className={`text-[10px] font-bold ${live ? "text-red-300" : "text-muted"}`}>{label}</span>}
       </div>
-      <Link href="/direct" className="flex shrink-0 items-center gap-1 text-[11px] font-black text-white hover:text-red-200">{config.action || "Voir tout le direct"}<ArrowRight size={13} /></Link>
+      <Link href="/direct" prefetch={false} aria-label={config.action || "Voir tout le direct"} className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-muted hover:text-content">Tout voir<ArrowRight size={13} /></Link>
     </div>
-    {loading ? <div className="grid gap-2 p-3 sm:p-4 lg:grid-cols-2">{[0, 1, 2, 3].map((item) => <div key={item} className="h-14 animate-pulse rounded-xl bg-white/5" />)}</div>
-      : shown.length ? <div className="p-3 sm:p-4">
-        {competitionIds.length > 1 && <div role="group" aria-label="Filtrer les matchs par compétition" className="mb-3 flex gap-2 overflow-x-auto pb-2">
-          {[{ id: "all", name: "Tous", count: pool.length }, ...competitionIds.map((id) => ({ id, name: competitionMap[id]?.name || "Compétition", count: pool.filter((match) => match.competition_id === id).length }))].map((item) => <button key={item.id} type="button" aria-pressed={selection === item.id} onClick={() => setSelectedCompetition(item.id)} className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold ${selection === item.id ? "border-red-400 bg-red-500/25 text-white" : "border-white/15 text-white/70 hover:text-white"}`}>{item.name} <span className="opacity-70">{item.count}</span></button>)}
+    {loading ? <div className="h-20 animate-pulse bg-white/5" />
+      : shown.length ? <div className="p-2.5">
+        {competitionIds.length > 1 && <div role="group" aria-label="Filtrer les matchs par compétition" className="mb-1.5 flex gap-1.5 overflow-x-auto pb-1.5">
+          {[{ id: "all", name: "Tous", count: pool.length }, ...competitionIds.map((id) => ({ id, name: competitionMap[id]?.name || "Compétition", count: pool.filter((match) => match.competition_id === id).length }))].map((item) => <button key={item.id} type="button" aria-pressed={selection === item.id} onClick={() => setSelectedCompetition(item.id)} className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold ${selection === item.id ? "border-accent/70 bg-accent/15 text-content" : "border-line/15 text-muted hover:text-content"}`}>{item.name} <span className="opacity-70">{item.count}</span></button>)}
         </div>}
-        <div tabIndex={0} aria-label="Liste des matchs, défilable" className="max-h-96 space-y-2 overflow-y-auto">{groups.map(([id, group]) => <div key={id} className="overflow-hidden rounded-2xl border border-white/10 bg-black/15">
-          <div className="border-b border-white/10 px-3 py-2 text-xs font-bold text-white/75">{competitionMap[id]?.name || "Compétition"}</div>
-          <div className="divide-y divide-white/10">{group.map((match) => <ScoreRow key={match.id} match={match} clubs={clubs} competition={competitionMap[match.competition_id]} highlighted={Boolean(followedSide(match))} latestEvent={latestEvents[match.id]} />)}</div>
-        </div>)}</div>
-        {filtered.length > shown.length && <Link href="/direct" className="mt-2 flex items-center justify-center gap-1 rounded-xl border border-dashed border-white/15 py-2 text-xs font-bold text-white/70 hover:border-white/30 hover:text-white">Voir les {filtered.length - shown.length} autres matchs<ArrowRight size={12} /></Link>}
+        <div tabIndex={0} aria-label="Liste des matchs, défilable" className="flex snap-x gap-2 overflow-x-auto overscroll-x-contain pb-2 lg:grid lg:max-h-80 lg:snap-none lg:overflow-x-hidden lg:overflow-y-auto lg:pb-0">
+          {shown.map((match) => <div key={match.id} className="w-[10.75rem] shrink-0 snap-start overflow-hidden rounded-xl border border-line/15 bg-bg/45 lg:w-auto">
+            <ScoreRow match={match} clubs={clubs} competition={competitionMap[match.competition_id]} highlighted={Boolean(followedSide(match))} latestEvent={latestEvents[match.id]} />
+          </div>)}
+        </div>
       </div>
-        : <div className="flex min-h-28 items-center justify-center gap-2 p-4 text-sm font-semibold text-white/60"><Radio size={16} />Aucun match programmé pour le moment.</div>}
+        : <p className="p-3 text-xs text-muted">Aucun match programmé pour le moment.</p>}
   </section>;
 }

@@ -127,7 +127,7 @@ describe("actualisation en direct — câblage des pages (même mécanisme parto
     const classement = read("app/classement/page.js");
     expect(classement).toMatch(/computeStandings\(phaseMatches\.filter\(\(m\) => isMatchOver\(m\)\)\)/);
     expect(classement).toMatch(/phaseGroups\(comp, activeSeason\?\.label, phaseMatches, clubs\)/);
-    const home = read("app/page.js");
+    const home = read("app/HomeClient.js");
     expect(home).toMatch(/seasonScopedMatches\(competitionSeasons, /);
     expect(home).toMatch(/if \(!activeSeason && competitionSeasons\.length\) return Promise\.resolve\(\{ data: \[\] \}\)/);
     expect(home).toMatch(/phaseGroups\(competition, activeSeason\?\.label, displayMatches, data\.clubs\)/);
@@ -241,7 +241,7 @@ describe("JSX des pages modifiées — aucun code rendu comme du texte", () => {
         else if (value && typeof value === "object" && value.type) walk(value);
       }
     };
-    for (const file of ["app/competitions/[slug]/page.js", "app/classement/page.js", "app/matchs/page.js", "app/page.js", "components/football/GroupStandings.js", "components/football/SeasonNotice.js"]) {
+    for (const file of ["app/competitions/[slug]/page.js", "app/classement/page.js", "app/matchs/page.js", "app/HomeClient.js", "components/football/GroupStandings.js", "components/football/SeasonNotice.js"]) {
       walk(espree.parse(fs.readFileSync(file, "utf8"), { ecmaVersion: "latest", sourceType: "module", ecmaFeatures: { jsx: true } }));
     }
     const leaked = texts.filter((text) => /groupTables|groups\.length|standings|\.length \?|^\($|^\)$|^:$/.test(text));

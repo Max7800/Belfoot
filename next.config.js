@@ -25,8 +25,16 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
 ];
 
+const imageHost = process.env.NEXT_PUBLIC_SUPABASE_URL
+  ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname : null;
+
 const nextConfig = {
   reactStrictMode: true,
+  images: {
+    remotePatterns: imageHost ? [
+      { protocol: "https", hostname: imageHost, port: "", pathname: "/storage/v1/object/public/**", search: "" },
+    ] : [],
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

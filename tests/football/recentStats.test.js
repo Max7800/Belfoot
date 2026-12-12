@@ -17,7 +17,7 @@ describe("statistiques des saisons récentes seulement", () => {
     expect(await loadPlayerStatsForPlayers(db, ["p1", "p2"])).toHaveLength(5);
   });
   it("accueil : saison en cours, lue en même temps que les matchs ; page Belges : en cours et précédente", () => {
-    const home = fs.readFileSync("app/page.js", "utf8");
+    const home = fs.readFileSync("app/HomeClient.js", "utf8");
     expect(home).toContain("{ sinceSeason: currentSeasonStart() }");
     expect(home).toContain("const [statsResult, ...carouselMatchResults] = await Promise.all([statsPromise,");
     expect(fs.readFileSync("lib/abroadForm.js", "utf8")).toContain("{ sinceSeason: currentSeasonStart() - 1 }");

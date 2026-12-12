@@ -62,7 +62,7 @@ describe("saison en cours seulement (import des 5 saisons passées, 29/10/2026)"
   });
   it("accueil : même calcul, chiffres du balayage lus", async () => {
     const fs = await import("node:fs");
-    const home = fs.readFileSync("app/page.js", "utf8");
+    const home = fs.readFileSync("app/HomeClient.js", "utf8");
     expect(home).toContain("return seasonTotals(preferAssignedPlayerStats(rows), leagueStats);");
     expect(home).toContain("totals: latestPlayerTotals(rows, player.league_stats)");
     expect(home).toContain("readFollowedPlayers(supabase)");
