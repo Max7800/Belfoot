@@ -123,12 +123,25 @@ export async function GET(request) {
     }
     // Priorité : en fenêtre d'abord, puis les plus anciennement synchronisées.
     due.sort((a, b) => Number(b.windowActive) - Number(a.windowActive) || b.ageHours - a.ageHours);
-    const picked = due.slice(0, maxSelections);
+    // Exclure les sélections désactivées AVANT le plafond : elles ne doivent
+    // pas occuper une place destinée à une sélection autorisée. La vérification
+    // est répétée juste avant chaque job pour respecter un changement du plan.
+    const permitted = [];
+    const excluded = [];
+    for (const candidate of due) {
+      try {
+        await assertImportTargetAllowed(db, "football.national-team", { teamExternalId: candidate.team.external_id, season }, JOB_CATALOG["football.national-team"], { planSnapshot: settings.data.football_import_plan });
+        permitted.push(candidate);
+      } catch (error) {
+        excluded.push({ team: candidate.team.name, windowActive: candidate.windowActive, skipped: true, reason: String(error?.message || error).slice(0, 200) });
+      }
+    }
+    const picked = permitted.slice(0, maxSelections);
 
     if (dryRun) {
       return Response.json({
         ok: true, dryRun: true, season, window: { from, to },
-        followed: teams.length, inWindow: [...inWindow].length, due: due.length, heldAfterCollision,
+        followed: teams.length, inWindow: [...inWindow].length, due: due.length, heldAfterCollision, excluded,
         picked: picked.map((item) => ({ team: item.team.name, windowActive: item.windowActive, ageHours: Math.round(item.ageHours) })),
       });
     }
@@ -165,7 +178,7 @@ export async function GET(request) {
       .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
 
     let used = 0;
-    const results = [];
+    const results = [...excluded];
     const callsPerSelection = 5; // fiche + matchs (2 saisons) + effectif, avec marge
     for (const { team, windowActive } of picked) {
       if (used + callsPerSelection > reservedCalls) break;

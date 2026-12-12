@@ -104,6 +104,16 @@ describe("national-refresh — sélection non autorisée par le plan", () => {
     expect(body.results.find((r) => r.team === "Belgium W")).toMatchObject({ skipped: true });
   });
 
+  it("une sélection désactivée ne prend pas la seule place d'une sélection autorisée", async () => {
+    state.durationMs = 1000;
+    state.db = createFakeSupabase({ clubs: teams, site_settings: [{ id: 1, data: { football_import_plan: natPlan, football_national_refresh: { max_selections_per_tick: 1 } } }] });
+    const response = await nationalRoute.GET(new Request("http://localhost/api/cron/national-refresh", { headers: { authorization: `Bearer ${SECRET}` } }));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(state.runs.map((r) => r.teamExternalId)).toEqual(["8183"]);
+    expect(body).toMatchObject({ followed: 2, due: 2, refreshed: 1, skipped: 1 });
+  });
+
   it("toutes les tentatives en échec : toujours 500 (une vraie panne reste visible)", async () => {
     state.durationMs = 1000; state.failOn = "8183";
     state.db = createFakeSupabase({ clubs: teams, site_settings: [{ id: 1, data: { football_import_plan: natPlan } }] });
