@@ -6,6 +6,7 @@ export default function CategoryField({ scope, value, onChange }) {
   const [cats, setCats] = useState([]);
   useEffect(() => { listCategories(scope, { activeOnly: true }).then(setCats).catch(() => {}); }, [scope]);
   const cur = cats.find((c) => c.name === value);
+  if (scope === "news") return <div><input aria-label="Rubrique" list="news-categories" value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder="Choisir ou écrire une rubrique" className="w-full rounded border border-line/10 bg-surface2 px-3 py-2 text-sm" /><datalist id="news-categories">{[...new Set([...cats.map((c) => c.name), "Pro League", "Challenger Pro League", "Europe", "Diables Rouges", "Belges à l’étranger", "La relève", "Mercato"])].map((name) => <option key={name} value={name} />)}</datalist></div>;
   return (
     <div className="flex items-center gap-2">
       <select value={value || ""} onChange={(e) => onChange(e.target.value)} className="rounded border border-line/10 bg-surface2 px-3 py-2 text-sm outline-none focus:border-accent">

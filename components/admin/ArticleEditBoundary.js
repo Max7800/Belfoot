@@ -6,6 +6,8 @@ import { supabase } from "@/lib/supabaseClient";
 import RichText from "@/components/ui/RichText";
 import ImageField from "@/components/ui/ImageField";
 import ArticlePreview from "@/components/admin/ArticlePreview";
+import CategoryField from "@/components/ui/CategoryField";
+import { newsArticleUpdate } from "@/lib/newsEditorial";
 
 export default function ArticleEditBoundary({ entry, children }) {
   const { isAdmin } = useAuth();
@@ -15,10 +17,12 @@ export default function ArticleEditBoundary({ entry, children }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (key, value) => setForm((row) => ({ ...row, [key]: value }));
+  const setData = (key, value) => setForm((row) => ({ ...row, data: { ...(row.data || {}), [key]: value } }));
+  const setSeo = (key, value) => setForm((row) => ({ ...row, seo: { ...(row.seo || {}), [key]: value } }));
   async function save() {
     setBusy(true); setError("");
     try {
-      let query = supabase.from("entries").update({ title: form.title, excerpt: form.excerpt, cover_url: form.cover_url, body: form.body, updated_at: new Date().toISOString() }).eq("id", entry.id).eq("collection", "news");
+      let query = supabase.from("entries").update(newsArticleUpdate(form, new Date().toISOString())).eq("id", entry.id).eq("collection", "news");
       query = entry.updated_at ? query.eq("updated_at", entry.updated_at) : query.is("updated_at", null);
       const { data, error: saveError } = await query.select("id").maybeSingle();
       if (saveError) throw saveError;
@@ -34,6 +38,11 @@ export default function ArticleEditBoundary({ entry, children }) {
     <h2 className="text-xl font-black">Modifier cet article</h2><p className="text-sm text-muted">Les changements seront visibles après enregistrement.</p>
     <label className="block text-sm font-semibold">Titre<input value={form.title || ""} onChange={(e) => set("title", e.target.value)} className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>
     <label className="block text-sm font-semibold">Accroche<textarea value={form.excerpt || ""} onChange={(e) => set("excerpt", e.target.value)} rows={3} className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>
+    <div><p className="mb-1 text-sm font-semibold">Rubrique</p><CategoryField scope="news" value={form.category} onChange={(v) => set("category", v)} /></div>
+    <label className="block text-sm font-semibold">Affichage à l’accueil<select value={form.data?.placement || "auto"} onChange={(e) => setData("placement", e.target.value)} className="mt-1 w-full rounded border border-line/20 bg-bg p-2"><option value="auto">Automatique</option><option value="news">Actualité</option><option value="brief">Brève</option></select></label>
+    <label className="block text-sm font-semibold">Tags, séparés par des virgules<input value={Array.isArray(form.data?.tags) ? form.data.tags.join(", ") : (form.data?.tags || "")} onChange={(e) => setData("tags", e.target.value)} placeholder="Saint-Trond, Europa League…" className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>
+    <label className="block text-sm font-semibold">Titre SEO<input value={form.seo?.title || ""} onChange={(e) => setSeo("title", e.target.value)} placeholder="Par défaut : titre de l’article" className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>
+    <label className="block text-sm font-semibold">Description SEO<textarea value={form.seo?.description || ""} onChange={(e) => setSeo("description", e.target.value)} rows={2} placeholder="Par défaut : accroche de l’article" className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>
     <div><p className="mb-1 text-sm font-semibold">Image de couverture</p><ImageField value={form.cover_url} onChange={(v) => set("cover_url", v)} /></div>
     <div><p className="mb-1 text-sm font-semibold">Contenu</p><RichText value={form.body} onChange={(v) => set("body", v)} /></div>
     <ArticlePreview entry={form} />

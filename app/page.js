@@ -1,4 +1,5 @@
 "use client";
+import { splitHomeNews } from "@/lib/newsEditorial";
 
 import Link from "next/link";
 import {
@@ -111,7 +112,7 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    const news = supabase.from("entries").select("id,slug,title,excerpt,category,cover_url,published_at").eq("collection", "news").eq("published", true).is("deleted_at", null).order("published_at", { ascending: false, nullsFirst: false }).limit(9);
+    const news = supabase.from("entries").select("id,slug,title,excerpt,category,cover_url,published_at,data").eq("collection", "news").eq("published", true).is("deleted_at", null).order("published_at", { ascending: false, nullsFirst: false }).limit(9);
     const votes = supabase.from("votw_sessions").select("id,matchday,season_label,formation,status,closes_at").order("created_at", { ascending: false }).limit(5);
     const topics = supabase.from("forum_topics").select("id,title,author_name,last_activity").order("last_activity", { ascending: false }).limit(4);
     Promise.resolve(news).then((result) => { if (active) setEditorial((current) => ({ ...current, newsLoading: false, newsError: Boolean(result.error), news: result.data || [] })); }).catch(() => { if (active) setEditorial((current) => ({ ...current, newsLoading: false, newsError: true })); });
@@ -339,6 +340,7 @@ export default function Home() {
     setActiveCompetitionId(competitionSlides[nextIndex].competition.id);
   };
 
+  const homeNews = splitHomeNews(editorial.news);
   const content = {
     live: <LiveScoreRibbon config={sectionMap.live} competitions={publicCompetitions} clubs={data.clubs} followedClubIds={followedClubIds} />,
     jpl: activeCompetitionSlide ? (
@@ -369,9 +371,9 @@ export default function Home() {
 
     leagues: view.leagues.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">{view.leagues.map((league, index) => <Link key={league.name} href="/belges-a-l-etranger" className="rounded-2xl border border-line/10 bg-gradient-to-br from-surface to-bg/50 p-3 transition hover:-translate-y-0.5 hover:border-sky-400/40">{league.logo ? <img src={league.logo} className="h-8 w-8 object-contain" alt="" /> : <Globe2 className={`h-7 w-7 ${index % 2 ? "text-violet-400" : "text-sky-400"}`} />}<div className="mt-3 truncate text-xs font-black">{league.name}</div><div className="mt-1 text-xl font-black">{league.count}</div><div className="text-[10px] text-muted">Belge{league.count > 1 ? "s" : ""} suivi{league.count > 1 ? "s" : ""}</div></Link>)}</div> : <EmptyBlock>Les championnats étrangers suivis apparaîtront automatiquement ici.</EmptyBlock>,
 
-    news: editorial.news.length ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{editorial.news.slice(0, 3).map((item) => <Link key={item.id} href={`/actus/${item.slug}`} className="group overflow-hidden rounded-2xl border border-line/10 bg-surface transition hover:border-sky-400/40">{item.cover_url ? <img src={item.cover_url} className="aspect-[16/9] w-full object-cover transition duration-300 group-hover:scale-[1.02]" alt="" /> : <div className="flex aspect-[16/9] items-center justify-center bg-gradient-to-br from-sky-400/15 to-surface2"><Newspaper className="h-8 w-8 text-sky-400/60" /></div>}<div className="p-4">{item.category && <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">{item.category}</div>}<h3 className="mt-1 line-clamp-2 font-black leading-snug">{item.title}</h3>{item.excerpt && <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted">{item.excerpt}</p>}</div></Link>)}</div> : <EmptyBlock>Les derniers articles apparaîtront ici.<AdminHint>les articles publiés dans l’administration s’affichent automatiquement.</AdminHint></EmptyBlock>,
+    news: homeNews.news.length ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{homeNews.news.map((item) => <Link key={item.id} href={`/actus/${item.slug}`} className="group overflow-hidden rounded-2xl border border-line/10 bg-surface transition hover:border-sky-400/40">{item.cover_url ? <img src={item.cover_url} className="aspect-[16/9] w-full object-cover transition duration-300 group-hover:scale-[1.02]" alt="" /> : <div className="flex aspect-[16/9] items-center justify-center bg-gradient-to-br from-sky-400/15 to-surface2"><Newspaper className="h-8 w-8 text-sky-400/60" /></div>}<div className="p-4">{item.category && <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">{item.category}</div>}<h3 className="mt-1 line-clamp-2 font-black leading-snug">{item.title}</h3>{item.excerpt && <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted">{item.excerpt}</p>}</div></Link>)}</div> : <EmptyBlock>Les derniers articles apparaîtront ici.<AdminHint>les articles publiés dans l’administration s’affichent automatiquement.</AdminHint></EmptyBlock>,
 
-    brief: editorial.news.length > 3 ? <div className="divide-y divide-line/10 overflow-hidden rounded-2xl border border-line/10 bg-surface/60">{editorial.news.slice(3, 9).map((item, index) => <Link key={item.id} href={`/actus/${item.slug}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-white/[0.025]"><span className={`h-2 w-2 shrink-0 rounded-full ${index % 3 === 0 ? "bg-emerald-400" : index % 3 === 1 ? "bg-pink-500" : "bg-sky-400"}`} /><span className="min-w-0 flex-1 text-sm font-semibold">{item.title}</span>{item.published_at && <time className="hidden shrink-0 text-[11px] text-muted sm:block">{new Date(item.published_at).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}</time>}<ChevronRight className="h-4 w-4 shrink-0 text-muted/50" /></Link>)}</div> : <EmptyBlock>Les brèves supplémentaires apparaîtront ici.</EmptyBlock>,
+    brief: homeNews.brief.length ? <div className="divide-y divide-line/10 overflow-hidden rounded-2xl border border-line/10 bg-surface/60">{homeNews.brief.map((item, index) => <Link key={item.id} href={`/actus/${item.slug}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-white/[0.025]"><span className={`h-2 w-2 shrink-0 rounded-full ${index % 3 === 0 ? "bg-emerald-400" : index % 3 === 1 ? "bg-pink-500" : "bg-sky-400"}`} /><span className="min-w-0 flex-1 text-sm font-semibold">{item.title}</span>{item.published_at && <time className="hidden shrink-0 text-[11px] text-muted sm:block">{new Date(item.published_at).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}</time>}<ChevronRight className="h-4 w-4 shrink-0 text-muted/50" /></Link>)}</div> : <EmptyBlock>Les brèves supplémentaires apparaîtront ici.</EmptyBlock>,
 
     europe: view.europe.length ? <div className="space-y-2">{view.europe.map((match) => <MatchRow key={match.id} m={match} clubs={data.clubs} href={`/matchs/${match.id}`} />)}</div> : <EmptyBlock>Ce bloc peut rester masqué tant que les compétitions européennes ne sont pas alimentées.</EmptyBlock>,
 
