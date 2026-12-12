@@ -39,7 +39,7 @@ function TeamLine({ club, score, outcome, live }) {
 
 const RESULT_TONE = { win: "bg-emerald-500 text-white", draw: "bg-amber-400 text-black", loss: "bg-red-500 text-white" };
 
-export function ScoreRow({ match, clubs, highlighted, followedSide, latestEvent, competition = null }) {
+export function ScoreRow({ match, clubs, highlighted, followedSide, latestEvent, competition = null, ribbon = false }) {
   const status = matchStatusMeta(match);
   const finished = isMatchFinished(match);
   const scored = match.home_score != null && match.away_score != null;
@@ -47,10 +47,10 @@ export function ScoreRow({ match, clubs, highlighted, followedSide, latestEvent,
   // Pastille V / N / D du camp belge suivi, sous le statut.
   const result = followedSide ? sideResult(match, followedSide) : null;
   const event = status.live ? eventSummary(latestEvent) : null;
-  return <Link href={`/matchs/${match.id}`} className={`grid grid-cols-[3.2rem_minmax(0,1fr)] items-center gap-2 px-3 py-2 text-[13px] transition hover:bg-white/[0.03] ${highlighted ? "border-l-2 border-amber-300/70 bg-amber-300/[0.03]" : "border-l-2 border-transparent"}`}>
-    <span className={`text-[11px] font-black tabular-nums ${status.live ? "text-red-400" : finished ? "text-muted" : "text-content/80"}`}><span className="flex flex-col items-start gap-1"><span>{status.live && <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-red-500 align-middle" />}{status.compact}</span>{result && <span title={{ V: "Victoire", N: "Match nul", D: "Défaite" }[result.letter]} className={`inline-flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-black ${RESULT_TONE[result.outcome]}`}>{result.letter}</span>}</span></span>
+  return <Link href={`/matchs/${match.id}`} className={`relative grid items-center gap-2 px-3 py-2 text-[13px] transition hover:bg-white/[0.03] ${ribbon ? "grid-cols-1 lg:grid-cols-[3.2rem_minmax(0,1fr)]" : "grid-cols-[3.2rem_minmax(0,1fr)]"} ${highlighted ? "border-l-2 border-amber-300/70 bg-amber-300/[0.03]" : "border-l-2 border-transparent"}`}>
+    <span className={`text-[11px] font-black tabular-nums ${ribbon ? "absolute right-3 top-2 lg:static" : ""} ${status.live ? "text-red-400" : finished ? "text-muted" : "text-content/80"}`}><span className="flex flex-col items-start gap-1"><span>{status.live && <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-red-500 align-middle" />}{status.compact}</span>{result && <span title={{ V: "Victoire", N: "Match nul", D: "Défaite" }[result.letter]} className={`inline-flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-black ${RESULT_TONE[result.outcome]}`}>{result.letter}</span>}</span></span>
     <div className="min-w-0 space-y-1">
-      {competition && <div className="flex items-center gap-1.5 truncate text-[10px] text-muted">{competition.logo_url && <img src={competition.logo_url} alt="" loading="lazy" className="h-3.5 w-3.5 object-contain" />}<span className="truncate">{competition.name}</span></div>}
+      {competition && <div className={`flex items-center gap-1.5 truncate text-[10px] text-muted ${ribbon ? "pr-10 lg:pr-0" : ""}`}>{competition.logo_url && <img src={competition.logo_url} alt="" loading="lazy" className="h-3.5 w-3.5 shrink-0 object-contain" />}<span className="truncate">{competition.name}</span></div>}
       <TeamLine club={clubs[match.home_club_id]} score={scored ? match.home_score : null} outcome={outcome.home} live={status.live} />
       <TeamLine club={clubs[match.away_club_id]} score={scored ? match.away_score : null} outcome={outcome.away} live={status.live} />
       {event && <div className="truncate text-[11px] text-muted">{event.icon} {latestEvent.minute != null ? `${latestEvent.minute}’ · ` : ""}{event.text}</div>}

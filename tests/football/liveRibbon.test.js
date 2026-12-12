@@ -41,7 +41,7 @@ describe("accueil : branchements", () => {
     expect(ribbon).toContain("dayWindow(new Date(), DAYS_BACK, DAYS_AHEAD)");
   });
   it("lignes de score partagées sans pastilles V / N / D ambiguës", () => {
-    expect(ribbon).toContain("<ScoreRow match={match} clubs={clubs} competition={competitionMap[match.competition_id]}");
+    expect(ribbon).toContain("<ScoreRow match={match} clubs={clubs} competition={competitionMap[match.competition_id]");
     expect(ribbon).not.toContain("FeaturedScore");
     expect(ribbon).not.toContain("CompactScore");
     expect(ribbon).not.toContain("followedSide={followedSide(match)}");

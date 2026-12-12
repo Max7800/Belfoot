@@ -43,10 +43,10 @@ function Cover({ src }) {
 }
 
 export default function HomeEditorial({ entries, context, showNews, showBrief, error, fallback }) {
-  const { news, brief } = homeEditorialSelection(entries, context);
+  const { news } = homeEditorialSelection(entries, context);
   const [lead, ...secondary] = news;
-  const feed = showBrief ? [...brief, ...(!showNews ? news : [])]
-    .sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0)) : [];
+  const promotedIds = new Set(showNews ? news.map((item) => item.id) : []);
+  const feed = showBrief ? entries.filter((item) => !promotedIds.has(item.id)).slice(0, 6) : [];
   return (
     <div className="space-y-5">
       {showNews && lead ? (

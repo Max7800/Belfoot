@@ -127,7 +127,7 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
         </div>}
         <div tabIndex={0} aria-label="Liste des matchs, défilable" className="flex snap-x gap-2 overflow-x-auto overscroll-x-contain pb-2 lg:grid lg:max-h-80 lg:snap-none lg:overflow-x-hidden lg:overflow-y-auto lg:pb-0">
           {shown.map((match) => <div key={match.id} className="w-[10.75rem] shrink-0 snap-start overflow-hidden rounded-xl border border-line/15 bg-bg/45 lg:w-auto">
-            <ScoreRow match={match} clubs={clubs} competition={competitionMap[match.competition_id]} highlighted={Boolean(followedSide(match))} latestEvent={latestEvents[match.id]} />
+            <ScoreRow match={match} clubs={clubs} competition={competitionMap[match.competition_id] || { name: "Match" }} highlighted={Boolean(followedSide(match))} latestEvent={latestEvents[match.id]} ribbon />
           </div>)}
         </div>
       </div>
