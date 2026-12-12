@@ -40,6 +40,8 @@ export const collections = {
       excerpt:      { type: "textarea", label: "Accroche" },
       body:         { type: "richtext", label: "Contenu" },
       category:     { type: "category", label: "Rubrique" },
+      placement:    { type: "select", label: "Affichage à l’accueil", options: [{ value: "auto", label: "Automatique" }, { value: "news", label: "Actualité" }, { value: "brief", label: "Brève" }] },
+      tags:         { type: "text", label: "Tags (séparés par des virgules)" },
       published_at: { type: "date", label: "Date de publication" },
       published:    { type: "bool", label: "Publié", default: false },
       seo:          { type: "seo" },

@@ -8,6 +8,7 @@ import { buildMetadata } from "@/lib/seo";
 import DiscussButton from "@/components/forum/DiscussButton";
 import { StatusBadge } from "@/lib/statuses";
 import ArticleEditBoundary from "@/components/admin/ArticleEditBoundary";
+import { newsTags } from "@/lib/newsEditorial";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,7 @@ export default async function EntryDetail({ params }) {
       {e.cover_url && <img src={e.cover_url} alt="" className="mt-4 w-full rounded-xl" />}
       {c.key === "news" && e.excerpt && <p className="mt-5 text-lg font-semibold leading-relaxed text-content">{e.excerpt}</p>}
       {e.body && <div className="mt-6"><RichContent html={e.body} /></div>}
+      {c.key === "news" && newsTags(e.data?.tags).length > 0 && <div aria-label="Tags" className="mt-6 flex flex-wrap gap-2">{newsTags(e.data?.tags).map((tag) => <span key={tag} className="rounded-full border border-line/20 px-3 py-1 text-xs text-muted">{tag}</span>)}</div>}
       {imgs.length > 0 && (
         <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {imgs.map((u, i) => <img key={i} src={u} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />)}
