@@ -25,11 +25,11 @@ begin
 end;
 $$;
 
--- Toutes les 20 minutes : le cron décide lui-même quoi rafraîchir (fenêtre de match +
+-- À 05 et 35 : le cron décide lui-même quoi rafraîchir (fenêtre de match +
 -- fraîcheur). Hors jour de match, chaque compétition n'est touchée qu'environ 1×/jour.
 select cron.schedule(
   'belfoot-competition-refresh',
-  '*/20 * * * *',
+  '5,35 * * * *',
   $cron$
     select net.http_post(
       url := rtrim((select decrypted_secret from vault.decrypted_secrets where name = 'belfoot_site_url'), '/') || '/api/cron/competition-refresh',
