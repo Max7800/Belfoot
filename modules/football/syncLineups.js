@@ -2,6 +2,7 @@ import { getProvider } from "./providers";
 import { seasonLabel } from "./season";
 import { idMapByExternalIds, selectAllPages } from "./sync";
 import { isLeaseLost } from "@/lib/runLease";
+import { isEuropeanQualifyingPhase, needsEuropeanMatchDetails } from "./europeDetailScope";
 
 function coverageFlags(competition) {
   const fixtures = competition.ext?.coverage?.fixtures || {};
@@ -67,8 +68,8 @@ export async function syncLineups(db, competition, ctx = {}) {
     providerTimeoutMs: Number(ctx.providerTimeoutMs) || 20000,
     providerAttempts: Number(ctx.providerAttempts) || 1,
   };
-  const { data: candidates, error: matchesError } = await db.from("matches")
-    .select("id,external_id,competition_id,status,kickoff,home_club_id,away_club_id,lineups_synced_at,player_stats_synced_at,team_stats_synced_at")
+  const { data: candidateRows, error: matchesError } = await db.from("matches")
+    .select("id,external_id,competition_id,status,kickoff,phase,home_club_id,away_club_id,lineups_synced_at,player_stats_synced_at,team_stats_synced_at")
     .eq("competition_id", competition.id)
     .eq("season_id", season.id)
     .in("status", ctx.drain ? ["finished"] : ["finished", "live"])
@@ -76,6 +77,18 @@ export async function syncLineups(db, competition, ctx = {}) {
     .order("kickoff", { ascending: false })
     .limit(500);
   if (matchesError) throw matchesError;
+
+  let candidates = candidateRows || [];
+  if (ctx.limitEuropeanQualifyingDetails && candidates.length) {
+    const clubIds = [...new Set(candidates.filter((match) => isEuropeanQualifyingPhase(match.phase)).flatMap((match) => [match.home_club_id, match.away_club_id]).filter(Boolean))];
+    const clubsById = {};
+    for (let i = 0; i < clubIds.length; i += 80) {
+      const { data: clubs, error } = await db.from("clubs").select("id,ext").in("id", clubIds.slice(i, i + 80));
+      if (error) throw error;
+      for (const club of clubs || []) clubsById[club.id] = club;
+    }
+    candidates = candidates.filter((match) => needsEuropeanMatchDetails(match, clubsById));
+  }
 
   if (!candidates?.length) return ctx.drain
     ? { detail: `${competition.name}: aucun match éligible`, complete: true, progress: { current: 0, total: 0, unit: "matchs détaillés" } }
