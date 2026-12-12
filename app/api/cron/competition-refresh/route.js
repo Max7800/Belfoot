@@ -6,6 +6,7 @@ import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, 
 import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readAll } from "@/lib/readAll";
+import { optimizeEuropeanDetails } from "@/modules/football/europeDetailScope";
 
 // Renouvellement des campagnes (après les résultats, avant les statistiques) :
 // une compétition au plus par passage,
@@ -386,7 +387,7 @@ export async function GET(request) {
         // matchCap : le préflight estime le coût sur ce plafond (3 matchs par défaut,
         // soit 9 appels > budget du lot : chaque lot était refusé avant tout appel).
         const stepStart = Date.now();
-        const lineups = await runJob("football.lineups", { ...ctx, matchCap: 1, requestLimit: DETAIL_CALLS });
+        const lineups = await runJob("football.lineups", { ...ctx, limitEuropeanQualifyingDetails: optimizeEuropeanDetails(competition), matchCap: 1, requestLimit: DETAIL_CALLS });
         const lineupsMs = Date.now() - stepStart;
         detailStage = "événements";
         const events = await runJob("football.events", { ...ctx, matchCap: EVENTS_PER_STEP, eventsCap: EVENTS_PER_STEP, requestLimit: EVENTS_PER_STEP + 1 });
