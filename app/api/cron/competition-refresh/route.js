@@ -308,8 +308,6 @@ export async function GET(request) {
 
     };
 
-    if (!(liveResult.data || []).length) await runRollover();
-
     let abroad = null;
     const runAbroad = async () => {
       if (Date.now() - startedAt <= ABROAD_START_BEFORE_MS) {
@@ -331,6 +329,7 @@ export async function GET(request) {
     const previousStats = settings?.data?.football_competition_stats_last;
     const priorityStats = !detailsOnly && !liveResult.data?.length && pickedStats.length > 0 && previousStats?.due > 0 && previousStats?.attempted === 0;
     if (priorityStats) await runStats();
+    if (!(liveResult.data || []).length) await runRollover();
     if (!detailsOnly && !priorityStats && wasTimeSkipped && !(liveResult.data || []).length) await runAbroad();
     for (const { competition, windowActive, awaitingDraw } of pickedResults) {
       // La liste a été calculée avant une éventuelle bascule de saison.
