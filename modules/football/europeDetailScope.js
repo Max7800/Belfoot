@@ -15,3 +15,12 @@ export function needsEuropeanMatchDetails(match, clubsById) {
 export function optimizeEuropeanDetails(competition) {
   return competition?.provider === "apifootball" && ["3", "848"].includes(String(competition.external_id));
 }
+
+// Aucun club sans pays fiable ou sans matchs identifiés n'est écarté.
+export function needsEuropeanSquadRefresh(club, matches, changedClubIds) {
+  const country = String(club?.ext?.country || "").trim();
+  if (!country || /^(world|europe|unknown)$/i.test(country) || /belg/i.test(country)) return true;
+  if (changedClubIds.has(club.id)) return true;
+  const clubMatches = matches.filter((match) => match.home_club_id === club.id || match.away_club_id === club.id);
+  return !clubMatches.length || clubMatches.some((match) => !isEuropeanQualifyingPhase(match.phase));
+}

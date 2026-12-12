@@ -290,19 +290,24 @@ export async function GET(request) {
       // Snapshot immuable du début du cycle : un match terminé entre deux lots
       // reste absent de ce snapshot et déclenchera un nouveau cycle.
       const cycleFinishedIds = state.cycleFinishedIds || (startClubIndex ? [] : (finishedIds[competition.id] || []));
+      // Une première passe complète crée la référence ; les reprises antérieures
+      // conservent leurs indices et ne changent jamais de périmètre en cours.
+      const optimizeSquads = optimizeEuropeanDetails(competition) && (state.scopeVersion === 1 || (!startClubIndex && state.baselineVersion === 1));
+      const changedClubIds = state.changedClubIds || (optimizeSquads ? [...new Set((finishedResult.data || []).filter((match) => match.competition_id === competition.id && cycleFinishedIds.includes(match.id) && !(state.seenFinishedIds || []).includes(match.id)).flatMap((match) => [match.home_club_id, match.away_club_id]).filter(Boolean))] : []);
       try {
         const result = await runJob("football.squads", {
           db, competitionId: competition.id, season: seasonOf[competition.id].label,
           // Sélections : un seul participant par lot, pour limiter la durée
           // d'un appel et reprendre au participant suivant en cas de coupure.
           clubBatchSize: competition.competition_scope === "international" ? 1 : statsClubBatch, requestLimit: statsPerCall,
+          optimizeEuropeanSquads: optimizeSquads, europeChangedClubIds: changedClubIds,
           resumeState: { competitionIndex: 0, clubIndex: startClubIndex },
           apifootballKey: process.env.APIFOOTBALL_KEY,
         });
         statsUsed += statsPerCall;
         const complete = typeof result !== "object" || result.complete !== false;
-        if (complete) statsState[competition.id] = { seasonId: seasonOf[competition.id].id, lastStatsAt: cycleStartedAt, clubIndex: 0, seenFinishedIds: cycleFinishedIds };
-        else statsState[competition.id] = { seasonId: seasonOf[competition.id].id, lastStatsAt: state.lastStatsAt || null, cycleStartedAt, cycleFinishedIds, seenFinishedIds: state.seenFinishedIds || [], clubIndex: Number(result.progress?.current) || startClubIndex };
+        if (complete) statsState[competition.id] = { seasonId: seasonOf[competition.id].id, lastStatsAt: cycleStartedAt, clubIndex: 0, seenFinishedIds: cycleFinishedIds, ...(optimizeEuropeanDetails(competition) && Number(result?.progress?.total) > 0 ? { baselineVersion: 1 } : {}) };
+        else statsState[competition.id] = { seasonId: seasonOf[competition.id].id, lastStatsAt: state.lastStatsAt || null, cycleStartedAt, cycleFinishedIds, seenFinishedIds: state.seenFinishedIds || [], clubIndex: Number(result.progress?.current) || startClubIndex, ...(state.baselineVersion ? { baselineVersion: state.baselineVersion } : {}), ...(optimizeSquads ? { scopeVersion: 1, changedClubIds } : {}) };
         results.push({ pass: "stats", competition: competition.name, ok: true, complete, progress: result?.progress || null });
         await persistState();
       } catch (error) {

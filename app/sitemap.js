@@ -3,6 +3,9 @@ import { supabase } from "@/lib/supabaseClient";
 import { competitionPath } from "@/lib/competitionRoutes";
 import { absoluteUrl } from "@/lib/siteUrl";
 
+// Renouvellement à la demande : un article publié apparaît sans redéploiement.
+export const revalidate = 3600;
+
 // Adresses absolues depuis la source unique (lib/siteUrl.js).
 const abs = (p) => absoluteUrl(p);
 
