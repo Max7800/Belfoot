@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isEuropeanQualifyingPhase, needsEuropeanMatchDetails, needsEuropeanSquadRefresh, optimizeEuropeanDetails } from "@/modules/football/europeDetailScope";
+import { confirmedCompletedSquadCycle, isEuropeanQualifyingPhase, needsEuropeanMatchDetails, needsEuropeanSquadRefresh, optimizeEuropeanDetails, qualifyingMatchesSettledBefore } from "@/modules/football/europeDetailScope";
 
 describe("détails européens", () => {
   const clubs = { be: { ext: { country: "Belgium" } }, nl: { ext: { country: "Netherlands" } }, fr: { ext: { country: "France" } } };
@@ -35,5 +35,14 @@ describe("effectifs européens après une première passe", () => {
     expect(needsEuropeanSquadRefresh(foreign, [], new Set())).toBe(true);
     expect(needsEuropeanSquadRefresh({ ...foreign, ext: {} }, [qualifying], new Set())).toBe(true);
     expect(needsEuropeanSquadRefresh(foreign, [{ ...qualifying, phase: null }], new Set())).toBe(true);
+  });
+  it("n'adopte qu'un cycle historiquement complet et des matchs terminés avant celui-ci", () => {
+    expect(confirmedCompletedSquadCycle({ detail: "Ligue Conférence: clubs 165/165 · 9/12 appels" })).toBe(true);
+    expect(confirmedCompletedSquadCycle({ detail: "clubs 39/165" })).toBe(false);
+    expect(confirmedCompletedSquadCycle({ detail: "clubs 0/0" })).toBe(false);
+    const old = { ...qualifying, status: "finished", kickoff: "2026-08-01T12:00:00Z" };
+    expect(qualifyingMatchesSettledBefore(foreign, [old], "2026-11-27T00:00:00Z")).toBe(true);
+    expect(qualifyingMatchesSettledBefore(foreign, [{ ...old, status: "scheduled" }], "2026-11-27T00:00:00Z")).toBe(false);
+    expect(qualifyingMatchesSettledBefore(foreign, [{ ...old, kickoff: "2026-11-26T20:00:00Z" }], "2026-11-27T00:00:00Z")).toBe(false);
   });
 });
