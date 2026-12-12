@@ -142,6 +142,7 @@ export async function GET(request) {
       : { data: [], error: null };
     if (seasonsError) throw seasonsError;
     const { targets, skipped } = refreshTargets(visible || [], seasonRows || []);
+    const targetLoadMs = Date.now() - startedAt;
     // Plan d'import vérifié AVANT tout lancement : une cible non autorisée est
     // écartée sans créer de job ni consommer d'appel.
     const allowed = [];
@@ -187,6 +188,7 @@ export async function GET(request) {
     if (upcomingResult.error) throw upcomingResult.error;
     if (liveResult.error) throw liveResult.error;
     if (finishedResult.error) throw finishedResult.error;
+    const preparationMs = Date.now() - startedAt;
     const inWindow = new Set([...(upcomingResult.data || []).filter((match) => Date.parse(match.kickoff) <= Date.parse(to)), ...(liveResult.data || [])].map((match) => match.competition_id));
     const finishedIds = {};
     for (const match of finishedResult.data || []) {
@@ -452,6 +454,7 @@ export async function GET(request) {
       calendarSeason,
       rollover,
       eligible: comps.length,
+      timings: { targetLoadMs, preparationMs, totalMs: Date.now() - startedAt },
       excluded: skipped,
       results: { due: dueResults.length, refreshed: results.filter((r) => r.pass === "results" && r.ok).length, calls: used, postponedForTime: timeLimited },
       stats: { due: dueStats.length, advanced: results.filter((r) => r.pass === "stats" && r.ok).length, calls: statsUsed },
