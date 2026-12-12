@@ -424,6 +424,26 @@ describe("cron competition-refresh — passage dédié aux détails (?pass=detai
 });
 
 describe("cron competition-refresh — suivi des Belges à l'étranger", () => {
+  it("réserve un lot aux statistiques repoussées sans perdre le suivi étranger", async () => {
+    state.db = seed({ competitions: [PRO], seasons: [baseSeasons[0]], plan: basePlan, matches: [finished("m1", "s-pro", PRO.id, 1)], abroadLast: { skipped: "temps du passage épuisé" } });
+    state.advanceKey = "football.abroad-follow";
+    await tick();
+    expect(state.db.rows("site_settings")[0].data.football_competition_stats_last).toMatchObject({ due: 1, attempted: 0 });
+    state.runs = []; state.advanceKey = null; vi.setSystemTime(NOW + 30 * 60000);
+    await tick();
+    const keys = state.runs.map((run) => run.key);
+    expect(keys).toContain("football.squads");
+    expect(keys.indexOf("football.squads")).toBeLessThan(keys.indexOf("football.abroad-follow"));
+    expect(state.db.rows("site_settings")[0].data.football_competition_stats_last).toMatchObject({ attempted: 1, advanced: 1 });
+  });
+  it("ne donne pas la priorité aux statistiques sur un match en direct", async () => {
+    const live = { ...finished("live", "s-pro", PRO.id, 1), status: "live" };
+    state.db = seed({ competitions: [PRO], seasons: [baseSeasons[0]], plan: basePlan, matches: [finished("m1", "s-pro", PRO.id, 2), live] });
+    state.db.rows("site_settings")[0].data.football_competition_stats_last = { due: 1, attempted: 0 };
+    await tick();
+    const keys = state.runs.map((run) => run.key);
+    expect(keys.indexOf("football.sync")).toBeLessThan(keys.indexOf("football.squads"));
+  });
   it("lancé après les détails et avant les entraîneurs, périmètre global, 12 appels, échéance à 48 s", async () => {
     state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
     await tick();

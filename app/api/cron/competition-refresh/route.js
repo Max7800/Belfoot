@@ -270,48 +270,11 @@ export async function GET(request) {
       }
     };
 
-    if (!(liveResult.data || []).length) await runRollover();
-
-    let abroad = null;
-    const runAbroad = async () => {
-      if (Date.now() - startedAt <= ABROAD_START_BEFORE_MS) {
-        try {
-          const result = await runJob("football.abroad-follow", { db, globalScope: true, requestLimit: ABROAD_CALLS, deadline: startedAt + ABROAD_DEADLINE_MS, apifootballKey: process.env.APIFOOTBALL_KEY });
-          abroad = { ok: true, detail: String(result?.detail || "").slice(0, 300) };
-        } catch (error) {
-          abroad = { ok: false, error: String(error?.message || error).slice(0, 300) };
-        }
-      } else abroad = { ok: false, skipped: "temps du passage épuisé" };
-      await updateSiteSettings(db, { football_abroad_follow_last: { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, ...abroad } });
-    };
-    // Si les résultats ont épuisé le temps lors du dernier passage, réserver
-    // cette fois un créneau au suivi. Un match déjà en direct garde priorité ;
-    // le passage dédié aux détails ne lance jamais le suivi des Belges.
-    const wasTimeSkipped = settings?.data?.football_abroad_follow_last?.skipped === "temps du passage épuisé";
-    if (!detailsOnly && wasTimeSkipped && !(liveResult.data || []).length) await runAbroad();
-
+    let statsUsed = 0;
     let used = 0;
     let timeLimited = 0;
     const results = [];
-    for (const { competition, windowActive, awaitingDraw } of pickedResults) {
-      // La liste a été calculée avant une éventuelle bascule de saison.
-      if (rollover?.status === "published" && rollover.competitionId === competition.id) continue;
-      if (used + perSyncCalls > reservedCalls) break;
-      if (outOfTime()) { timeLimited = pickedResults.length - results.filter((r) => r.pass === "results").length; break; }
-      try {
-        const result = await runJob("football.sync", { db, competitionId: competition.id, season: seasonOf[competition.id].label, requestLimit: perSyncCalls, apifootballKey: process.env.APIFOOTBALL_KEY, thesportsdbKey: process.env.THESPORTSDB_KEY });
-        used += perSyncCalls;
-        refreshState[competition.id] = now.toISOString();
-        results.push({ pass: "results", competition: competition.name, season: seasonOf[competition.id].label, windowActive, awaitingDraw, ok: true, result });
-        await persistState();
-      } catch (error) {
-        results.push({ pass: "results", competition: competition.name, windowActive, awaitingDraw, ok: false, error: String(error?.message || error).slice(0, 300) });
-      }
-    }
-
-    if ((liveResult.data || []).length) await runRollover();
-
-    let statsUsed = 0;
+    const runStats = async () => {
     for (const { competition } of pickedStats) {
       if (rollover?.status === "published" && rollover.competitionId === competition.id) continue;
       if (statsUsed + statsPerCall > reservedStatsCalls) break;
@@ -342,6 +305,53 @@ export async function GET(request) {
         results.push({ pass: "stats", competition: competition.name, ok: false, error: String(error?.message || error).slice(0, 300) });
       }
     }
+
+    };
+
+    if (!(liveResult.data || []).length) await runRollover();
+
+    let abroad = null;
+    const runAbroad = async () => {
+      if (Date.now() - startedAt <= ABROAD_START_BEFORE_MS) {
+        try {
+          const result = await runJob("football.abroad-follow", { db, globalScope: true, requestLimit: ABROAD_CALLS, deadline: startedAt + ABROAD_DEADLINE_MS, apifootballKey: process.env.APIFOOTBALL_KEY });
+          abroad = { ok: true, detail: String(result?.detail || "").slice(0, 300) };
+        } catch (error) {
+          abroad = { ok: false, error: String(error?.message || error).slice(0, 300) };
+        }
+      } else abroad = { ok: false, skipped: "temps du passage épuisé" };
+      await updateSiteSettings(db, { football_abroad_follow_last: { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, ...abroad } });
+    };
+    // Si les résultats ont épuisé le temps lors du dernier passage, réserver
+    // cette fois un créneau au suivi. Un match déjà en direct garde priorité ;
+    // le passage dédié aux détails ne lance jamais le suivi des Belges.
+    const wasTimeSkipped = settings?.data?.football_abroad_follow_last?.skipped === "temps du passage épuisé";
+    // Si les statistiques ont été repoussées au dernier passage, leur réserver
+    // un lot hors direct avant le suivi étranger ; celui-ci réessaie ensuite.
+    const previousStats = settings?.data?.football_competition_stats_last;
+    const priorityStats = !detailsOnly && !liveResult.data?.length && pickedStats.length > 0 && previousStats?.due > 0 && previousStats?.attempted === 0;
+    if (priorityStats) await runStats();
+    if (!detailsOnly && !priorityStats && wasTimeSkipped && !(liveResult.data || []).length) await runAbroad();
+    for (const { competition, windowActive, awaitingDraw } of pickedResults) {
+      // La liste a été calculée avant une éventuelle bascule de saison.
+      if (rollover?.status === "published" && rollover.competitionId === competition.id) continue;
+      if (used + perSyncCalls > reservedCalls) break;
+      if (outOfTime()) { timeLimited = pickedResults.length - results.filter((r) => r.pass === "results").length; break; }
+      try {
+        const result = await runJob("football.sync", { db, competitionId: competition.id, season: seasonOf[competition.id].label, requestLimit: perSyncCalls, apifootballKey: process.env.APIFOOTBALL_KEY, thesportsdbKey: process.env.THESPORTSDB_KEY });
+        used += perSyncCalls;
+        refreshState[competition.id] = now.toISOString();
+        results.push({ pass: "results", competition: competition.name, season: seasonOf[competition.id].label, windowActive, awaitingDraw, ok: true, result });
+        await persistState();
+      } catch (error) {
+        results.push({ pass: "results", competition: competition.name, windowActive, awaitingDraw, ok: false, error: String(error?.message || error).slice(0, 300) });
+      }
+    }
+
+    if ((liveResult.data || []).length) await runRollover();
+
+    if (!priorityStats) await runStats();
+    if (!detailsOnly) await updateSiteSettings(db, { football_competition_stats_last: { at: new Date().toISOString(), due: dueStats.length, attempted: results.filter((r) => r.pass === "stats").length, advanced: results.filter((r) => r.pass === "stats" && r.ok).length } });
 
     // ── Détails après match (après les statistiques, qui gardent leur priorité) ──
     const details = [];
