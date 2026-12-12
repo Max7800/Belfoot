@@ -2,7 +2,7 @@ import { runJob } from "@/lib/jobs";
 import { getAdmin } from "@/lib/supabaseAdmin";
 import { assertImportTargetAllowed } from "@/lib/importPlan";
 import { JOB_CATALOG } from "@/lib/jobCatalog";
-import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, refreshTargets, refreshPriority, liveResultsFirst } from "@/lib/competitionRefresh";
+import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, refreshTargets, refreshPriority, liveResultsFirst, statsDeferralStreak } from "@/lib/competitionRefresh";
 import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readAll } from "@/lib/readAll";
@@ -191,6 +191,7 @@ export async function GET(request) {
     if (liveResult.error) throw liveResult.error;
     if (finishedResult.error) throw finishedResult.error;
     const preparationMs = Date.now() - startedAt;
+    const liveIds = new Set((liveResult.data || []).map((match) => match.competition_id));
     const inWindow = new Set([...(upcomingResult.data || []).filter((match) => Date.parse(match.kickoff) <= Date.parse(to)), ...(liveResult.data || [])].map((match) => match.competition_id));
     const finishedIds = {};
     for (const match of finishedResult.data || []) {
@@ -225,7 +226,7 @@ export async function GET(request) {
     // Finir d'abord les reprises en cours, puis les nouvelles.
     dueStats.sort((a, b) => Number(b.resuming) - Number(a.resuming));
 
-    const pickedResults = detailsOnly ? [] : dueResults.slice(0, maxCompetitions);
+    const pickedResults = detailsOnly ? [] : liveResultsFirst(dueResults, liveIds).slice(0, maxCompetitions);
     const pickedStats = detailsOnly ? [] : dueStats.slice(0, maxStatsPerTick);
 
     if (dryRun) {
@@ -278,8 +279,8 @@ export async function GET(request) {
     let used = 0;
     let timeLimited = 0;
     const results = [];
-    const runStats = async () => {
-    for (const { competition } of pickedStats) {
+    const runStats = async (candidates = pickedStats) => {
+    for (const { competition } of candidates) {
       if (rollover?.status === "published" && rollover.competitionId === competition.id) continue;
       if (statsUsed + statsPerCall > reservedStatsCalls) break;
       if (outOfTime()) break;
@@ -347,14 +348,18 @@ export async function GET(request) {
     // un direct, après les résultats des compétitions effectivement en direct.
     const wasTimeSkipped = settings?.data?.football_abroad_follow_last?.skipped === "temps du passage épuisé";
     const previousStats = settings?.data?.football_competition_stats_last;
-    const liveIds = new Set((liveResult.data || []).map((match) => match.competition_id));
     const priority = refreshPriority({ detailsOnly, abroadTimeSkipped: wasTimeSkipped, hasLive: liveIds.size > 0, statsDue: pickedStats.length > 0, previousStats });
-    const priorityStats = priority.stats;
-    if (priorityStats) await runStats();
+    let priorityWorkStarted = false;
+    const runPriorityWork = async () => {
+      if (priorityWorkStarted) return;
+      priorityWorkStarted = true;
+      if (priority.stats) await runStats(pickedStats.slice(0, 1));
+      if (priority.abroad) await runAbroad();
+    };
+    if (!liveIds.size && priority.stats) await runPriorityWork();
     if (!liveIds.size && !priority.abroad) await runRollover();
-    const orderedResults = priority.abroad ? liveResultsFirst(pickedResults, liveIds) : pickedResults;
-    for (const { competition, windowActive, awaitingDraw } of orderedResults) {
-      if (priority.abroad && !abroad && !liveIds.has(competition.id)) await runAbroad();
+    for (const { competition, windowActive, awaitingDraw } of pickedResults) {
+      if (!liveIds.has(competition.id)) await runPriorityWork();
       // La liste a été calculée avant une éventuelle bascule de saison.
       if (rollover?.status === "published" && rollover.competitionId === competition.id) continue;
       if (used + perSyncCalls > reservedCalls) break;
@@ -370,13 +375,22 @@ export async function GET(request) {
       }
     }
 
-    if (priority.abroad && !abroad) await runAbroad();
+    await runPriorityWork();
     if (!liveIds.size && priority.abroad) await runRollover();
 
     if (liveIds.size) await runRollover();
 
-    if (!priorityStats) await runStats();
-    if (!detailsOnly) await updateSiteSettings(db, { football_competition_stats_last: { at: new Date().toISOString(), due: dueStats.length, attempted: results.filter((r) => r.pass === "stats").length, advanced: results.filter((r) => r.pass === "stats" && r.ok).length } });
+    if (!priority.stats) await runStats();
+    if (!detailsOnly) {
+      const attempts = results.filter((result) => result.pass === "stats");
+      const deferredStreak = dueStats.length && !attempts.length
+        ? Math.min(2, statsDeferralStreak(previousStats) + 1)
+        : 0;
+      await updateSiteSettings(db, { football_competition_stats_last: {
+        at: new Date().toISOString(), due: dueStats.length, attempted: attempts.length,
+        advanced: attempts.filter((result) => result.ok).length, deferredStreak,
+      } });
+    }
 
     // ── Détails après match (après les statistiques, qui gardent leur priorité) ──
     const details = [];

@@ -473,6 +473,35 @@ describe("cron competition-refresh — suivi des Belges à l'étranger", () => {
     const keys = state.runs.map((run) => run.key);
     expect(keys.indexOf("football.sync")).toBeLessThan(keys.indexOf("football.squads"));
   });
+  it("après deux reports, avance un lot de statistiques entre le direct et les tâches de fond", async () => {
+    const settingsData = () => state.db.rows("site_settings")[0].data;
+    const europa = comp("eu", "Europa League", "europe", { external_id: "3" });
+    const live = { ...finished("live", "s-pro", PRO.id, 1), status: "live" };
+    state.db = seed({
+      competitions: [PRO, europa],
+      seasons: [baseSeasons[0], season("s-eu", europa.id, "2026-2027")],
+      plan: planFor({ [PRO.id]: allow("2026-2027"), eu: allow("2026-2027") }),
+      matches: [live, finished("m1", "s-pro", PRO.id, 2), finished("m2", "s-eu", "eu", 2)],
+      abroadLast: { skipped: "temps du passage épuisé" },
+    });
+    settingsData().football_competition_stats_last = { due: 2, attempted: 0 };
+    state.advanceKey = "football.abroad-follow";
+    await tick();
+    expect(settingsData().football_competition_stats_last).toMatchObject({ attempted: 0, deferredStreak: 2 });
+    state.runs = [];
+    state.advanceKey = null;
+    vi.setSystemTime(NOW + 30 * 60000);
+    settingsData().football_competition_refresh_state = {};
+    settingsData().football_abroad_follow_last = { skipped: "temps du passage épuisé" };
+    await tick();
+    expect(importRuns().map((run) => [run.key, run.competitionId])).toEqual([
+      ["football.sync", PRO.id],
+      ["football.squads", PRO.id],
+      ["football.sync", europa.id],
+    ]);
+    expect(state.runs.findIndex((run) => run.key === "football.squads")).toBeLessThan(state.runs.findIndex((run) => run.key === "football.abroad-follow"));
+    expect(settingsData().football_competition_stats_last).toMatchObject({ attempted: 1, advanced: 1, deferredStreak: 0 });
+  });
   it("lancé après les détails et avant les entraîneurs, périmètre global, 12 appels, échéance à 48 s", async () => {
     state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
     await tick();
