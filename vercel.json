@@ -16,6 +16,7 @@
       "codex/labo-redaction-essai": false,
       "codex/labo-reponse-complete": false,
       "codex/redaction-articles-grades": false,
+      "codex/optimisation-synchros": false,
       "codex/articles-rubriques-tags": false
     }
   }
