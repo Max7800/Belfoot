@@ -20,6 +20,7 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
   const [extraClubs, setExtraClubs] = useState({});
   const [latestEvents, setLatestEvents] = useState({});
   const [loading, setLoading] = useState(true);
+  const [selectedCompetition, setSelectedCompetition] = useState("all");
   const loadedIds = useRef(new Set());
   const knownClubsRef = useRef(knownClubs);
   useEffect(() => { knownClubsRef.current = knownClubs; }, [knownClubs]);
@@ -81,7 +82,10 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
 
   const view = loading ? null : homeDefaultDay(matches, new Date());
   const pool = view === "live" ? matches.filter(isMatchLive) : (matchesByDay(matches)[view] || []);
-  const shown = [...pool].sort((a, b) => Number(Boolean(followedSide(b))) - Number(Boolean(followedSide(a))) || new Date(a.kickoff || 0) - new Date(b.kickoff || 0)).slice(0, maxMatches);
+  const competitionIds = [...new Set(pool.map((match) => match.competition_id))];
+  const selection = selectedCompetition === "all" || competitionIds.includes(selectedCompetition) ? selectedCompetition : "all";
+  const filtered = selection === "all" ? pool : pool.filter((match) => match.competition_id === selection);
+  const shown = [...filtered].sort((a, b) => Number(Boolean(followedSide(b))) - Number(Boolean(followedSide(a))) || new Date(a.kickoff || 0) - new Date(b.kickoff || 0)).slice(0, maxMatches);
   const groups = [...shown.reduce((map, match) => {
     const group = map.get(match.competition_id) || [];
     group.push(match);
@@ -102,11 +106,14 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
     </div>
     {loading ? <div className="grid gap-2 p-3 sm:p-4 lg:grid-cols-2">{[0, 1, 2, 3].map((item) => <div key={item} className="h-14 animate-pulse rounded-xl bg-white/5" />)}</div>
       : shown.length ? <div className="p-3 sm:p-4">
-        <div className="space-y-2">{groups.map(([id, group]) => <div key={id} className="overflow-hidden rounded-2xl border border-white/10 bg-black/15">
+        {competitionIds.length > 1 && <div role="group" aria-label="Filtrer les matchs par compétition" className="mb-3 flex gap-2 overflow-x-auto pb-2">
+          {[{ id: "all", name: "Tous", count: pool.length }, ...competitionIds.map((id) => ({ id, name: competitionMap[id]?.name || "Compétition", count: pool.filter((match) => match.competition_id === id).length }))].map((item) => <button key={item.id} type="button" aria-pressed={selection === item.id} onClick={() => setSelectedCompetition(item.id)} className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold ${selection === item.id ? "border-red-400 bg-red-500/25 text-white" : "border-white/15 text-white/70 hover:text-white"}`}>{item.name} <span className="opacity-70">{item.count}</span></button>)}
+        </div>}
+        <div tabIndex={0} aria-label="Liste des matchs, défilable" className="max-h-96 space-y-2 overflow-y-auto">{groups.map(([id, group]) => <div key={id} className="overflow-hidden rounded-2xl border border-white/10 bg-black/15">
           <div className="border-b border-white/10 px-3 py-2 text-xs font-bold text-white/75">{competitionMap[id]?.name || "Compétition"}</div>
           <div className="divide-y divide-white/10">{group.map((match) => <ScoreRow key={match.id} match={match} clubs={clubs} competition={competitionMap[match.competition_id]} highlighted={Boolean(followedSide(match))} latestEvent={latestEvents[match.id]} />)}</div>
         </div>)}</div>
-        {pool.length > shown.length && <Link href="/direct" className="mt-2 flex items-center justify-center gap-1 rounded-xl border border-dashed border-white/15 py-2 text-xs font-bold text-white/70 hover:border-white/30 hover:text-white">Voir les {pool.length - shown.length} autres matchs<ArrowRight size={12} /></Link>}
+        {filtered.length > shown.length && <Link href="/direct" className="mt-2 flex items-center justify-center gap-1 rounded-xl border border-dashed border-white/15 py-2 text-xs font-bold text-white/70 hover:border-white/30 hover:text-white">Voir les {filtered.length - shown.length} autres matchs<ArrowRight size={12} /></Link>}
       </div>
         : <div className="flex min-h-28 items-center justify-center gap-2 p-4 text-sm font-semibold text-white/60"><Radio size={16} />Aucun match programmé pour le moment.</div>}
   </section>;
