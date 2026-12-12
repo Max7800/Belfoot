@@ -114,7 +114,8 @@ export async function GET(request) {
   const detailsOnly = new URL(request.url).searchParams.get("pass") === "details";
 
   try {
-    const { data: settings } = await db.from("site_settings").select("data").eq("id", 1).maybeSingle();
+    const { data: settings, error: settingsError } = await db.from("site_settings").select("data").eq("id", 1).maybeSingle();
+    if (settingsError) throw settingsError;
     const strategy = { ...DEFAULTS, ...(settings?.data?.football_competition_refresh || {}) };
     const windowBefore = clamp(strategy.window_before_hours, 6, 168, DEFAULTS.window_before_hours);
     const windowAfter = clamp(strategy.window_after_hours, 1, 24, DEFAULTS.window_after_hours);
@@ -148,11 +149,11 @@ export async function GET(request) {
     const allowed = [];
     for (const target of targets) {
       const ctx = { competitionId: target.competition.id, season: target.season.label };
-      try { await assertImportTargetAllowed(db, "football.sync", ctx, JOB_CATALOG["football.sync"]); }
+      try { await assertImportTargetAllowed(db, "football.sync", ctx, JOB_CATALOG["football.sync"], { planSnapshot: settings?.data?.football_import_plan }); }
       catch (error) { skipped.push({ competition: target.competition.name, reason: String(error?.message || error).slice(0, 200) }); continue; }
       let statsAllowed = target.statsEligible;
       if (statsAllowed) {
-        try { await assertImportTargetAllowed(db, "football.squads", ctx, JOB_CATALOG["football.squads"]); }
+        try { await assertImportTargetAllowed(db, "football.squads", ctx, JOB_CATALOG["football.squads"], { planSnapshot: settings?.data?.football_import_plan }); }
         catch { statsAllowed = false; }
       }
       allowed.push({ ...target, statsAllowed });

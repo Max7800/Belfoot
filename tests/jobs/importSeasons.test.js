@@ -110,6 +110,13 @@ describe("garde du préflight — import d'une saison ajoutée", () => {
   const sync = JOB_CATALOG["football.sync"];
   const ctx = { competitionId: "c-850", season: "2027-2028" };
 
+  it("le pré-tri réutilise le plan lu, puis le contrôle normal relit la base", async () => {
+    const allowed = { version: 4, seasons: [{ label: "2027-2028", enabled: true }], competitions: { "c-850": { enabled: true, seasons: { "2027-2028": { enabled: true, scope: "base" } } } } };
+    const changed = db({ version: 4 });
+    await expect(assertImportTargetAllowed(changed, "football.sync", ctx, sync, { planSnapshot: allowed })).resolves.toBeUndefined();
+    await expect(assertImportTargetAllowed(changed, "football.sync", ctx, sync)).rejects.toThrow(/n'est pas autorisée/);
+  });
+
   it("saison absente du plan : refusée", async () => {
     await expect(assertImportTargetAllowed(db({ version: 4 }), "football.sync", ctx, sync)).rejects.toThrow(/2027-2028 n'est pas autorisée/);
   });
