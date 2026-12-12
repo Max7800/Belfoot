@@ -11,7 +11,7 @@ export default function FieldInput({ field, value, onChange, scope, uploadScope 
     case "textarea":
       return <div>{label}<textarea value={value || ""} onChange={(e) => onChange(e.target.value)} rows={3} className={box} /></div>;
     case "richtext":
-      return <div>{label}<RichText value={value} onChange={onChange} /></div>;
+      return <div>{label}<RichText value={value} onChange={onChange} uploadScope={uploadScope} /></div>;
     case "category":
       return <div>{label}<CategoryField scope={field.scope || scope} value={value} onChange={onChange} /></div>;
     case "bool":

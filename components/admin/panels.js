@@ -58,7 +58,7 @@ export function ProfilesPanel() {
     {error && <p role="alert" className="mb-3 rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
     <div className="divide-y divide-line/10 rounded-xl border border-line/10">
       {rows.map((r) => <div key={r.id} className="flex items-center gap-3 p-3 text-sm"><span className="flex-1 truncate">{r.username || String(r.id).slice(0, 8)}</span>
-        <select value={r.role} disabled={busyId === r.id} onChange={(e) => setRole(r, e.target.value)} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-xs disabled:opacity-50"><option>member</option><option>admin</option></select></div>)}
+        <select aria-label={`Grade de ${r.username || "ce profil"}`} value={r.role} disabled={busyId === r.id} onChange={(e) => setRole(r, e.target.value)} className="rounded border border-line/10 bg-surface2 px-2 py-1 text-xs disabled:opacity-50"><option value="member">Membre</option><option value="writer">Rédacteur</option><option value="reviewer">Relecteur</option><option value="admin">Administrateur</option></select></div>)}
       {rows.length === 0 && <div className="p-4 text-sm text-muted">Aucun profil.</div>}
     </div></div>);
 }

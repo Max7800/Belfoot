@@ -2,14 +2,18 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
-import { useEffect } from "react";
-import { Bold, Italic, Heading2, List, ListOrdered, Link as LinkIcon, Undo, Redo } from "lucide-react";
+import Image from "@tiptap/extension-image";
+import { useEffect, useRef, useState } from "react";
+import { Bold, Italic, Heading2, Heading3, List, ListOrdered, Link as LinkIcon, Undo, Redo, Quote, ImagePlus, Upload } from "lucide-react";
+import { uploadImage } from "@/lib/media";
 
 // Éditeur riche du moteur : rendu automatique de tout champ `type: "richtext"`.
-export default function RichText({ value, onChange }) {
+export default function RichText({ value, onChange, uploadScope = "admin" }) {
+  const imageInput = useRef(null);
+  const [uploading, setUploading] = useState(false);
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit, Link.configure({ openOnClick: false })],
+    extensions: [StarterKit, Link.configure({ openOnClick: false }), Image.configure({ allowBase64: false })],
     shouldRerenderOnTransaction: true,
     content: value || "",
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
@@ -23,29 +27,55 @@ export default function RichText({ value, onChange }) {
 
   if (!editor) return null;
 
-  const Btn = ({ on, active, children }) => (
-    <button type="button" onClick={on} className={`rounded px-2 py-1 ${active ? "bg-accent text-white" : "text-muted hover:text-content"}`}>{children}</button>
+  const Btn = ({ on, active, label, children }) => (
+    <button type="button" aria-label={label} title={label} aria-pressed={active || false} onClick={on} className={`rounded px-2 py-1 ${active ? "bg-accent text-white" : "text-muted hover:text-content"}`}>{children}</button>
   );
   const setLink = () => {
-    const url = prompt("URL du lien :");
+    if (editor.state.selection.empty && !editor.isActive("link")) { alert("Sélectionne d'abord le texte qui doit devenir un lien."); return; }
+    const url = prompt("Adresse du lien (https://… ou chemin Belfoot) :", editor.getAttributes("link").href || "");
     if (url === null) return;
-    url ? editor.chain().focus().setLink({ href: url }).run() : editor.chain().focus().unsetLink().run();
+    if (url && !/^(https?:\/\/|\/[^/]|mailto:)/i.test(url)) { alert("Utilise une adresse http(s), mailto ou un chemin Belfoot commençant par /."); return; }
+    url ? editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run() : editor.chain().focus().extendMarkRange("link").unsetLink().run();
+  };
+  const addImage = () => {
+    const url = prompt("Adresse HTTPS de l'image :");
+    if (!url) return;
+    if (!/^https:\/\//i.test(url)) { alert("Utilise une adresse HTTPS."); return; }
+    const alt = prompt("Description de l'image (texte alternatif) :") || "";
+    editor.chain().focus().setImage({ src: url, alt }).run();
+  };
+  const uploadInlineImage = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const url = await uploadImage(file, { scope: uploadScope });
+      const alt = prompt("Description de l'image (texte alternatif) :") || "";
+      editor.chain().focus().setImage({ src: url, alt }).run();
+    } catch (error) { alert(`Envoi de l'image impossible : ${error.message}`); }
+    finally { setUploading(false); event.target.value = ""; }
   };
 
   return (
     <div className="rounded border border-line/10 bg-surface2">
       <div className="flex flex-wrap items-center gap-1 border-b border-line/10 p-1">
-        <Btn on={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")}><Bold className="h-4 w-4" /></Btn>
-        <Btn on={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")}><Italic className="h-4 w-4" /></Btn>
-        <Btn on={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} active={editor.isActive("heading", { level: 2 })}><Heading2 className="h-4 w-4" /></Btn>
-        <Btn on={() => editor.chain().focus().toggleBulletList().run()} active={editor.isActive("bulletList")}><List className="h-4 w-4" /></Btn>
-        <Btn on={() => editor.chain().focus().toggleOrderedList().run()} active={editor.isActive("orderedList")}><ListOrdered className="h-4 w-4" /></Btn>
-        <Btn on={setLink} active={editor.isActive("link")}><LinkIcon className="h-4 w-4" /></Btn>
+        <Btn label="Gras" on={() => editor.chain().focus().toggleBold().run()} active={editor.isActive("bold")}><Bold className="h-4 w-4" /></Btn>
+        <Btn label="Italique" on={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive("italic")}><Italic className="h-4 w-4" /></Btn>
+        <Btn label="Intertitre" on={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} active={editor.isActive("heading", { level: 2 })}><Heading2 className="h-4 w-4" /></Btn>
+        <Btn label="Sous-titre" on={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} active={editor.isActive("heading", { level: 3 })}><Heading3 className="h-4 w-4" /></Btn>
+        <Btn label="Liste à puces" on={() => editor.chain().focus().toggleBulletList().run()} active={editor.isActive("bulletList")}><List className="h-4 w-4" /></Btn>
+        <Btn label="Liste numérotée" on={() => editor.chain().focus().toggleOrderedList().run()} active={editor.isActive("orderedList")}><ListOrdered className="h-4 w-4" /></Btn>
+        <Btn label="Citation" on={() => editor.chain().focus().toggleBlockquote().run()} active={editor.isActive("blockquote")}><Quote className="h-4 w-4" /></Btn>
+        <Btn label="Ajouter ou modifier un lien" on={setLink} active={editor.isActive("link")}><LinkIcon className="h-4 w-4" /></Btn>
+        <Btn label="Insérer une image par URL" on={addImage}><ImagePlus className="h-4 w-4" /></Btn>
+        <Btn label={uploading ? "Envoi en cours" : "Ajouter une image depuis l’appareil"} on={() => { if (!uploading) imageInput.current?.click(); }}><Upload className="h-4 w-4" /></Btn>
+        <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={uploadInlineImage} />
         <span className="mx-1 h-4 w-px bg-line/20" />
-        <Btn on={() => editor.chain().focus().undo().run()}><Undo className="h-4 w-4" /></Btn>
-        <Btn on={() => editor.chain().focus().redo().run()}><Redo className="h-4 w-4" /></Btn>
+        <Btn label="Annuler" on={() => editor.chain().focus().undo().run()}><Undo className="h-4 w-4" /></Btn>
+        <Btn label="Rétablir" on={() => editor.chain().focus().redo().run()}><Redo className="h-4 w-4" /></Btn>
       </div>
       <EditorContent editor={editor} className="px-3 py-2" />
+      {editor.getText().includes("�") && <div className="border-t border-line/10 p-2 text-xs text-amber-300">Des caractères illisibles sont présents. Vérifie le texte puis <button type="button" className="underline" onClick={() => { if (confirm("Retirer les caractères de remplacement � ? Vérifie ensuite le texte avant d’enregistrer.")) editor.commands.setContent(editor.getHTML().replaceAll("�", ""), { emitUpdate: true }); }}>retirer les symboles �</button>.</div>}
     </div>
   );
 }

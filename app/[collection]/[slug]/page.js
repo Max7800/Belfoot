@@ -7,6 +7,7 @@ import { categoryColorMap } from "@/lib/categories";
 import { buildMetadata } from "@/lib/seo";
 import DiscussButton from "@/components/forum/DiscussButton";
 import { StatusBadge } from "@/lib/statuses";
+import ArticleEditBoundary from "@/components/admin/ArticleEditBoundary";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +29,12 @@ export default async function EntryDetail({ params }) {
   if (!e || !e.published) notFound();
   let colors = {}; try { colors = await categoryColorMap(c.key); } catch {}
   const imgs = Array.isArray(e.images) ? e.images : [];
-  return (
+  const content = (
     <article className="mx-auto max-w-3xl">
       <div className="flex flex-wrap items-center gap-2"><CategoryBadge name={e.category} color={colors[e.category]} /><StatusBadge status={e.data?.status} /></div>
       <h1 className="mt-2 text-3xl font-black">{e.title}</h1>
       {e.cover_url && <img src={e.cover_url} alt="" className="mt-4 w-full rounded-xl" />}
+      {c.key === "news" && e.excerpt && <p className="mt-5 text-lg font-semibold leading-relaxed text-content">{e.excerpt}</p>}
       {e.body && <div className="mt-6"><RichContent html={e.body} /></div>}
       {imgs.length > 0 && (
         <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -42,4 +44,5 @@ export default async function EntryDetail({ params }) {
       <div className="mt-8 border-t border-line/10 pt-6"><DiscussButton refType="article" refId={e.id} title={`Discussion : ${e.title}`} label="Discuter de cet article" /></div>
     </article>
   );
+  return c.key === "news" ? <ArticleEditBoundary entry={e}>{content}</ArticleEditBoundary> : content;
 }

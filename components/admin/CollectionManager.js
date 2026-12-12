@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { getCollection } from "@/config/collections";
-import { listEntries, saveEntry, deleteEntry, reorderEntries } from "@/lib/entries";
+import { listEntries, saveEntry, saveNewsEntryChecked, deleteEntry, reorderEntries } from "@/lib/entries";
 import { slugify } from "@/lib/slugify";
 import FieldInput from "./FieldInput";
 import SaveStatus from "@/components/ui/SaveStatus";
 import { exportCollectionJSON, importCollectionJSON, toCSV, download } from "@/lib/io";
 import SortableList from "@/components/admin/SortableList";
+import ArticlePreview from "@/components/admin/ArticlePreview";
+import { useAuth } from "@/lib/auth";
 
 // Mapping champ déclaré -> colonne de `entries` (le reste va dans data jsonb).
 const COLUMN = { title: "title", slug: "slug", excerpt: "excerpt", body: "body", cover: "cover_url", images: "images", category: "category", published: "published", published_at: "published_at", seo: "seo" };
@@ -16,6 +18,8 @@ const setVal = (row, k, v) => (COLUMN[k] ? { ...row, [COLUMN[k]]: v } : { ...row
 export default function CollectionManager({ collectionKey }) {
   const col = getCollection(collectionKey);
   const fields = Object.entries(col.fields || {});
+  const { isAdmin, role, session } = useAuth();
+  const editorialOnly = collectionKey === "news" && !isAdmin && ["writer", "reviewer"].includes(role);
   const [items, setItems] = useState([]);
   const [editing, setEditing] = useState(null);
   const [status, setStatus] = useState("idle");
@@ -33,7 +37,7 @@ export default function CollectionManager({ collectionKey }) {
     for (const [k, f] of fields) {
       if (f.type === "slug" && !getVal(row, k)) row = setVal(row, k, slugify(getVal(row, f.from || "title") || ""));
     }
-    try { await saveEntry(row); setStatus("saved"); setEditing(null); load(); }
+    try { await (collectionKey === "news" ? saveNewsEntryChecked(row) : saveEntry(row)); setStatus("saved"); setEditing(null); load(); }
     catch (e) { setStatus("error"); alert(e.message); }
     setTimeout(() => setStatus("idle"), 2000);
   }
@@ -47,8 +51,8 @@ export default function CollectionManager({ collectionKey }) {
         <div className="truncate font-semibold">{it.title || "(sans titre)"}</div>
         <div className="text-xs text-muted">{it.published ? "Publié" : "Brouillon"}{it.category ? ` · ${it.category}` : ""}</div>
       </div>
-      <button onClick={() => setEditing({ ...it, images: it.images || [], data: it.data || {}, seo: it.seo || {} })} className="text-sm text-muted hover:text-content">Éditer</button>
-      <button onClick={() => remove(it)} className="text-sm text-red-400">Suppr.</button>
+      {(!editorialOnly || (!it.published && (role === "reviewer" || it.created_by === session?.user?.id))) && <button onClick={() => setEditing({ ...it, images: it.images || [], data: it.data || {}, seo: it.seo || {} })} className="text-sm text-muted hover:text-content">Éditer</button>}
+      {isAdmin && <button onClick={() => remove(it)} className="text-sm text-red-400">Suppr.</button>}
     </div>
   );
 
@@ -64,7 +68,8 @@ export default function CollectionManager({ collectionKey }) {
           </div>
         </div>
         <div className="space-y-4">
-          {fields.map(([k, f]) => <FieldInput key={k} field={f} scope={col.key} value={getVal(editing, k)} onChange={(v) => setEditing(setVal(editing, k, v))} />)}
+          {fields.filter(([k]) => !editorialOnly || !["published", "published_at"].includes(k)).map(([k, f]) => <FieldInput key={k} field={f} scope={col.key} uploadScope={editorialOnly ? "contributions" : "admin"} value={getVal(editing, k)} onChange={(v) => setEditing(setVal(editing, k, v))} />)}
+          {collectionKey === "news" && <ArticlePreview entry={editing} />}
         </div>
       </div>
     );
@@ -75,11 +80,12 @@ export default function CollectionManager({ collectionKey }) {
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-lg font-bold">{col.label}</h2>
         <div className="flex items-center gap-2">
-          <button onClick={exportJSON} className="rounded border border-line/20 px-2 py-1 text-xs text-muted hover:text-content">Export JSON</button>
+          {isAdmin && <><button onClick={exportJSON} className="rounded border border-line/20 px-2 py-1 text-xs text-muted hover:text-content">Export JSON</button>
           <button onClick={exportCSV} className="rounded border border-line/20 px-2 py-1 text-xs text-muted hover:text-content">CSV</button>
           <button onClick={() => fileRef.current?.click()} className="rounded border border-line/20 px-2 py-1 text-xs text-muted hover:text-content">Import</button>
           <input ref={fileRef} type="file" accept="application/json" onChange={doImport} className="hidden" />
-          <button onClick={() => setEditing({ collection: col.key, images: [], data: {}, seo: {}, published: false, position: 0 })} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ Nouveau</button>
+          </>}
+          {(isAdmin || role === "writer") && <button onClick={() => setEditing({ collection: col.key, images: [], data: {}, seo: {}, published: false, position: 0 })} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ Nouveau</button>}
         </div>
       </div>
       <div className="divide-y divide-line/10 rounded-xl border border-line/10">
