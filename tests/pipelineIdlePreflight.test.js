@@ -31,3 +31,35 @@ describe("pipeline preflight", () => {
     await db.exec("delete from public.site_settings"); expect(await check()).toBe(true);
   });
 });
+
+describe("installation et repli", () => {
+  let local;
+  beforeAll(async () => {
+    local = new PGlite();
+    await local.exec(`create schema cron; create schema net; create schema vault;
+      create table cron.job(jobid bigint, jobname text, command text, schedule text, active boolean);
+      insert into cron.job values(1,'belfoot-pipeline-continue','old','*/5 * * * *',true);
+      create function cron.alter_job(job_id bigint, command text) returns void language sql as 'update cron.job set command=$2 where jobid=$1';
+      create table vault.decrypted_secrets(name text,decrypted_secret text);
+      insert into vault.decrypted_secrets values('belfoot_site_url','https://test.invalid'),('belfoot_cron_secret','local');
+      create table public.site_settings(id integer,data jsonb); create table public.job_runs(status text); create table public.pipeline_runs(status text,params jsonb);
+      create table public.calls(url text);
+      create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds integer) returns bigint language sql as 'insert into public.calls values ($1) returning 1::bigint';
+      insert into public.site_settings values(1,'{"football_jpl_history_enabled":false,"football_champions_history_enabled":false,"football_challenger_history_enabled":false}');`);
+    await local.exec(sql);
+  });
+  afterAll(() => local.close());
+  it("conserve l'horaire, puis appelle en présence d'un travail", async () => {
+    const job = (await local.query("select command,schedule,active from cron.job")).rows[0];
+    expect(job.schedule).toBe("*/5 * * * *"); expect(job.active).toBe(true);
+    await local.exec(job.command);
+    expect((await local.query("select count(*)::int as n from public.calls")).rows[0].n).toBe(0);
+    await local.exec("insert into public.job_runs values ('running')"); await local.exec(job.command);
+    expect((await local.query("select count(*)::int as n from public.calls")).rows[0].n).toBe(1);
+  });
+  it("appelle la route si la vérification SQL échoue", async () => {
+    const job = (await local.query("select command from cron.job")).rows[0];
+    await local.exec("drop table public.job_runs"); await local.exec(job.command);
+    expect((await local.query("select count(*)::int as n from public.calls")).rows[0].n).toBe(2);
+  });
+});
