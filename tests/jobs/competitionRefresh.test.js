@@ -34,7 +34,7 @@ import { coachRefreshCandidate } from "@/lib/campaignRollover";
 // remplacé : on vérifie QUELS jobs seraient lancés, avec quelle saison.
 const state = vi.hoisted(() => ({ db: null, runs: [], coachResult: null, detailResults: {}, advanceKey: null }));
 vi.mock("@/lib/supabaseAdmin", () => ({ getAdmin: () => state.db }));
-vi.mock("@/lib/jobs", () => ({ runJob: async (key, ctx) => { state.runs.push({ key, competitionId: ctx.competitionId, season: ctx.season, resumeState: ctx.resumeState, globalScope: ctx.globalScope, requestLimit: ctx.requestLimit, clubBatchSize: ctx.clubBatchSize, deadline: ctx.deadline }); if (state.advanceKey === key) vi.setSystemTime(Date.now() + 36000); if (state.detailResults[key]) return state.detailResults[key]; return key === "football.squads" ? { complete: true } : key === "football.coaches" && state.coachResult ? state.coachResult : "ok"; } }));
+vi.mock("@/lib/jobs", () => ({ runJob: async (key, ctx) => { state.runs.push({ key, competitionId: ctx.competitionId, season: ctx.season, resumeState: ctx.resumeState, globalScope: ctx.globalScope, requestLimit: ctx.requestLimit, clubBatchSize: ctx.clubBatchSize, optimizeEuropeanSquads: ctx.optimizeEuropeanSquads, deadline: ctx.deadline }); if (state.advanceKey === key) vi.setSystemTime(Date.now() + 36000); if (state.detailResults[key]) return state.detailResults[key]; return key === "football.squads" ? { complete: true } : key === "football.coaches" && state.coachResult ? state.coachResult : "ok"; } }));
 const { GET } = await import("@/app/api/cron/competition-refresh/route");
 
 const SECRET = "secret-de-test";
@@ -67,6 +67,25 @@ const PASS_KEYS = new Set(["football.campaign-rollover", "football.coaches", "fo
 const importRuns = () => state.runs.filter((r) => !PASS_KEYS.has(r.key));
 const detailRuns = () => state.runs.filter((r) => r.key === "football.lineups" || r.key === "football.events").map((r) => [r.key, r.competitionId]);
 const coachRuns = () => state.runs.filter((r) => r.key === "football.coaches");
+
+describe("reprise européenne et preuve de passe complète", () => {
+  const europa = comp("eu", "Europa League", "europe", { external_id: "3" });
+  async function setup(detail) {
+    state.db = seed({ competitions: [europa], seasons: [season("s-eu", "eu", "2026-2027")], plan: planFor({ eu: allow("2026-2027") }), matches: [finished("m1", "s-eu", "eu", 2)], statsState: { eu: { seasonId: "s-eu", clubIndex: 5, lastStatsAt: new Date(NOW - 10 * H).toISOString(), cycleStartedAt: new Date(NOW - 2 * H).toISOString(), seenFinishedIds: ["old"] } } });
+    if (detail) await state.db.from("job_runs").insert({ job_key: "football.squads", status: "ok", target_key: "eu", params: { season: "2026-2027", clubId: null, pipelineRunId: null }, finished_at: new Date(NOW - 5 * H).toISOString(), detail });
+    state.detailResults["football.squads"] = { complete: false, progress: { current: 8, total: 76 } };
+    await tick();
+    return state.runs.find((run) => run.key === "football.squads");
+  }
+  it("reprend la passe actuelle avec optimisation si une passe complète est prouvée", async () => {
+    expect(await setup("Europa: clubs 76/76 · 9/12 appels")).toMatchObject({ optimizeEuropeanSquads: true, resumeState: { clubIndex: 5 } });
+    expect(state.db.rows("site_settings")[0].data.football_competition_stats_state.eu).toMatchObject({ clubIndex: 8, scopeVersion: 1 });
+  });
+  it("garde la passe complète si la preuve est absente ou incomplète", async () => {
+    expect((await setup("Europa: clubs 72/76")).optimizeEuropeanSquads).toBe(false);
+    expect((await setup(null)).optimizeEuropeanSquads).toBe(false);
+  });
+});
 
 describe("refreshTargets — règle pure", () => {
   it("statistiques internationales uniquement si la couverture joueurs est explicite", () => {

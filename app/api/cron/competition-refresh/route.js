@@ -6,7 +6,7 @@ import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, 
 import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readAll } from "@/lib/readAll";
-import { optimizeEuropeanDetails } from "@/modules/football/europeDetailScope";
+import { confirmedCompletedSquadCycle, optimizeEuropeanDetails } from "@/modules/football/europeDetailScope";
 
 // Renouvellement des campagnes (après les résultats, avant les statistiques) :
 // une compétition au plus par passage,
@@ -292,7 +292,18 @@ export async function GET(request) {
       const cycleFinishedIds = state.cycleFinishedIds || (startClubIndex ? [] : (finishedIds[competition.id] || []));
       // Une première passe complète crée la référence ; les reprises antérieures
       // conservent leurs indices et ne changent jamais de périmètre en cours.
-      const optimizeSquads = optimizeEuropeanDetails(competition) && (state.scopeVersion === 1 || (!startClubIndex && state.baselineVersion === 1));
+      let legacyBaseline = false;
+      if (optimizeEuropeanDetails(competition) && !state.baselineVersion && !state.scopeVersion && Number.isFinite(Date.parse(state.lastStatsAt || "")) && Number.isFinite(Date.parse(cycleStartedAt)) && Array.isArray(state.seenFinishedIds) && state.seenFinishedIds.length) {
+        // Compatibilité avec les cycles complets enregistrés avant l'ajout du
+        // marqueur : preuve par le dernier lot terminé de cette saison et cible.
+        try {
+          const { data: priorRuns, error: priorError } = await db.from("job_runs").select("detail,finished_at").eq("job_key", "football.squads").eq("status", "ok").eq("target_key", competition.id).contains("params", { season: seasonOf[competition.id].label, clubId: null, pipelineRunId: null }).gte("finished_at", state.lastStatsAt).lt("finished_at", cycleStartedAt).order("finished_at", { ascending: false }).limit(1);
+          if (!priorError) legacyBaseline = confirmedCompletedSquadCycle(priorRuns?.[0]);
+        } catch {
+          // Sans preuve accessible, garder le traitement complet.
+        }
+      }
+      const optimizeSquads = optimizeEuropeanDetails(competition) && (state.scopeVersion === 1 || (!startClubIndex && state.baselineVersion === 1) || legacyBaseline);
       const changedClubIds = state.changedClubIds || (optimizeSquads ? [...new Set((finishedResult.data || []).filter((match) => match.competition_id === competition.id && cycleFinishedIds.includes(match.id) && !(state.seenFinishedIds || []).includes(match.id)).flatMap((match) => [match.home_club_id, match.away_club_id]).filter(Boolean))] : []);
       try {
         const result = await runJob("football.squads", {
@@ -300,7 +311,7 @@ export async function GET(request) {
           // Sélections : un seul participant par lot, pour limiter la durée
           // d'un appel et reprendre au participant suivant en cas de coupure.
           clubBatchSize: competition.competition_scope === "international" ? 1 : statsClubBatch, requestLimit: statsPerCall,
-          optimizeEuropeanSquads: optimizeSquads, europeChangedClubIds: changedClubIds,
+          optimizeEuropeanSquads: optimizeSquads, europeChangedClubIds: changedClubIds, europeBaselineAt: state.lastStatsAt || null,
           resumeState: { competitionIndex: 0, clubIndex: startClubIndex },
           apifootballKey: process.env.APIFOOTBALL_KEY,
         });

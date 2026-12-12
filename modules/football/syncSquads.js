@@ -4,7 +4,7 @@ import { loadCompetitionSeasonClubIds } from "./seasonClubs";
 import { birthExtPatch, providerIdentityPatch } from "@/lib/playerIdentity";
 import { playerSnapshotPatch } from "@/lib/playerSnapshot";
 import { isNationalTeam } from "./nationalClassification";
-import { needsEuropeanSquadRefresh } from "./europeDetailScope";
+import { needsEuropeanSquadRefresh, qualifyingMatchesSettledBefore } from "./europeDetailScope";
 
 async function mapWithConcurrency(items, limit, worker) {
   const queue = [...items];
@@ -26,7 +26,7 @@ export async function syncSquads(db, competition, ctx = {}) {
   const { data: seasonRows, error: seasonsError } = await db.from("seasons").select("id,label").eq("competition_id", competition.id);
   if (seasonsError) throw seasonsError;
   const seasonRow = (seasonRows || []).find((row) => String(row.label || "").includes(season));
-  let matchesQuery = db.from("matches").select("home_club_id,away_club_id,phase").eq("competition_id", competition.id);
+  let matchesQuery = db.from("matches").select("home_club_id,away_club_id,phase,status,kickoff").eq("competition_id", competition.id);
   if (seasonRow?.id) matchesQuery = matchesQuery.eq("season_id", seasonRow.id);
   const { data: ms, error: matchesError } = await matchesQuery;
   if (matchesError) throw matchesError;
@@ -52,10 +52,20 @@ export async function syncSquads(db, competition, ctx = {}) {
   const changedClubs = new Set(ctx.europeChangedClubIds || []);
   let endClubIndex = startClubIndex;
   let processedClubs = 0;
-  for (let clubIndex = startClubIndex; clubIndex < orderedClubs.length && processedClubs < clubBatchSize; clubIndex++) {
+  // Borner aussi les contrôles de clubs écartés : jamais un long balayage
+  // sans limite dans une fonction en production.
+  const scanLimit = ctx.optimizeEuropeanSquads ? Math.max(9, clubBatchSize * 3) : orderedClubs.length;
+  for (let clubIndex = startClubIndex; clubIndex < orderedClubs.length && processedClubs < clubBatchSize && clubIndex - startClubIndex < scanLimit; clubIndex++) {
     const club = orderedClubs[clubIndex];
     endClubIndex = clubIndex + 1;
-    if (ctx.optimizeEuropeanSquads && !needsEuropeanSquadRefresh(club, ms || [], changedClubs)) continue;
+    if (ctx.optimizeEuropeanSquads && seasonRow?.id && (ms || []).length < 1000 && !needsEuropeanSquadRefresh(club, ms || [], changedClubs) && qualifyingMatchesSettledBefore(club, ms || [], ctx.europeBaselineAt)) {
+      // Une passe complète antérieure ne prouve pas qu'un fournisseur ait
+      // renvoyé des statistiques pour chaque équipe. Sans ligne connue, on
+      // continue à demander le club ; en cas d'erreur, on échoue sans avancer.
+      const { data: savedStats, error: savedError } = await db.from("player_season_stats").select("id").eq("competition_id", competition.id).eq("season_id", seasonRow.id).eq("club_id", club.id).gte("synced_at", ctx.europeBaselineAt).limit(1);
+      if (savedError) throw savedError;
+      if (savedStats?.length) continue;
+    }
     const [seasonPlayers, currentPlayers] = await Promise.all([
       provider.fetchSquadPlayers({ external_id: club.external_id }, { ...ctx, season, leagueId: competition.external_id }),
       currentSeason && provider.fetchCurrentSquad

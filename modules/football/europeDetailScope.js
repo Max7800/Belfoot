@@ -24,3 +24,17 @@ export function needsEuropeanSquadRefresh(club, matches, changedClubIds) {
   const clubMatches = matches.filter((match) => match.home_club_id === club.id || match.away_club_id === club.id);
   return !clubMatches.length || clubMatches.some((match) => !isEuropeanQualifyingPhase(match.phase));
 }
+
+// Ne jamais figer un tour qualificatif encore en cours ou inconnu.
+export function qualifyingMatchesSettledBefore(club, matches, baselineAt) {
+  const baseline = Date.parse(baselineAt || "");
+  const own = matches.filter((m) => m.home_club_id === club.id || m.away_club_id === club.id);
+  return Number.isFinite(baseline) && own.length > 0 && own.every((m) =>
+    isEuropeanQualifyingPhase(m.phase) && m.status === "finished" && Number.isFinite(Date.parse(m.kickoff || "")) && Date.parse(m.kickoff) < baseline - 86400000);
+}
+
+// Le dernier lot doit explicitement attester la fin du cycle, dans la même saison.
+export function confirmedCompletedSquadCycle(row) {
+  const match = String(row?.detail || "").match(/clubs\s+(\d+)\/(\d+)/i);
+  return Boolean(match && Number(match[1]) > 0 && Number(match[1]) === Number(match[2]));
+}
