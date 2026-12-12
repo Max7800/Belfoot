@@ -98,7 +98,7 @@ describe("mise en page et technique", () => {
   });
   it("fichiers modifiés : JSX valide", () => {
     const espree = createRequire(import.meta.url)("espree");
-    for (const file of ["app/matchs/[id]/page.js", "app/diables-rouges/page.js", "app/clubs/[id]/page.js", "app/players/[id]/page.js", "app/page.js", "app/competitions/page.js", "app/competitions/[slug]/page.js", "app/belges-a-l-etranger/page.js", "components/AdminHint.js", "components/football/MatchTeamStats.js", "components/football/MatchLineups.js", "components/football/MatchPlayerRatings.js", "components/football/NationsLeagueStandings.js", "components/football/DiableRatings.js", "components/football/NationalTeamDirectory.js"]) {
+    for (const file of ["app/matchs/[id]/page.js", "app/diables-rouges/page.js", "app/clubs/[id]/page.js", "app/players/[id]/page.js", "app/HomeClient.js", "app/competitions/page.js", "app/competitions/[slug]/page.js", "app/belges-a-l-etranger/page.js", "components/AdminHint.js", "components/football/MatchTeamStats.js", "components/football/MatchLineups.js", "components/football/MatchPlayerRatings.js", "components/football/NationsLeagueStandings.js", "components/football/DiableRatings.js", "components/football/NationalTeamDirectory.js"]) {
       expect(() => espree.parse(read(file), { ecmaVersion: "latest", sourceType: "module", ecmaFeatures: { jsx: true } }), file).not.toThrow();
     }
   });
