@@ -2,7 +2,7 @@ import { runJob } from "@/lib/jobs";
 import { getAdmin } from "@/lib/supabaseAdmin";
 import { assertImportTargetAllowed } from "@/lib/importPlan";
 import { JOB_CATALOG } from "@/lib/jobCatalog";
-import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, refreshTargets } from "@/lib/competitionRefresh";
+import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, refreshTargets, refreshPriority, liveResultsFirst } from "@/lib/competitionRefresh";
 import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readAll } from "@/lib/readAll";
@@ -329,18 +329,18 @@ export async function GET(request) {
       } else abroad = { ok: false, skipped: "temps du passage épuisé" };
       await updateSiteSettings(db, { football_abroad_follow_last: { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, ...abroad } });
     };
-    // Si les résultats ont épuisé le temps lors du dernier passage, réserver
-    // cette fois un créneau au suivi. Un match déjà en direct garde priorité ;
-    // le passage dédié aux détails ne lance jamais le suivi des Belges.
+    // Un report donne priorité au suivi au passage suivant, y compris pendant
+    // un direct, après les résultats des compétitions effectivement en direct.
     const wasTimeSkipped = settings?.data?.football_abroad_follow_last?.skipped === "temps du passage épuisé";
-    // Si les statistiques ont été repoussées au dernier passage, leur réserver
-    // un lot hors direct avant le suivi étranger ; celui-ci réessaie ensuite.
     const previousStats = settings?.data?.football_competition_stats_last;
-    const priorityStats = !detailsOnly && !liveResult.data?.length && pickedStats.length > 0 && previousStats?.due > 0 && previousStats?.attempted === 0;
+    const liveIds = new Set((liveResult.data || []).map((match) => match.competition_id));
+    const priority = refreshPriority({ detailsOnly, abroadTimeSkipped: wasTimeSkipped, hasLive: liveIds.size > 0, statsDue: pickedStats.length > 0, previousStats });
+    const priorityStats = priority.stats;
     if (priorityStats) await runStats();
-    if (!(liveResult.data || []).length) await runRollover();
-    if (!detailsOnly && !priorityStats && wasTimeSkipped && !(liveResult.data || []).length) await runAbroad();
-    for (const { competition, windowActive, awaitingDraw } of pickedResults) {
+    if (!liveIds.size && !priority.abroad) await runRollover();
+    const orderedResults = priority.abroad ? liveResultsFirst(pickedResults, liveIds) : pickedResults;
+    for (const { competition, windowActive, awaitingDraw } of orderedResults) {
+      if (priority.abroad && !abroad && !liveIds.has(competition.id)) await runAbroad();
       // La liste a été calculée avant une éventuelle bascule de saison.
       if (rollover?.status === "published" && rollover.competitionId === competition.id) continue;
       if (used + perSyncCalls > reservedCalls) break;
@@ -356,7 +356,10 @@ export async function GET(request) {
       }
     }
 
-    if ((liveResult.data || []).length) await runRollover();
+    if (priority.abroad && !abroad) await runAbroad();
+    if (!liveIds.size && priority.abroad) await runRollover();
+
+    if (liveIds.size) await runRollover();
 
     if (!priorityStats) await runStats();
     if (!detailsOnly) await updateSiteSettings(db, { football_competition_stats_last: { at: new Date().toISOString(), due: dueStats.length, attempted: results.filter((r) => r.pass === "stats").length, advanced: results.filter((r) => r.pass === "stats" && r.ok).length } });
