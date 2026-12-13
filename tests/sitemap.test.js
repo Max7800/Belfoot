@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/statuses", () => ({ BELFOOT_STATUS_OPTIONS: [] }));
+
 vi.mock("@/lib/supabaseClient", async () => {
   const { createFakeSupabase } = await import("./helpers/fakeSupabase.js");
   const many = (prefix) => Array.from({ length: 1002 }, (_, index) => ({ id: `${prefix}-${String(index).padStart(4, "0")}`, active: true }));
