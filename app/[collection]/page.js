@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }) {
   const { collection } = await params;
   const c = collectionByRoute("/" + collection);
-  return buildMetadata({ title: c?.label || "Contenu", path: c?.route });
+  return buildMetadata({ title: c?.label || "Contenu", description: c?.description, path: c?.route });
 }
 
 export default async function CollectionList({ params }) {
