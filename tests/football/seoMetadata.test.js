@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import CompetitionBannerPreload from "@/components/football/CompetitionBannerPreload";
@@ -8,8 +8,9 @@ import siteConfig from "@/config/site";
 import { absoluteUrl, siteOrigin } from "@/lib/siteUrl";
 import { clubMetadata, competitionMetadata, matchMetadata, playerMetadata } from "@/lib/pageMetadata";
 import { loadClubMetadata, loadCompetitionIdentity, loadCompetitionMetadata, loadMatchMetadata, loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
-import { sectionMetadata } from "@/lib/seo";
+import { buildMetadata, newsArticleData, sectionMetadata, serializeJsonLd } from "@/lib/seo";
 import robots from "@/app/robots";
+import { metadata as searchMetadata } from "@/app/recherche/layout";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 const read = (file) => fs.readFileSync(file, "utf8");
@@ -50,6 +51,40 @@ describe("indexation fermée tant que le site n'a pas son domaine", () => {
 });
 
 describe("métadonnées des pages", () => {
+  it("article : un domaine pour l'URL canonique, le partage et le balisage", () => {
+    vi.stubEnv("SITE_URL", "https://football.example");
+    try {
+      const path = "/actus/victoire";
+      const article = newsArticleData({
+        title: "Saint-Trond s'offre l'Ajax",
+        excerpt: "Retour sur la soirée européenne",
+        cover_url: "/couv.jpg",
+        category: "Europe",
+        published_at: "2026-12-11T01:00:00+01:00",
+        updated_at: "2026-12-12T10:24:00+01:00",
+      }, path);
+      const canonical = "https://football.example/actus/victoire";
+      expect(buildMetadata({ path, type: "article" })).toMatchObject({
+        alternates: { canonical },
+        openGraph: { type: "article", url: canonical, locale: "fr_BE" },
+      });
+      expect(article).toMatchObject({
+        "@type": "NewsArticle", url: canonical, mainEntityOfPage: { "@id": canonical },
+        image: ["https://football.example/couv.jpg"], articleSection: "Europe",
+        datePublished: "2026-12-11T00:00:00.000Z", dateModified: "2026-12-12T09:24:00.000Z",
+      });
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("article ancien : omet les dates et images indisponibles et conserve le titre comme donnée JSON", () => {
+    const title = "Football <b>en Belgique</b>";
+    const article = newsArticleData({ title, published_at: "inconnue", cover_url: "https://[" }, "/actus/archives");
+    const json = serializeJsonLd(article);
+    expect(json).not.toContain("<");
+    expect(JSON.parse(json).headline).toBe(title);
+    expect(JSON.parse(json)).not.toHaveProperty("datePublished");
+    expect(JSON.parse(json)).not.toHaveProperty("dateModified");
+    expect(JSON.parse(json)).not.toHaveProperty("image");
+  });
   it("joueur : titre, nationalités traduites une à une, photo, adresse canonique", () => {
     const meta = playerMetadata({ id: "p1", name: "J. Mokio", position: "Midfielder", nationality: "RD Congo, Belgium", photo_url: "https://img/p.png" }, { name: "Ajax" });
     expect(meta.title).toBe("J. Mokio — Ajax");
@@ -124,9 +159,14 @@ describe("branchement des layouts", () => {
     }
   });
   it("sections : sectionMetadata (sans canonique) ; pages légales sans « · Belfoot » en double", () => {
-    for (const dir of ["competitions", "diables-rouges", "belges-a-l-etranger", "classement", "direct", "onze", "forum", "recherche", "proposer", "matchs"]) {
+    for (const dir of ["competitions", "diables-rouges", "belges-a-l-etranger", "classement", "direct", "onze", "forum", "proposer", "matchs"]) {
       expect(read(`app/${dir}/layout.js`), dir).toContain("export const metadata = sectionMetadata({");
     }
     for (const file of ["app/cgu/page.js", "app/confidentialite/page.js", "app/mentions-legales/page.js"]) expect(read(file)).not.toContain(" · Belfoot\"");
+  });
+  it("recherche interne : titre de section et exclusion de l’index", () => {
+    expect(searchMetadata.title.default).toBe("Recherche");
+    expect(searchMetadata.alternates).toBeUndefined();
+    expect(searchMetadata.robots.index).toBe(false);
   });
 });
