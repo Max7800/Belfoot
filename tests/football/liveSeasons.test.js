@@ -130,7 +130,7 @@ describe("actualisation en direct — câblage des pages (même mécanisme parto
     const home = read("app/HomeClient.js");
     expect(home).toMatch(/seasonScopedMatches\(competitionSeasons, /);
     expect(home).toMatch(/if \(!activeSeason && competitionSeasons\.length\) return Promise\.resolve\(\{ data: \[\] \}\)/);
-    expect(home).toMatch(/phaseGroups\(competition, activeSeason\?\.label, displayMatches, data\.clubs\)/);
+    expect(home).toMatch(/phaseGroups\(competition, activeSeason\?\.label, displayMatches, previewClubs\)/);
     expect(home).toMatch(/isMatchOver\(match, now\)/);
   });
 });

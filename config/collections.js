@@ -42,7 +42,7 @@ export const collections = {
       category:     { type: "category", label: "Rubrique" },
       placement:    { type: "select", label: "Affichage à l’accueil", options: [{ value: "auto", label: "Automatique" }, { value: "news", label: "Actualité" }, { value: "brief", label: "Brève" }] },
       tags:         { type: "text", label: "Tags (séparés par des virgules)" },
-      published_at: { type: "date", label: "Date de publication" },
+      published_at: { type: "date", label: "Date de publication", newsPublication: true },
       published:    { type: "bool", label: "Publié", default: false },
       seo:          { type: "seo" },
     },

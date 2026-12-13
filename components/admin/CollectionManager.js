@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { getCollection } from "@/config/collections";
 import { listEntries, saveEntry, saveNewsEntryChecked, deleteEntry, reorderEntries } from "@/lib/entries";
 import { slugify } from "@/lib/slugify";
+import { newsPublishedAt } from "@/lib/newsEditorial";
 import FieldInput from "./FieldInput";
 import SaveStatus from "@/components/ui/SaveStatus";
 import { exportCollectionJSON, importCollectionJSON, toCSV, download } from "@/lib/io";
@@ -36,6 +37,9 @@ export default function CollectionManager({ collectionKey }) {
     let row = { ...editing };
     for (const [k, f] of fields) {
       if (f.type === "slug" && !getVal(row, k)) row = setVal(row, k, slugify(getVal(row, f.from || "title") || ""));
+    }
+    if (collectionKey === "news" && row.published && !items.find(({ id }) => id === row.id)?.published) {
+      row.published_at = newsPublishedAt(row.published_at);
     }
     try { await (collectionKey === "news" ? saveNewsEntryChecked(row) : saveEntry(row)); setStatus("saved"); setEditing(null); load(); }
     catch (e) { setStatus("error"); alert(e.message); }
