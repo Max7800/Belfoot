@@ -15,13 +15,13 @@ import { ScoreRow, isBelgiumTeam } from "./ScoreLine";
 const DAYS_BACK = 2;
 const DAYS_AHEAD = 7;
 const MATCH_FIELDS = "id,competition_id,home_club_id,away_club_id,kickoff,status,minute,home_score,away_score,ext";
-const weekday = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "Europe/Brussels" });
+const DESKTOP_MATCH_LIMIT = 5;
 
 function matchStatusIsUpcoming(match, now) {
   return match.status === "scheduled" && Date.parse(match.kickoff) > now.getTime();
 }
 
-export default function LiveScoreRibbon({ config = {}, competitions = [], clubs: knownClubs = {}, followedClubIds = [], onMatchContext }) {
+export default function LiveScoreRibbon({ config = {}, competitions = [], clubs: knownClubs = {}, followedClubIds = [], onLiveChange }) {
   const [matches, setMatches] = useState([]);
   const [extraClubs, setExtraClubs] = useState({});
   const [latestEvents, setLatestEvents] = useState({});
@@ -93,12 +93,9 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
   const pool = view === "live" ? matches.filter(isMatchLive) : (days[view] || []);
   const live = view === "live";
   const results = today.some(isMatchFinished) && !today.some((match) => matchStatusIsUpcoming(match, now));
-  const quiet = today.length === 0;
-  const international = today.length > 0 && today.every((match) => competitionMap[match.competition_id]?.competition_scope === "international");
-  const monday = weekday.format(now) === "Mon";
   useEffect(() => {
-    if (!loading) onMatchContext?.({ live, results, quiet, international, monday, now: Date.now() });
-  }, [loading, live, results, quiet, international, monday, onMatchContext]);
+    if (!loading) onLiveChange?.(live);
+  }, [loading, live, onLiveChange]);
   const competitionIds = [...new Set(pool.map((match) => match.competition_id))];
   const selection = selectedCompetition === "all" || competitionIds.includes(selectedCompetition) ? selectedCompetition : "all";
   const filtered = selection === "all" ? pool : pool.filter((match) => match.competition_id === selection);
@@ -118,18 +115,21 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
         <h2 className="text-sm font-black">{heading}</h2>
         {label && <span className={`text-[10px] font-bold ${live ? "text-red-300" : "text-muted"}`}>{label}</span>}
       </div>
-      <Link href="/direct" prefetch={false} aria-label={config.action || "Voir tout le direct"} className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-muted hover:text-content">Tout voir<ArrowRight size={13} /></Link>
+      <Link href="/direct" prefetch={false} className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-muted hover:text-content">
+        {config.action && config.action !== "Voir tout le direct" ? config.action : <><span className="lg:hidden">Tout voir</span><span className="hidden lg:inline">Tous les matchs</span></>}
+        <ArrowRight aria-hidden size={13} />
+      </Link>
     </div>
     {loading ? <div className="h-20 animate-pulse bg-white/5" />
       : shown.length ? <div className="p-2.5">
-        {competitionIds.length > 1 && <div role="group" aria-label="Filtrer les matchs par compétition" className="mb-1.5 flex gap-1.5 overflow-x-auto pb-1.5">
+        {competitionIds.length > 1 && <div role="group" aria-label="Filtrer les matchs par compétition" className="mb-1.5 flex gap-1.5 overflow-x-auto pb-1.5 lg:flex-wrap lg:overflow-visible">
           {[{ id: "all", name: "Tous", count: pool.length }, ...competitionIds.map((id) => ({ id, name: competitionMap[id]?.name || "Compétition", count: pool.filter((match) => match.competition_id === id).length }))].map((item) => <button key={item.id} type="button" aria-pressed={selection === item.id} onClick={() => setSelectedCompetition(item.id)} className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold ${selection === item.id ? "border-accent/70 bg-accent/15 text-content" : "border-line/15 text-muted hover:text-content"}`}>{item.name} <span className="opacity-70">{item.count}</span></button>)}
         </div>}
-        <div tabIndex={0} aria-label="Liste des matchs, défilable" className="flex snap-x gap-2 overflow-x-auto overscroll-x-contain pb-2 lg:grid lg:max-h-80 lg:snap-none lg:overflow-x-hidden lg:overflow-y-auto lg:pb-0">
-          {shown.map((match) => <div key={match.id} className="w-[10.75rem] shrink-0 snap-start overflow-hidden rounded-xl border border-line/15 bg-bg/45 lg:w-auto">
+        <ul aria-label="Liste des matchs" className="flex snap-x gap-2 overflow-x-auto overscroll-x-contain pb-2 lg:grid lg:snap-none lg:overflow-visible lg:pb-0">
+          {shown.map((match, index) => <li key={match.id} className={`w-[10.75rem] shrink-0 snap-start overflow-hidden rounded-xl border border-line/15 bg-bg/45 lg:w-auto ${index >= DESKTOP_MATCH_LIMIT ? "lg:hidden" : ""}`}>
             <ScoreRow match={match} clubs={clubs} competition={competitionMap[match.competition_id] || { name: "Match" }} highlighted={Boolean(followedSide(match))} latestEvent={latestEvents[match.id]} ribbon />
-          </div>)}
-        </div>
+          </li>)}
+        </ul>
       </div>
         : <p className="p-3 text-xs text-muted">Aucun match programmé pour le moment.</p>}
   </section>;

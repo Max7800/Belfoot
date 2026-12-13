@@ -129,7 +129,7 @@ describe("pages — câblage (dérivé mémoïsé, jamais dans l'état)", () => 
   it("page compétition, Classement et accueil appliquent le regroupement", () => {
     expect(read("app/competitions/[slug]/page.js")).toContain("mergeGroupStagePhases(comp, seasonLabel, withFifaU17Kickoffs(matches, clubsMap, snapshot), { isKnockout: isKnockoutPhase })");
     expect(read("app/classement/page.js")).toContain("const seasonMatches = useMemo(() => mergeGroupStagePhases(comp, activeSeason?.label, matches, { isKnockout: isKnockoutPhase }), [comp, activeSeason?.label, matches]);");
-    expect(read("app/HomeClient.js")).toContain("mergeGroupStagePhases(competition, activeSeason?.label, seasonScopedMatches(");
+    expect(read("app/HomeClient.js")).toContain("mergeGroupStagePhases(competition, activeSeason?.label, loadedPreview?.matches || activeTile.matches, { isKnockout: isKnockoutPhase })");
   });
 });
 

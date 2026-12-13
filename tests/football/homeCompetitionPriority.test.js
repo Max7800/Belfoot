@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankHomeCompetitions } from "@/lib/homeCompetitionPriority";
+import { homeCompetitionTiles, rankHomeCompetitions } from "@/lib/homeCompetitionPriority";
 
 const now = Date.parse("2026-11-22T12:00:00Z");
 const candidate = (id, kickoff, status = "scheduled", extra = {}) => ({ competition: { id, name: id, position: 1 }, matches: [{ kickoff, status, ...extra }] });
@@ -32,5 +32,19 @@ describe("compétitions à la une", () => {
     const world = candidate("mondial", "2026-11-26T12:00:00Z");
     world.competition.competition_scope = "international";
     expect(rankHomeCompetitions([world], { now, configuredIds: ["pro"] })).toEqual([]);
+  });
+  it("ajoute la Croky Cup et la Ligue des champions aux cinq aperçus actifs", () => {
+    const active = Array.from({ length: 5 }, (_, i) => candidate(`actif-${i}`, "2026-11-23T12:00:00Z"));
+    const publicCompetition = (id, external_id) => ({
+      competition: { id, provider: "apifootball", external_id, name: id, public_visible: true },
+      activeSeason: { id: `s-${id}` }, matches: [],
+    });
+    const croky = publicCompetition("Croky Cup", "147");
+    const champions = publicCompetition("Ligue des champions", "2");
+    const tiles = homeCompetitionTiles([...active, croky, champions], { now });
+    expect(tiles.slice(0, 5).map(({ competition }) => competition.id)).toEqual(active.map(({ competition }) => competition.id));
+    expect(tiles.slice(5)).toEqual([croky, champions]);
+    croky.competition.public_visible = false;
+    expect(homeCompetitionTiles([...active, croky, champions], { now })).toHaveLength(6);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newsArticleUpdate, newsTags, splitHomeNews } from "@/lib/newsEditorial";
+import { newsArticleUpdate, newsPublication, newsPublishedAt, newsTags, splitHomeNews } from "@/lib/newsEditorial";
 
 describe("articles sur l’accueil", () => {
   const entry = (id, placement) => ({ id, data: placement ? { placement } : {} });
@@ -12,6 +12,22 @@ describe("articles sur l’accueil", () => {
     const result = splitHomeNews(items);
     expect(result.news.map((x) => x.id)).toEqual([2, 3, 5]);
     expect(result.brief.map((x) => x.id)).toEqual([1, 4]);
+  });
+  it("donne la une à la dernière actualité même si les anciennes ont été placées manuellement", () => {
+    const items = [entry(0, "brief"), entry(1, "auto"), entry(2, "news"), entry(3, "news"), entry(4, "news")];
+    expect(splitHomeNews(items).news.map(({ id }) => id)).toEqual([1, 2, 3]);
+  });
+  it("affiche les anciens articles à la date seule et les nouvelles publications en heure belge", () => {
+    expect(newsPublication("2026-12-12T00:00:00+00:00")).toEqual({ day: "2026-12-12", dateTime: "2026-12-12", label: "12 déc." });
+    expect(newsPublication("2026-12-12T23:44:00Z")).toEqual({ day: "2026-12-13", dateTime: "2026-12-12T23:44:00.000Z", label: "13 déc. · 00:44" });
+    expect(newsPublication("2026-07-12T19:44:00Z")?.label).toBe("12 juil. · 21:44");
+  });
+  it("horodate la publication du jour en gardant les dates d’archives", () => {
+    const now = new Date("2026-12-12T23:44:00Z");
+    expect(newsPublishedAt(null, now)).toBe(now.toISOString());
+    expect(newsPublishedAt("2026-12-13", now)).toBe(now.toISOString());
+    expect(newsPublishedAt("2026-12-12", now)).toBe("2026-12-12");
+    expect(newsPublishedAt("2026-12-12T17:00:00Z", now)).toBe("2026-12-12T17:00:00Z");
   });
   it("normalise les tags tout en gardant les données non valides sans effet", () => {
     expect(newsTags(" STVV, Europe, STVV, ")).toEqual(["STVV", "Europe"]);

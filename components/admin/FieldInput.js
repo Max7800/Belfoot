@@ -3,6 +3,7 @@ import ImageField from "@/components/ui/ImageField";
 import GalleryField from "@/components/ui/GalleryField";
 import RichText from "@/components/ui/RichText";
 import CategoryField from "@/components/ui/CategoryField";
+import { newsPublication } from "@/lib/newsEditorial";
 
 export default function FieldInput({ field, value, onChange, scope, uploadScope = "admin" }) {
   const label = field.label ? <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted">{field.label}</label> : null;
@@ -19,7 +20,7 @@ export default function FieldInput({ field, value, onChange, scope, uploadScope 
     case "number":
       return <div>{label}<input type="number" value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} className={box} /></div>;
     case "date":
-      return <div>{label}<input type="date" value={(value || "").slice(0, 10)} onChange={(e) => onChange(e.target.value || null)} className={box} /></div>;
+      return <div>{label}<input type="date" value={field.newsPublication ? newsPublication(value)?.day || "" : (value || "").slice(0, 10)} onChange={(e) => onChange(e.target.value || null)} className={box} /></div>;
     case "select":
       return <div>{label}<select value={value || ""} onChange={(e) => onChange(e.target.value)} className={box}><option value="">—</option>{(field.options || []).map((o) => { const val = typeof o === "object" ? o.value : o; const lbl = typeof o === "object" ? o.label : o; return <option key={val} value={val}>{lbl}</option>; })}</select></div>;
     case "image":

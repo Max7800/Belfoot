@@ -1,15 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowDownRight, ArrowRight, ChevronRight } from "lucide-react";
-import { homeEditorialSelection } from "@/lib/homeEditorial";
+import { newsPublication, splitHomeNews } from "@/lib/newsEditorial";
 
-const dateFormat = new Intl.DateTimeFormat("fr-BE", {
-  timeZone: "Europe/Brussels", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
-});
-
-function publicationDate(item) {
-  const value = new Date(item.published_at || "");
-  return Number.isNaN(value.getTime()) ? null : dateFormat.format(value);
+function PublicationTime({ item, className }) {
+  const date = newsPublication(item.published_at);
+  return date ? <time dateTime={date.dateTime} className={className}>{date.label}</time> : null;
 }
 
 function coverSource(value) {
@@ -28,9 +24,9 @@ function coverSource(value) {
 function Cover({ src }) {
   const image = coverSource(src);
   return (
-    <div className="relative aspect-[2.4] overflow-hidden bg-[#1a372b] sm:aspect-[2.75]">
+    <div className="relative aspect-[2.4] overflow-hidden bg-[#1a372b] sm:aspect-[2.75] lg:aspect-[3.4]">
       {image ? <Image src={image.src} alt="" fill sizes="(max-width: 1023px) calc(100vw - 32px), 780px"
-        className="object-cover transition duration-300 group-hover:scale-[1.025]" unoptimized={!image.optimized} fetchPriority="high" />
+        className="object-cover transition duration-300 group-hover:scale-[1.025] lg:object-[center_33%]" unoptimized={!image.optimized} fetchPriority="high" />
         : <div aria-hidden className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0%,transparent_10%,rgba(255,255,255,.035)_10%,rgba(255,255,255,.035)_20%)]">
           <div className="absolute inset-[12%] border border-white/35" />
           <div className="absolute inset-y-[12%] left-1/2 border-l border-white/35" />
@@ -42,8 +38,8 @@ function Cover({ src }) {
   );
 }
 
-export default function HomeEditorial({ entries, context, showNews, showBrief, error, fallback }) {
-  const { news } = homeEditorialSelection(entries, context);
+export default function HomeEditorial({ entries, showNews, showBrief, error, fallback }) {
+  const { news } = splitHomeNews(entries);
   const [lead, ...secondary] = news;
   const promotedIds = new Set(showNews ? news.map((item) => item.id) : []);
   const feed = showBrief ? entries.filter((item) => !promotedIds.has(item.id)).slice(0, 6) : [];
@@ -58,11 +54,11 @@ export default function HomeEditorial({ entries, context, showNews, showBrief, e
           <article>
             <Link href={`/actus/${lead.slug}`} prefetch={false} className="group block overflow-hidden rounded-2xl border border-white/10 bg-[#132820] text-white transition hover:border-amber-300/50">
               <Cover src={lead.cover_url} />
-              <div className="p-4 sm:px-6 sm:py-5">
+              <div className="p-4 sm:px-6 sm:py-5 lg:py-4">
                 {lead.category && <p className="text-[11px] font-black uppercase tracking-wider text-amber-300">{lead.category}</p>}
-                <h3 className="mt-1 text-2xl font-black leading-[1.13] tracking-tight sm:text-4xl">{lead.title}</h3>
+                <h3 className="mt-1 text-2xl font-black leading-[1.13] tracking-tight sm:text-4xl lg:text-3xl lg:leading-tight">{lead.title}</h3>
                 {lead.excerpt && <p className="mt-2 line-clamp-2 text-sm leading-5 text-white/75">{lead.excerpt}</p>}
-                {publicationDate(lead) && <time dateTime={lead.published_at} className="mt-3 block text-xs text-white/65">{publicationDate(lead)}</time>}
+                <PublicationTime item={lead} className="mt-3 block text-xs text-white/65" />
               </div>
             </Link>
           </article>
@@ -74,7 +70,7 @@ export default function HomeEditorial({ entries, context, showNews, showBrief, e
                 <ArrowDownRight aria-hidden size={15} className="ml-auto shrink-0 text-muted" />
               </div>
               <h3 className="mt-1 text-sm font-black leading-snug sm:text-base">{item.title}</h3>
-              {publicationDate(item) && <time dateTime={item.published_at} className="mt-2 block text-[11px] text-muted">{publicationDate(item)}</time>}
+              <PublicationTime item={item} className="mt-2 block text-[11px] text-muted" />
             </Link>)}
           </div>}
         </section>
@@ -88,7 +84,7 @@ export default function HomeEditorial({ entries, context, showNews, showBrief, e
           <ul className="divide-y divide-line/15">
             {feed.map((item) => <li key={item.id}>
               <Link href={`/actus/${item.slug}`} prefetch={false} className="flex items-baseline gap-3 py-3.5 text-sm transition hover:text-accent">
-                <time dateTime={item.published_at || undefined} className="w-[6.5rem] shrink-0 text-xs tabular-nums text-muted">{publicationDate(item) || "—"}</time>
+                <PublicationTime item={item} className="w-[6.5rem] shrink-0 text-xs tabular-nums text-muted" />
                 <span className="min-w-0 font-semibold">{item.title}</span>
               </Link>
             </li>)}
