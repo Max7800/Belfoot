@@ -17,6 +17,7 @@ import { normalizeNationalTeamsConfig } from "@/lib/nationalTeams";
 import { normalizeProposeConfig } from "@/lib/propose";
 import { normalizeRankings } from "@/lib/rankings";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
+import { UEFA_COEFFICIENTS_ENABLED, UEFA_COEFFICIENTS_KEY } from "@/lib/uefaCoefficients";
 import { invalidateTilesCache, TILE_SCOPES } from "@/lib/tiles";
 import { COMPETITION_SCOPES, groupCompetitionsByScope } from "@/lib/competitionScopes";
 import { healthItems, historyRows, resumableRuns, syncSections } from "@/lib/adminSync";
@@ -770,9 +771,18 @@ export function RankingsPanel() {
   const [status, setStatus] = useState("idle");
   const [autoFifa, setAutoFifa] = useState(true);
   const [autoState, setAutoState] = useState(null);
+  const [autoUefa, setAutoUefa] = useState(true);
+  const [autoUefaState, setAutoUefaState] = useState(null);
   useEffect(() => {
     supabase.from("site_settings").select("data").eq("id", 1).maybeSingle()
-      .then(({ data }) => { setCfg(normalizeRankings(data?.data?.rankings)); setAutoFifa(data?.data?.football_fifa_rankings_enabled !== false); setAutoState(data?.data?.football_fifa_rankings_auto || null); });
+      .then(({ data }) => {
+        const settings = data?.data;
+        setCfg(normalizeRankings(settings?.rankings));
+        setAutoFifa(settings?.football_fifa_rankings_enabled !== false);
+        setAutoState(settings?.football_fifa_rankings_auto || null);
+        setAutoUefa(settings?.[UEFA_COEFFICIENTS_ENABLED] !== false);
+        setAutoUefaState(settings?.[UEFA_COEFFICIENTS_KEY] || null);
+      });
   }, []);
   const box = "rounded border border-line/10 bg-surface2 px-2 py-1.5 text-sm text-content";
   const setFifa = (i, patch) => setCfg((c) => ({ ...c, fifa: c.fifa.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
@@ -782,13 +792,13 @@ export function RankingsPanel() {
   const setUefa = (k, v) => setCfg((c) => ({ ...c, uefa: { ...c.uefa, [k]: v } }));
   const save = async () => {
     setStatus("saving");
-    const { error } = await saveSettings({ rankings: cfg, football_fifa_rankings_enabled: autoFifa });
+    const { error } = await saveSettings({ rankings: cfg, football_fifa_rankings_enabled: autoFifa, [UEFA_COEFFICIENTS_ENABLED]: autoUefa });
     setStatus(error ? "error" : "saved");
   };
   return (
     <div>
       <h2 className="mb-2 text-lg font-bold">Classements Belgique</h2>
-      <p className="mb-4 text-xs text-muted">Le classement FIFA est vérifié au plus une fois par jour auprès de la FIFA. Le tableau manuel reste disponible ; le coefficient UEFA est saisi ici.</p>
+      <p className="mb-4 text-xs text-muted">Le classement FIFA et le coefficient UEFA sont vérifiés auprès de leurs sources officielles, au maximum une fois par jour chacun.</p>
       <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={autoFifa} onChange={(e) => setAutoFifa(e.target.checked)} />Utiliser le classement FIFA automatique lorsqu'il est disponible</label>
       <p className="mb-4 text-xs text-muted">{autoState?.checkedAt ? `Dernière vérification réussie : ${new Date(autoState.checkedAt).toLocaleString("fr-BE")}.` : "Aucun classement automatique reçu."}{autoState?.error ? " Dernière tentative en erreur ; le dernier classement valide est conservé." : ""} Lorsque le mode automatique est actif et disponible, les données manuelles restent enregistrées mais ne sont pas affichées.</p>
 
@@ -813,6 +823,11 @@ export function RankingsPanel() {
 
       <div className="mb-4">
         <div className="mb-2 text-xs font-semibold text-muted">Coefficient UEFA — Belgique</div>
+        <label className="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={autoUefa} onChange={(e) => setAutoUefa(e.target.checked)} />Actualiser automatiquement le coefficient UEFA</label>
+        <p className="mb-2 text-xs text-muted">{autoUefaState?.checkedAt
+          ? `Dernière vérification réussie : ${new Date(autoUefaState.checkedAt).toLocaleString("fr-BE", { timeZone: "Europe/Brussels" })}.`
+          : "La tuile utilise la saisie manuelle en attendant le premier relevé."}</p>
+        {autoUefaState?.error && <p className="mb-2 text-xs text-amber-300">Dernière tentative en erreur. {autoUefaState.error}</p>}
         <div className="flex flex-wrap gap-2">
           <label className="text-xs text-muted">Rang pays<input value={cfg.uefa.rank} onChange={(e) => setUefa("rank", e.target.value)} className={`mt-1 w-20 ${box}`} /></label>
           <label className="text-xs text-muted">Points<input value={cfg.uefa.points} onChange={(e) => setUefa("points", e.target.value)} className={`mt-1 w-24 ${box}`} /></label>

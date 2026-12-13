@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRankings } from "@/lib/rankings";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
+import { UEFA_COEFFICIENTS_PATH } from "@/lib/uefaCoefficients";
 import { formatCompetitionName, getCompetitionType, isEuropeanClubCompetition } from "@/lib/competitionType";
 import { competitionPath } from "@/lib/competitionRoutes";
 import { matchesInternationalFilter, sortInternationalCompetitions } from "@/lib/internationalCompetitionCategory";
@@ -155,18 +156,19 @@ function CompetitionsContent() {
         <button type="button" onClick={() => choosePortal("international")} className={`flex items-center justify-center gap-1 rounded-xl px-1 py-3 text-xs font-black transition sm:gap-2 sm:px-3 sm:text-sm ${portal === "international" ? "bg-white text-slate-950 shadow-lg" : "text-muted hover:bg-white/[0.04] hover:text-white"}`}><Globe2 className="h-4 w-4" />International</button>
       </div>
 
-      {portal === "national" && (rankings.uefa.rank !== "" || rankings.uefa.points !== "") && (
-        <div className="mb-6 flex items-center gap-4 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4">
-          <div className="text-3xl">🇧🇪</div>
+      {portal === "europe" && (
+        <Link href={UEFA_COEFFICIENTS_PATH} prefetch={false} className="group mb-6 flex items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 transition hover:border-amber-400/55 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 sm:gap-4">
+          <div aria-hidden className="text-3xl">🇧🇪</div>
           <div className="min-w-0 flex-1">
             <div className="text-xs font-black uppercase tracking-wider text-amber-300">Coefficient UEFA — Belgique</div>
-            <div className="mt-0.5 text-sm text-muted">Détermine les places belges en Coupes d'Europe (C1 / C3 / C4).</div>
+            <div className="mt-0.5 text-sm text-muted">Voir le classement européen des associations</div>
           </div>
           <div className="flex-shrink-0 text-right">
             {rankings.uefa.rank !== "" && <div className="text-2xl font-black">{rankings.uefa.rank}<span className="text-sm text-muted">ᵉ</span> {rankings.uefa.trend === "up" ? <span className="text-emerald-400">▲</span> : rankings.uefa.trend === "down" ? <span className="text-red-400">▼</span> : ""}</div>}
             {rankings.uefa.points !== "" && <div className="text-xs text-muted">{uefaPointsDisplay(rankings.uefa.points).text}{uefaPointsDisplay(rankings.uefa.points).valid ? " pts" : ""}</div>}
           </div>
-        </div>
+          <ArrowRight aria-hidden size={17} className="shrink-0 text-amber-300 transition group-hover:translate-x-1" />
+        </Link>
       )}
 
       {portal === "international" && <nav aria-label="Catégories internationales" className="mb-5 flex flex-wrap gap-2">

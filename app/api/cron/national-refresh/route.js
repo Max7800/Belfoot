@@ -14,6 +14,7 @@ import { syncFifaOfficialCalendar } from "@/modules/football/fifaOfficialCalenda
 import { syncFifaEditionDiscovery } from "@/modules/football/fifaEditionDiscovery";
 import { syncUefaOfficialCalendar } from "@/modules/football/uefaOfficialCalendarSync";
 import { syncUefaEditionDiscovery } from "@/modules/football/uefaEditionDiscovery";
+import { syncUefaCoefficients } from "@/modules/football/uefaCoefficientsSync";
 import { pinnedSelectionCompetitions } from "@/lib/selectionLiveOverrides";
 
 export const dynamic = "force-dynamic";
@@ -152,6 +153,8 @@ export async function GET(request) {
       .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
     const fifaRankingPromise = syncFifaRanking(db, settings?.data || {}, { now })
       .catch(() => ({ ok: false, error: "Synchronisation du classement indisponible" }));
+    const uefaCoefficientsPromise = syncUefaCoefficients(db, settings.data, { now })
+      .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
 
     const fifaSquadPromise = syncFifaTournamentSquad(db, settings?.data || {}, { now })
       .catch(() => ({ ok: false, error: "Liste FIFA indisponible" }));
@@ -210,17 +213,17 @@ export async function GET(request) {
     // Direct : active le live_enabled des compétitions INTERNATIONALES avec un match de
     // sélection suivie proche, et le désactive sur celles sans match proche (ménage après
     // rassemblement). On ne touche qu'aux compétitions de sélections, jamais aux clubs.
-    const [liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional] = await Promise.all([
-      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy, settings?.data || {}), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise, uefaEditionsPromise, fifaEditionsPromise, fifaCalendarPromise, provisionalPromise,
+    const [liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional, uefaCoefficients] = await Promise.all([
+      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy, settings?.data || {}), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise, uefaEditionsPromise, fifaEditionsPromise, fifaCalendarPromise, provisionalPromise, uefaCoefficientsPromise,
     ]);
 
     const attempted = results.filter((result) => !result.skipped);
     return Response.json({
-      ok: attempted.every((result) => result.ok) && [rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional].every((result) => result?.ok !== false),
+      ok: attempted.every((result) => result.ok) && [rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional, uefaCoefficients].every((result) => result?.ok !== false),
       season, window: { from, to },
       followed: teams.length, due: due.length, heldAfterCollision, refreshed: attempted.filter((result) => result.ok).length,
       skipped: results.filter((result) => result.skipped).length,
-      estimatedCalls: used, liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional, results,
+      estimatedCalls: used, liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional, uefaCoefficients, results,
     }, { status: attempted.length === 0 || attempted.some((result) => result.ok) ? 200 : 500 });
   } catch (error) {
     return Response.json({ ok: false, error: String(error?.message || error).slice(0, 500) }, { status: 500 });
