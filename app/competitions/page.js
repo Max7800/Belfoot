@@ -6,15 +6,15 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRankings } from "@/lib/rankings";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
-import { formatCompetitionName, getCompetitionType, isEuropeanClubCompetition } from "@/lib/competitionType";
+import { formatCompetitionName, isEuropeanClubCompetition } from "@/lib/competitionType";
 import { competitionPath } from "@/lib/competitionRoutes";
 import { matchesInternationalFilter, sortInternationalCompetitions } from "@/lib/internationalCompetitionCategory";
 import { useCompetitionHub } from "@/lib/competitionHub";
-import { compareCompetitionPositions, competitionPortalScope, orderPortalCompetitions } from "@/lib/competitionPortalOrder";
+import { competitionPortalScope, orderPortalCompetitions } from "@/lib/competitionPortalOrder";
 import { useLabels } from "@/lib/labels";
 import { supabase } from "@/lib/supabaseClient";
 import AdminHint from "@/components/AdminHint";
-import { readAll } from "@/lib/readAll";
+import { loadCompetitionPortal, loadInternationalPortalActivity, loadInternationalPortalSeasons } from "@/lib/competitionPortalData";
 
 const FLAG = { Belgium: "🇧🇪", France: "🇫🇷", England: "🏴", Spain: "🇪🇸", Italy: "🇮🇹", Germany: "🇩🇪", Netherlands: "🇳🇱", Portugal: "🇵🇹" };
 const safeColor = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value || "") ? value : fallback;
@@ -39,7 +39,7 @@ function CompetitionCard({ competition, index, L }) {
     <div className="absolute inset-0 bg-gradient-to-t from-[#061426] via-[#07182b]/85 to-black/15" />
     <div className="pointer-events-none absolute inset-x-0 top-0 h-px opacity-90" style={{ background: `linear-gradient(90deg, transparent, ${borderColor}, transparent)` }} />
     <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full opacity-[0.15] blur-3xl" style={{ backgroundColor: borderColor }} />
-    <Link href={path} className={`relative flex flex-col p-4 sm:min-h-[270px] sm:p-6 ${featured ? "lg:min-h-[240px] lg:px-8" : ""}`}>
+    <Link prefetch={false} href={path} className={`relative flex flex-col p-4 sm:min-h-[270px] sm:p-6 ${featured ? "lg:min-h-[240px] lg:px-8" : ""}`}>
       <div className="flex items-start justify-between gap-4">
         <span className="inline-flex items-center gap-1.5 rounded-full border bg-black/30 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] backdrop-blur-sm" style={{ borderColor: `${borderColor}80`, color: borderColor }}>{isCup || isHybrid ? <Trophy className="h-3.5 w-3.5" /> : <Shield className="h-3.5 w-3.5" />}{typeLabel}</span>
         {!isEuropean && <span className="text-sm text-white/75">{competition.ext?.country_flag ? <img src={competition.ext.country_flag} className="h-4 w-6 rounded-sm object-cover" alt="" /> : FLAG[country] || "🇧🇪"}</span>}
@@ -51,10 +51,10 @@ function CompetitionCard({ competition, index, L }) {
       </div>
     </Link>
     <div className="relative grid grid-cols-2 border-t border-white/10 bg-[#020b15]/60 p-1.5 backdrop-blur-md sm:grid-cols-4 sm:p-2">
-      <Link href={path} className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[10px] font-bold text-white/90 transition hover:bg-white/[0.08] hover:text-white sm:py-2.5 sm:text-[11px]"><ArrowRight className="h-3.5 w-3.5" />{L("comp.tab.overview", "Vue d'ensemble")}</Link>
-      <Link href={`${path}?tab=matchs`} className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[10px] font-bold text-white/90 transition hover:bg-white/[0.08] hover:text-white sm:py-2.5 sm:text-[11px]"><CalendarDays className="h-3.5 w-3.5" />{L("nav.matchs", "Matchs")}</Link>
-      <Link href={`${path}?tab=classement`} className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[10px] font-bold text-white/90 transition hover:bg-white/[0.08] hover:text-white sm:py-2.5 sm:text-[11px]"><ListOrdered className="h-3.5 w-3.5" />{isHybrid ? "Classement / tableau" : isCup ? L("cup.rounds", "Tours") : L("nav.classement", "Classement")}</Link>
-      <Link href={`${path}?tab=clubs`} className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[10px] font-bold text-white/90 transition hover:bg-white/[0.08] hover:text-white sm:py-2.5 sm:text-[11px]"><UsersRound className="h-3.5 w-3.5" />{isInternational ? "Sélections" : L("nav.clubs", "Clubs")}</Link>
+      <Link prefetch={false} href={path} className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[10px] font-bold text-white/90 transition hover:bg-white/[0.08] hover:text-white sm:py-2.5 sm:text-[11px]"><ArrowRight className="h-3.5 w-3.5" />{L("comp.tab.overview", "Vue d'ensemble")}</Link>
+      <Link prefetch={false} href={`${path}?tab=matchs`} className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[10px] font-bold text-white/90 transition hover:bg-white/[0.08] hover:text-white sm:py-2.5 sm:text-[11px]"><CalendarDays className="h-3.5 w-3.5" />{L("nav.matchs", "Matchs")}</Link>
+      <Link prefetch={false} href={`${path}?tab=classement`} className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[10px] font-bold text-white/90 transition hover:bg-white/[0.08] hover:text-white sm:py-2.5 sm:text-[11px]"><ListOrdered className="h-3.5 w-3.5" />{isHybrid ? "Classement / tableau" : isCup ? L("cup.rounds", "Tours") : L("nav.classement", "Classement")}</Link>
+      <Link prefetch={false} href={`${path}?tab=clubs`} className="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[10px] font-bold text-white/90 transition hover:bg-white/[0.08] hover:text-white sm:py-2.5 sm:text-[11px]"><UsersRound className="h-3.5 w-3.5" />{isInternational ? "Sélections" : L("nav.clubs", "Clubs")}</Link>
     </div>
   </article>;
 }
@@ -65,8 +65,7 @@ function CompetitionsContent() {
   const searchParams = useSearchParams();
   const hub = useCompetitionHub();
   const [comps, setComps] = useState([]);
-  const [activityMatches, setActivityMatches] = useState([]);
-  const [seasons, setSeasons] = useState([]);
+  const [international, setInternational] = useState({ matches: [], seasons: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const requestedPortal = ["national", "europe", "international"].includes(searchParams.get("univers")) ? searchParams.get("univers") : "national";
@@ -80,46 +79,50 @@ function CompetitionsContent() {
     router.replace(`/competitions?univers=${next}`, { scroll: false });
   };
 
-  useEffect(() => { (async () => {
-    const now = Date.now();
-    const from = new Date(now - 14 * 86400000).toISOString();
-    const to = new Date(now + 14 * 86400000).toISOString();
-    const [competitionsResult, matchesResult, seasonsResult, activityResult] = await Promise.all([
-      supabase.from("competitions").select("*").order("name"),
-      readAll(() => supabase.from("matches").select("id,competition_id,phase,round_raw")),
-      readAll(() => supabase.from("seasons").select("id,competition_id,label,public_active,import_status")),
-      readAll(() => supabase.from("matches").select("id,competition_id,season_id,kickoff,status,ext").gte("kickoff", from).lte("kickoff", to)),
-    ]);
-    if (competitionsResult.error || matchesResult.error || seasonsResult.error || activityResult.error) throw competitionsResult.error || matchesResult.error || seasonsResult.error || activityResult.error;
-    const byCompetition = {};
-    for (const match of matchesResult.data || []) (byCompetition[match.competition_id] ||= []).push(match);
-    const rows = (competitionsResult.data || []).filter((competition) => competition.public_visible !== false).map((competition) => ({
-      ...competition,
-      display_type: getCompetitionType(competition, byCompetition[competition.id] || []),
-    })).sort(compareCompetitionPositions);
-    setActivityMatches(activityResult.data || []); setSeasons(seasonsResult.data || []);
-    setComps(rows); setLoading(false);
-  })().catch((e) => { setError(e.message || String(e)); setLoading(false); }); }, []);
-
-  // Une page laissée ouverte suit les changements de programme sans recharger
-  // toutes les compétitions ni les historiques.
   useEffect(() => {
-    if (portal !== "international") return;
     let active = true;
+    loadCompetitionPortal(supabase).then((rows) => {
+      if (active) setComps(rows);
+    }).catch((failure) => {
+      if (active) setError(failure.message || String(failure));
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (portal !== "international" || !comps.length) return;
+    const ids = comps.filter((competition) => competitionPortalScope(competition) === "international")
+      .map((competition) => competition.id);
+    if (!ids.length) return;
+    let active = true;
+    let refreshing = false;
+    let loadedSeasons;
     const refresh = async () => {
-      const now = Date.now();
-      const from = new Date(now - 14 * 86400000).toISOString();
-      const to = new Date(now + 14 * 86400000).toISOString();
-      const result = await readAll(() => supabase.from("matches").select("id,competition_id,season_id,kickoff,status,ext").gte("kickoff", from).lte("kickoff", to));
-      if (active && !result.error) setActivityMatches(result.data || []);
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const [matches, seasons] = await Promise.all([
+          loadInternationalPortalActivity(supabase, ids),
+          loadedSeasons ?? loadInternationalPortalSeasons(supabase, ids),
+        ]);
+        loadedSeasons = seasons;
+        if (active) setInternational({ matches, seasons });
+      } catch {
+        // Les cartes et le dernier ordre connu restent disponibles.
+      } finally {
+        refreshing = false;
+      }
     };
-    const timer = setInterval(() => { refresh().catch(() => {}); }, 5 * 60000);
+    refresh();
+    const timer = setInterval(() => { if (!document.hidden) refresh(); }, 5 * 60000);
     return () => { active = false; clearInterval(timer); };
-  }, [portal]);
+  }, [comps, portal]);
 
   const portalCompetitions = comps.filter((competition) => competitionPortalScope(competition) === portal);
   const orderedCompetitions = portal === "international"
-    ? sortInternationalCompetitions(portalCompetitions, activityMatches, seasons)
+    ? sortInternationalCompetitions(portalCompetitions, international.matches, international.seasons)
     : orderPortalCompetitions(portalCompetitions, portal, hub.competition_order?.[portal]);
 
   const sections = [{

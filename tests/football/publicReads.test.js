@@ -89,7 +89,8 @@ describe("pages publiques : lectures des tables volumineuses toujours complètes
     expect(competition).toContain('const query = supabase.from("player_season_stats")');
     expect(competition).toContain('readAll(() => supabase.from("player_team_seasons")');
     expect(competition).toContain("const [loadedPlayers, exactMatchStats] = await Promise.all([");
-    expect(read("app/competitions/page.js")).toContain('readAll(() => supabase.from("matches").select("id,competition_id,phase,round_raw")),');
+    expect(read("app/competitions/page.js")).toContain("loadCompetitionPortal(supabase)");
+    expect(read("lib/competitionPortalData.js")).toContain("readChunks(chunkIds(relevantIds)");
     const club = read("app/clubs/[id]/page.js");
     expect(club).toContain('loadClubRosterData(supabase, id)');
     expect(club).toContain('readAll(() => supabase.from("matches").select("*").eq("competition_id", contextMatch.competition_id).eq("season_id", contextMatch.season_id)),');
