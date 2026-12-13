@@ -75,6 +75,7 @@ describe("métadonnées des pages", () => {
     const meta = sectionMetadata({ title: "Diables Rouges", description: "x" });
     expect(meta.title).toEqual({ default: "Diables Rouges", template: "%s · Belfoot" });
     expect(meta.alternates).toBeUndefined();
+    expect(meta).not.toHaveProperty("robots");
   });
 });
 
@@ -90,7 +91,7 @@ describe("lecture des métadonnées (tolérante)", () => {
     expect((await loadPlayerMetadata(db(), "p1")).title).toBe("J. Mokio — Ajax");
     expect((await loadClubMetadata(db(), "k1")).description).toBe("Ajax (Pays-Bas) : effectif, matchs, résultats et statistiques.");
     expect((await loadCompetitionMetadata(db(), "jupiler-pro-league")).title).toBe("Pro League 2026-2027");
-    expect((await loadMatchMetadata(db(), "m1")).title).toBe("Ajax 3-0 PSV");
+    expect(await loadMatchMetadata(db(), "m1")).toMatchObject({ title: "Ajax 3-0 PSV", robots: { index: false, follow: false } });
   });
   it("absent, sans configuration ou en erreur : métadonnées génériques, jamais d'exception", async () => {
     expect((await loadPlayerMetadata(db(), "inconnu")).title).toBe("Joueur introuvable");

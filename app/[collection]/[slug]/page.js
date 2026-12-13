@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { collectionByRoute } from "@/config/collections";
 import { getEntry } from "@/lib/entries";
 import CategoryBadge from "@/components/CategoryBadge";
 import RichContent from "@/components/RichContent";
 import { categoryColorMap } from "@/lib/categories";
-import { buildMetadata } from "@/lib/seo";
+import { articleDates, articleMetadata, articleStructuredData } from "@/lib/articleSeo";
+import JsonLd from "@/components/JsonLd";
 import DiscussButton from "@/components/forum/DiscussButton";
 import { StatusBadge } from "@/lib/statuses";
 import ArticleEditBoundary from "@/components/admin/ArticleEditBoundary";
@@ -12,28 +14,32 @@ import { newsTags } from "@/lib/newsEditorial";
 
 export const dynamic = "force-dynamic";
 
+const readPublishedEntry = cache(async (key, slug) => {
+  try { return await getEntry(key, slug, { publishedOnly: true }); } catch { return null; }
+});
+
 export async function generateMetadata({ params }) {
   const { collection, slug } = await params;
   const c = collectionByRoute("/" + collection);
   if (!c) return {};
-  let e = null;
-  try { e = await getEntry(c.key, slug); } catch {}
-  return buildMetadata({ title: e?.seo?.title || e?.title || c.label, description: e?.seo?.description || e?.excerpt, image: e?.cover_url, path: `${c.route}/${slug}` });
+  return articleMetadata(c, await readPublishedEntry(c.key, slug));
 }
 
 export default async function EntryDetail({ params }) {
   const { collection, slug } = await params;
   const c = collectionByRoute("/" + collection);
   if (!c) notFound();
-  let e = null;
-  try { e = await getEntry(c.key, slug); } catch {}
+  const e = await readPublishedEntry(c.key, slug);
   if (!e || !e.published) notFound();
   let colors = {}; try { colors = await categoryColorMap(c.key); } catch {}
   const imgs = Array.isArray(e.images) ? e.images : [];
+  const { published } = articleDates(e);
   const content = (
     <article className="mx-auto max-w-3xl">
+      <JsonLd value={articleStructuredData(c, e)} />
       <div className="flex flex-wrap items-center gap-2"><CategoryBadge name={e.category} color={colors[e.category]} /><StatusBadge status={e.data?.status} /></div>
       <h1 className="mt-2 text-3xl font-black">{e.title}</h1>
+      {published && <time dateTime={published.dateTime} className="mt-2 block text-sm text-muted">{published.label}</time>}
       {e.cover_url && <img src={e.cover_url} alt="" className="mt-4 w-full rounded-xl" />}
       {c.key === "news" && e.excerpt && <p className="mt-5 text-lg font-semibold leading-relaxed text-content">{e.excerpt}</p>}
       {e.body && <div className="mt-6"><RichContent html={e.body} /></div>}

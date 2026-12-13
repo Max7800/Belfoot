@@ -26,6 +26,7 @@ export const collections = {
   // ── Exemple 1 : un flux d'actualités (liste chronologique) ────────────────
   news: {
     label: "Actualités",
+    description: "L’actualité du football belge, des clubs de Pro League aux Diables Rouges et aux Belges à l’étranger.",
     labelSingular: "Actualité",
     icon: "newspaper",
     route: "/actus",         // pages publiques : /actus et /actus/[slug]
@@ -52,6 +53,7 @@ export const collections = {
   // ── Rumeurs mercato (contribuable) ────────────────────────────────────────
   mercato: {
     label: "Mercato",
+    description: "Les transferts, signatures et rumeurs qui concernent les clubs belges et les joueurs belges à l’étranger.",
     labelSingular: "Rumeur mercato",
     icon: "repeat",
     route: "/mercato",
@@ -78,6 +80,7 @@ export const collections = {
   // ── Fiches scouting / joueurs à suivre (contribuable) ─────────────────────
   scouting: {
     label: "Scouting",
+    description: "Les profils et analyses des joueurs à suivre dans le football belge.",
     labelSingular: "Fiche scouting",
     icon: "search",
     route: "/scouting",

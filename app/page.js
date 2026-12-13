@@ -1,4 +1,7 @@
 import HomeClient from "./HomeClient";
+import JsonLd from "@/components/JsonLd";
+import siteConfig from "@/config/site";
+import { absoluteUrl } from "@/lib/siteUrl";
 import { supabase } from "@/lib/supabaseClient";
 
 export const revalidate = 300;
@@ -26,5 +29,8 @@ async function readHomeNews() {
 
 export default async function HomePage() {
   const { news, error } = await readHomeNews();
-  return <HomeClient news={news} newsError={error} />;
+  return <>
+    <JsonLd value={{ "@context": "https://schema.org", "@type": "WebSite", name: siteConfig.name, url: absoluteUrl("/") }} />
+    <HomeClient news={news} newsError={error} />
+  </>;
 }
