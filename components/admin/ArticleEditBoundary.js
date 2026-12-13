@@ -8,9 +8,10 @@ import ImageField from "@/components/ui/ImageField";
 import ArticlePreview from "@/components/admin/ArticlePreview";
 import CategoryField from "@/components/ui/CategoryField";
 import { newsArticleUpdate } from "@/lib/newsEditorial";
+import { revalidateHomeNews } from "@/app/admin/revalidateHomeNews";
 
 export default function ArticleEditBoundary({ entry, children }) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, session } = useAuth();
   const router = useRouter();
   const [form, setForm] = useState(entry);
   const [editing, setEditing] = useState(false);
@@ -27,13 +28,19 @@ export default function ArticleEditBoundary({ entry, children }) {
       const { data, error: saveError } = await query.select("id").maybeSingle();
       if (saveError) throw saveError;
       if (!data) throw new Error("L’article a changé ou n’est plus accessible. Copie tes modifications puis recharge la page.");
-      setEditing(false); router.refresh();
+      const refreshed = await revalidateHomeNews(session?.access_token).catch(() => false);
+      setEditing(false);
+      if (!refreshed) {
+        router.refresh();
+        setError("Article enregistré. Le rafraîchissement de l’accueil a échoué. Le cache se mettra à jour automatiquement.");
+      }
     }
     catch (e) { setError(e.message || "Enregistrement impossible."); }
     finally { setBusy(false); }
   }
   if (!isAdmin) return children;
-  if (!editing) return <><div className="mx-auto mb-4 max-w-3xl"><button type="button" onClick={() => { setForm(entry); setEditing(true); }} className="rounded-lg border border-accent/50 px-3 py-2 text-sm font-bold text-accent">Modifier cet article</button></div>{children}</>;
+  if (!editing) return <><div className="mx-auto mb-4 max-w-3xl"><button type="button" onClick={() => { setForm(entry); setEditing(true); setError(""); }} className="rounded-lg border border-accent/50 px-3 py-2 text-sm font-bold text-accent">Modifier cet article</button>
+    {error && <p role="status" className="mt-2 text-sm text-muted">{error}</p>}</div>{children}</>;
   return <section className="mx-auto max-w-3xl space-y-4 rounded-xl border border-line/10 bg-surface p-4">
     <h2 className="text-xl font-black">Modifier cet article</h2><p className="text-sm text-muted">Les changements seront visibles après enregistrement.</p>
     <label className="block text-sm font-semibold">Titre<input value={form.title || ""} onChange={(e) => set("title", e.target.value)} className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>

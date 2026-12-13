@@ -10,6 +10,7 @@ import { exportCollectionJSON, importCollectionJSON, toCSV, download } from "@/l
 import SortableList from "@/components/admin/SortableList";
 import ArticlePreview from "@/components/admin/ArticlePreview";
 import { useAuth } from "@/lib/auth";
+import { revalidateHomeNews } from "@/app/admin/revalidateHomeNews";
 
 // Mapping champ déclaré -> colonne de `entries` (le reste va dans data jsonb).
 const COLUMN = { title: "title", slug: "slug", excerpt: "excerpt", body: "body", cover: "cover_url", images: "images", category: "category", published: "published", published_at: "published_at", seo: "seo" };
@@ -30,7 +31,22 @@ export default function CollectionManager({ collectionKey }) {
   const fileRef = useRef(null);
   const exportJSON = async () => download(`${collectionKey}.json`, await exportCollectionJSON(collectionKey));
   const exportCSV = async () => download(`${collectionKey}.csv`, toCSV(await listEntries(collectionKey)), "text/csv");
-  const doImport = async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await importCollectionJSON(collectionKey, await f.text()); load(); } catch (err) { alert(err.message); } e.target.value = ""; };
+  const doImport = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try { await importCollectionJSON(collectionKey, await file.text()); }
+    catch (err) { alert(err.message); }
+    finally {
+      e.target.value = "";
+      load();
+      if (collectionKey === "news") await refreshHome();
+    }
+  };
+
+  async function refreshHome() {
+    const refreshed = await revalidateHomeNews(session?.access_token).catch(() => false);
+    if (!refreshed) alert("Le rafraîchissement de l’accueil a échoué. Le cache se mettra à jour automatiquement.");
+  }
 
   async function save() {
     setStatus("saving");
@@ -38,14 +54,24 @@ export default function CollectionManager({ collectionKey }) {
     for (const [k, f] of fields) {
       if (f.type === "slug" && !getVal(row, k)) row = setVal(row, k, slugify(getVal(row, f.from || "title") || ""));
     }
-    if (collectionKey === "news" && row.published && !items.find(({ id }) => id === row.id)?.published) {
+    const wasPublished = items.find(({ id }) => id === row.id)?.published;
+    if (collectionKey === "news" && row.published && !wasPublished) {
       row.published_at = newsPublishedAt(row.published_at);
     }
-    try { await (collectionKey === "news" ? saveNewsEntryChecked(row) : saveEntry(row)); setStatus("saved"); setEditing(null); load(); }
+    try {
+      const saved = await (collectionKey === "news" ? saveNewsEntryChecked(row) : saveEntry(row));
+      if (collectionKey === "news" && (saved.published || wasPublished)) await refreshHome();
+      setStatus("saved"); setEditing(null); load();
+    }
     catch (e) { setStatus("error"); alert(e.message); }
     setTimeout(() => setStatus("idle"), 2000);
   }
-  async function remove(it) { if (!confirm("Supprimer cette entrée ?")) return; await deleteEntry(it.id); load(); }
+  async function remove(it) {
+    if (!confirm("Supprimer cette entrée ?")) return;
+    await deleteEntry(it.id);
+    if (collectionKey === "news" && it.published) await refreshHome();
+    load();
+  }
 
   const Row = ({ it }) => (
     <div className="flex items-center gap-3 p-3">
