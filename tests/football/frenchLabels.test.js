@@ -48,7 +48,7 @@ describe("libellés d'affichage", () => {
       "League B": "Ligue B", "1st Round": "1er tour", "Elite Round": "Tour Élite", "Play-offs": "Barrages", "Playoff round": "Barrages",
       "Ranking of second-placed teams": "Classement des deuxièmes", "Qualification - Round 1 - League A": "Qualifications · 1er tour · Ligue A",
       "Round of 32": "16es de finale", "Round of 16": "8es de finale", "Round of 64": "32es de finale", "Quarter-finals": "Quarts de finale",
-      "Semi-finals": "Demi-finales", "Final": "Finale", "3rd Place Final": "Match pour la 3e place", "Group E": "Groupe E",
+      "Semi-finals": "Demi-finales", "Final": "Finale", "3rd Place Final": "Match pour la 3e place", "3rd place": "Match pour la 3e place", "Group E": "Groupe E",
       "Championship Round": "Play-offs du titre", "Relegation Group": "Play-downs", "Play-offs A/B": "Barrages A/B",
       "Promotion Play-offs - Semi-finals": "Barrages de promotion · demi-finales", "Conference League Play-offs - Final": "Barrage Conference League · finale",
       "Friendly International Women": "Amicaux internationaux féminins", "Friendlies 2": "Matchs amicaux 2", "Non-FIFA Friendlies": "Matchs amicaux (hors FIFA)",

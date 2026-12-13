@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { useAuth } from "@/lib/auth";
 import { formationSlots, CATEGORY_LABEL, FORMATION_OPTIONS } from "@/lib/votw";
 import { voteWindow, voteWindowLabel } from "@/lib/voteWindow";
+import { useVoteClock } from "@/lib/useVoteClock";
 
 // ── Style du terrain, regroupé ici ─────────────────────────────────────────
 // Le design collera au site plus tard : pour le re-styler, tout est ici (fond,
@@ -44,14 +45,7 @@ export default function OnzePage() {
   const [sharedComposition, setSharedComposition] = useState(null);
   const [requestedKind, setRequestedKind] = useState("week");
   const [matchInfo, setMatchInfo] = useState(null);
-  const [clock, setClock] = useState(() => Date.now());
-
-  useEffect(() => {
-    const next = sessions.flatMap((item) => [item.opens_at, item.closes_at]).map((value) => value ? Date.parse(value) : NaN).filter((time) => Number.isFinite(time) && time > clock).sort((a, b) => a - b)[0];
-    if (!next) return;
-    const timer = setTimeout(() => setClock(Date.now()), Math.min(next - clock + 50, 2147483647));
-    return () => clearTimeout(timer);
-  }, [sessions, clock]);
+  const clock = useVoteClock(sessions);
 
   const preMatch = sess?.kind === "pre_match" || requestedKind === "pre_match";
   const slots = formationSlots(activeFormation || sess?.formation || "4-3-3");

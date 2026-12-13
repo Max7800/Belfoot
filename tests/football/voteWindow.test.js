@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { voteWindow, voteWindowLabel } from "@/lib/voteWindow";
+import { homeVoteSession, voteWindow, voteWindowLabel } from "@/lib/voteWindow";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
 
 describe("état temporel du vote", () => {
@@ -28,4 +28,11 @@ describe("coefficient UEFA saisi", () => {
     expect(uefaPointsDisplay("")).toEqual({ text: "", valid: true });
     expect(uefaPointsDisplay("inconnu").valid).toBe(false);
   });
+});
+
+it("annonce la bonne journée à l’accueil sans réutiliser un avant-match ni rouvrir le vote à la clôture", () => {
+  const closed = { id: "week", status: "open", closes_at: "2026-11-03T12:00:00Z" };
+  const preMatch = { id: "pre", status: "open", kind: "pre_match" };
+  expect(homeVoteSession([preMatch, closed], Date.parse("2026-11-03T11:59:59Z"))).toEqual({ session: closed, status: "open" });
+  expect(homeVoteSession([preMatch, closed], Date.parse("2026-11-03T12:00:00Z"))).toEqual({ session: closed, status: "closed" });
 });

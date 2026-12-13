@@ -23,6 +23,8 @@ import { readAll } from "@/lib/readAll";
 import { belgianCalendarYear, nationalMatchRecord } from "@/lib/nationalMatchRecord";
 import { nationalStageMatch } from "@/lib/nationalCompetitionOrder";
 
+const EMPTY_SELECTION = { matches: [], clubs: {}, competitions: {}, squad: [], ratingSquad: [], preMatchSessions: [] };
+
 const COUNTRY_CODES = {
   Belgium: "be", Belgique: "be", France: "fr", Netherlands: "nl", "Pays-Bas": "nl", Germany: "de", Allemagne: "de", England: "gb-eng", Angleterre: "gb-eng", Spain: "es", Espagne: "es", Italy: "it", Italie: "it", Portugal: "pt", Croatia: "hr", Croatie: "hr", Denmark: "dk", Danemark: "dk", Sweden: "se", Suède: "se", Norway: "no", Norvège: "no", Finland: "fi", Finlande: "fi", Switzerland: "ch", Suisse: "ch", Austria: "at", Autriche: "at", Poland: "pl", Pologne: "pl", Ukraine: "ua", Scotland: "gb-sct", Écosse: "gb-sct", Wales: "gb-wls", "Pays de Galles": "gb-wls", Ireland: "ie", Irlande: "ie", Greece: "gr", Grèce: "gr", Turkey: "tr", Turquie: "tr", Romania: "ro", Roumanie: "ro", Hungary: "hu", Hongrie: "hu", Serbia: "rs", Serbie: "rs", Albania: "al", Albanie: "al", Slovakia: "sk", Slovaquie: "sk", Slovenia: "si", Slovénie: "si", Czechia: "cz", Tchéquie: "cz", "Czech Republic": "cz", Luxembourg: "lu", Kazakhstan: "kz", Kosovo: "xk", Morocco: "ma", Maroc: "ma", Brazil: "br", Brésil: "br", Argentina: "ar", Argentine: "ar", Uruguay: "uy", Colombia: "co", Colombie: "co", Mexico: "mx", Mexique: "mx", USA: "us", "États-Unis": "us", Canada: "ca", Japan: "jp", Japon: "jp", Senegal: "sn", Sénégal: "sn", Nigeria: "ng", Algeria: "dz", Algérie: "dz", Egypt: "eg", Égypte: "eg", Australia: "au", Australie: "au", Iran: "ir", Korea: "kr", "Corée du Sud": "kr",
 };
@@ -135,15 +137,12 @@ function NationalTeamsPageContent() {
   const [teams, setTeams] = useState([]);
   const [selectedGender, setSelectedGender] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const [matches, setMatches] = useState([]);
+  const [selection, setSelection] = useState(null);
   const [annualRecord, setAnnualRecord] = useState(null);
-  const [clubs, setClubs] = useState({});
-  const [competitions, setCompetitions] = useState({});
-  const [squad, setSquad] = useState([]);
-  const [ratingSquad, setRatingSquad] = useState([]);
-  const [preMatchSessions, setPreMatchSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [schemaMissing, setSchemaMissing] = useState(false);
+  const selectionReady = Boolean(selectedId && selection?.teamId === selectedId);
+  const { matches, clubs, competitions, squad, ratingSquad, preMatchSessions } = selectionReady ? selection : EMPTY_SELECTION;
 
   useEffect(() => {
     let active = true;
@@ -183,9 +182,7 @@ function NationalTeamsPageContent() {
 
   useEffect(() => {
     if (!selectedId) return;
-    setLoading(true);
-    setRatingSquad([]);
-    setPreMatchSessions([]);
+    let active = true;
     (async () => {
       const cutoff = new Date().toISOString();
       const teamFilter = `home_club_id.eq.${selectedId},away_club_id.eq.${selectedId}`;
@@ -217,7 +214,7 @@ function NationalTeamsPageContent() {
         const { data: rankRows, error: rankError } = await supabase.from("clubs").select("id,fifa_ranking").in("id", clubIds);
         if (!rankError) for (const row of rankRows || []) { if (clubMap[row.id]) clubMap[row.id].fifa_ranking = row.fifa_ranking; }
       }
-      setMatches(matchRows);
+      let preMatchSessions = [];
       const matchIds = matchRows.map((match) => match.id);
       if (matchIds.length) {
         // Tolérant tant que la migration votw/0004 n'est pas appliquée : la page
@@ -225,11 +222,11 @@ function NationalTeamsPageContent() {
         const { data: sessionRows, error: sessionError } = await supabase.from("votw_sessions")
           .select("id,match_id,status,opens_at,closes_at")
           .eq("kind", "pre_match").in("match_id", matchIds);
-        if (!sessionError) setPreMatchSessions(sessionRows || []);
+        if (!sessionError) preMatchSessions = sessionRows || [];
       }
-      setClubs(clubMap);
-      setCompetitions(Object.fromEntries((competitionsResult.data || []).map((competition) => [competition.id, competition])));
-      setSquad(uniqueCallups.map((callup) => ({ ...callup, player: players[callup.player_id], club: currentClubs[players[callup.player_id]?.club_id] })).filter((row) => row.player));
+      const competitions = Object.fromEntries((competitionsResult.data || []).map((competition) => [competition.id, competition]));
+      const squad = uniqueCallups.map((callup) => ({ ...callup, player: players[callup.player_id], club: currentClubs[players[callup.player_id]?.club_id] })).filter((row) => row.player);
+      let ratingSquad = [];
       const latestFinished = [...matchRows].filter((match) => match.status === "finished").sort((a, b) => new Date(b.kickoff) - new Date(a.kickoff))[0];
       if (latestFinished) {
         const { data: historicalCallups, error: historicalError } = await supabase.from("national_match_callups").select("*").eq("match_id", latestFinished.id).eq("national_team_id", selectedId);
@@ -240,11 +237,20 @@ function NationalTeamsPageContent() {
           const historicalClubIds = [...new Set((historicalPlayers || []).map((player) => player.club_id).filter(Boolean))];
           const { data: historicalClubs } = historicalClubIds.length ? await supabase.from("clubs").select("id,name,logo_url").in("id", historicalClubIds) : { data: [] };
           const historicalClubMap = Object.fromEntries((historicalClubs || []).map((club) => [club.id, club]));
-          setRatingSquad(historicalCallups.filter((callup) => ["started", "played"].includes(callup.status)).map((callup) => ({ ...callup, player: historicalPlayerMap[callup.player_id], club: historicalClubMap[historicalPlayerMap[callup.player_id]?.club_id] })).filter((row) => row.player));
+          ratingSquad = historicalCallups.filter((callup) => ["started", "played"].includes(callup.status)).map((callup) => ({ ...callup, player: historicalPlayerMap[callup.player_id], club: historicalClubMap[historicalPlayerMap[callup.player_id]?.club_id] })).filter((row) => row.player);
         }
       }
-      setLoading(false);
-    })().catch(() => { setSchemaMissing(true); setLoading(false); });
+      if (active) {
+        setSelection({ teamId: selectedId, matches: matchRows, clubs: clubMap, competitions, squad, ratingSquad, preMatchSessions });
+        setLoading(false);
+      }
+    })().catch(() => {
+      if (active) {
+        setSelection({ teamId: selectedId, ...EMPTY_SELECTION, error: true });
+        setLoading(false);
+      }
+    });
+    return () => { active = false; };
   }, [selectedId]);
 
   const { year, from: yearFrom, to: yearTo } = belgianCalendarYear();
@@ -299,7 +305,7 @@ function NationalTeamsPageContent() {
       </div>
     </section>
 
-    {loading ? <div className="h-72 animate-pulse rounded-3xl bg-surface" /> : teams.length === 0 ? <div className="rounded-3xl border border-dashed border-line/20 p-10 text-center"><div className="text-5xl">🇧🇪</div><h2 className="mt-4 text-xl font-black">Les sélections sont prêtes à être reliées</h2><p className="mt-2 text-sm text-muted">Lance la synchronisation ciblée depuis l’administration avec l’identifiant API-Football de la Belgique.</p></div> : <div className="grid items-start gap-4 lg:grid-cols-12">
+    {loading || (selectedId && !selectionReady) ? <div role="status" aria-label="Chargement de la sélection" className="h-72 animate-pulse rounded-3xl bg-surface" /> : selectionReady && selection.error ? <p role="status" className="rounded-3xl bg-surface p-8 text-muted">Les données de cette sélection sont momentanément indisponibles.</p> : teams.length === 0 ? <div className="rounded-3xl border border-dashed border-line/20 p-10 text-center"><div className="text-5xl">🇧🇪</div><h2 className="mt-4 text-xl font-black">Les sélections sont prêtes à être reliées</h2><p className="mt-2 text-sm text-muted">Lance la synchronisation ciblée depuis l’administration avec l’identifiant API-Football de la Belgique.</p></div> : <div className="grid items-start gap-4 lg:grid-cols-12">
       <div className="order-1 min-w-0 space-y-4 lg:col-span-8">
         <ModuleCard>
           <PanelHeader icon={CalendarDays} title={featured?.status === "live" ? "Match en direct" : featured?.status === "finished" ? "Dernier résultat" : "Prochain match"} />
