@@ -11,7 +11,8 @@ async function readHomeNews() {
     const { data, error } = await supabase.from("entries")
       .select("id,slug,title,excerpt,category,cover_url,published_at,placement:data->>placement,tags:data->tags")
       .eq("collection", "news").eq("published", true).is("deleted_at", null)
-      .order("published_at", { ascending: false, nullsFirst: false }).limit(9)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false }).order("id").limit(9)
       .abortSignal(AbortSignal.timeout(6000));
     if (error) return { news: [], error: true };
     return {
