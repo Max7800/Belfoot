@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabaseClient";
 import { competitionPath } from "@/lib/competitionRoutes";
+import { UEFA_COEFFICIENTS_PATH } from "@/lib/uefaCoefficients";
 import { absoluteUrl } from "@/lib/siteUrl";
 import { readAll } from "@/lib/readAll";
 
@@ -39,7 +40,9 @@ export default async function sitemap() {
     for (const t of data || []) dynamic.push({ url: abs(`/forum/${t.id}`), lastModified: t.last_activity ? new Date(t.last_activity) : now });
   } catch { /* ignore */ }
 
-  const urls = [...new Map([...staticRoutes, ...dynamic].map((entry) => [entry.url, entry])).values()];
+  const urls = [...new Map([
+    ...staticRoutes, { url: abs(UEFA_COEFFICIENTS_PATH) }, ...dynamic,
+  ].map((entry) => [entry.url, entry])).values()];
   if (urls.length > 50000) throw new Error("Sitemap trop volumineux : répartir les URL sur plusieurs sitemaps.");
   return urls;
 }
