@@ -24,6 +24,8 @@ import { buildAbroadForm, loadAbroadFormData } from "@/lib/abroadForm";
 import { computeStandings } from "@/lib/standings";
 import { rankBelgianStandings } from "@/lib/belgianStandings";
 import { supabase } from "@/lib/supabaseClient";
+import { useVoteClock } from "@/lib/useVoteClock";
+import { homeVoteSession } from "@/lib/voteWindow";
 import { readAll } from "@/lib/readAll";
 import { seasonScopedMatches, sortPublicSeasons } from "@/lib/publicSeasons";
 import { mergeGroupStagePhases, phaseGroups } from "@/lib/groupedStandings";
@@ -175,6 +177,7 @@ export default function HomeClient({ news, newsError }) {
   const featuredCompetitionId = config.competition_carousel?.featured_competition_id || "";
   const [data, setData] = useState({ loading: true, matches: [], clubs: {}, competitions: [], seasons: [], players: [], stats: [] });
   const [editorial, setEditorial] = useState({ communityLoading: true, communityError: false, votwSessions: [], topics: [] });
+  const voteClock = useVoteClock(editorial.votwSessions);
   const [sportError, setSportError] = useState(false);
   const [bannerCounts, setBannerCounts] = useState(null);
   const [competitionsReady, setCompetitionsReady] = useState(false);
@@ -193,7 +196,7 @@ export default function HomeClient({ news, newsError }) {
 
   useEffect(() => {
     let active = true;
-    const votes = supabase.from("votw_sessions").select("id,matchday,season_label,formation,status,closes_at").order("created_at", { ascending: false }).limit(5);
+    const votes = supabase.from("votw_sessions").select("id,matchday,season_label,formation,status,opens_at,closes_at,kind").order("created_at", { ascending: false }).limit(5);
     const topics = supabase.from("forum_topics").select("id,title,author_name,last_activity").order("last_activity", { ascending: false }).limit(4);
     Promise.all([votes, topics]).then(([voteResult, topicResult]) => { if (active) setEditorial((current) => ({ ...current, communityLoading: false, communityError: Boolean(voteResult.error || topicResult.error), votwSessions: voteResult.data || [], topics: topicResult.data || [] })); }).catch(() => { if (active) setEditorial((current) => ({ ...current, communityLoading: false, communityError: true })); });
     return () => { active = false; };
@@ -485,21 +488,18 @@ export default function HomeClient({ news, newsError }) {
     europe: view.europe.length ? <div className="space-y-2">{view.europe.map((match) => <MatchRow key={match.id} m={match} clubs={data.clubs} href={`/matchs/${match.id}`} />)}</div> : <EmptyBlock>Ce bloc peut rester masqué tant que les compétitions européennes ne sont pas alimentées.</EmptyBlock>,
 
     noyau: (() => {
-      const sessions = editorial.votwSessions || [];
-      const openSess = sessions.find((s) => s.status === "open") || null;
-      const lastPublished = sessions.find((s) => s.status === "published") || null;
+      const { session: votw, status } = homeVoteSession(editorial.votwSessions, voteClock);
       const topics = editorial.topics || [];
-      const votw = openSess || lastPublished;
       if (!votw && !topics.length) return <EmptyBlock>Le vote du 11 de la semaine et les discussions du Noyau apparaîtront ici.</EmptyBlock>;
       return (
         <div className="grid gap-3 sm:grid-cols-2">
           {votw && (
-            <Link href="/onze" className="flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4 transition hover:border-amber-400/50">
+            <Link href={`/onze?session=${encodeURIComponent(votw.id)}`} className="flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4 transition hover:border-amber-400/50">
               <Star className="h-8 w-8 flex-shrink-0 text-amber-300" />
               <div className="min-w-0">
-                <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">{openSess ? "Vote en cours" : "Onze des lecteurs"}</div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">{{ open: "Vote en cours", published: "Onze des lecteurs", upcoming: "Vote à venir", closed: "Vote fermé" }[status]}</div>
                 <div className="truncate text-sm font-bold">11 de la semaine — Journée {votw.matchday}</div>
-                <div className="text-xs text-muted">{openSess ? "Compose ton XI →" : "Découvre le XI élu →"}</div>
+                <div className="text-xs text-muted">{{ open: "Compose ton XI →", published: "Découvre le XI élu →", upcoming: "Voir la journée →", closed: "Résultat à venir →" }[status]}</div>
               </div>
             </Link>
           )}
