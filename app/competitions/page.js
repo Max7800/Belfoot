@@ -10,6 +10,7 @@ import { formatCompetitionName, getCompetitionType, isEuropeanClubCompetition } 
 import { competitionPath } from "@/lib/competitionRoutes";
 import { matchesInternationalFilter, sortInternationalCompetitions } from "@/lib/internationalCompetitionCategory";
 import { useCompetitionHub } from "@/lib/competitionHub";
+import { compareCompetitionPositions, competitionPortalScope, orderPortalCompetitions } from "@/lib/competitionPortalOrder";
 import { useLabels } from "@/lib/labels";
 import { supabase } from "@/lib/supabaseClient";
 import AdminHint from "@/components/AdminHint";
@@ -19,18 +20,12 @@ const FLAG = { Belgium: "🇧🇪", France: "🇫🇷", England: "🏴", Spain: 
 const safeColor = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value || "") ? value : fallback;
 const safeOverlay = (value, fallback = 0.62) => value === null || value === undefined || value === "" ? fallback : Number.isFinite(Number(value)) ? Math.min(1, Math.max(0, Number(value))) : fallback;
 
-function competitionScope(competition) {
-  if (["national", "europe", "international"].includes(competition?.competition_scope)) return competition.competition_scope;
-  if (competition?.ext?.imported_for === "national-teams") return "international";
-  return "national";
-}
-
 function CompetitionCard({ competition, index, L }) {
   const path = competitionPath(competition);
   const isCup = competition.display_type === "cup";
   const isHybrid = competition.display_type === "hybrid";
   const isEuropean = isEuropeanClubCompetition(competition);
-  const isInternational = competitionScope(competition) === "international";
+  const isInternational = competitionPortalScope(competition) === "international";
   const banner = competition.portal_background_url || competition.banner_url || "/competition-banner.webp";
   const title = formatCompetitionName(competition.portal_title?.trim() || competition.header_title?.trim() || competition.name);
   const subtitle = competition.portal_subtitle?.trim() || competition.header_subtitle?.trim() || (isCup ? L("competitions.cupFallback", "La coupe, sans droit à l'erreur.") : isHybrid ? "Une phase de ligue avant les soirées à élimination directe." : L("competitions.leagueFallback", "Une saison entière pour écrire la hiérarchie."));
@@ -101,7 +96,7 @@ function CompetitionsContent() {
     const rows = (competitionsResult.data || []).filter((competition) => competition.public_visible !== false).map((competition) => ({
       ...competition,
       display_type: getCompetitionType(competition, byCompetition[competition.id] || []),
-    })).sort((a, b) => (a.position ?? 999) - (b.position ?? 999) || (a.name || "").localeCompare(b.name || ""));
+    })).sort(compareCompetitionPositions);
     setActivityMatches(activityResult.data || []); setSeasons(seasonsResult.data || []);
     setComps(rows); setLoading(false);
   })().catch((e) => { setError(e.message || String(e)); setLoading(false); }); }, []);
@@ -122,10 +117,10 @@ function CompetitionsContent() {
     return () => { active = false; clearInterval(timer); };
   }, [portal]);
 
-  const portalCompetitions = comps.filter((competition) => competitionScope(competition) === portal);
+  const portalCompetitions = comps.filter((competition) => competitionPortalScope(competition) === portal);
   const orderedCompetitions = portal === "international"
     ? sortInternationalCompetitions(portalCompetitions, activityMatches, seasons)
-    : portalCompetitions;
+    : orderPortalCompetitions(portalCompetitions, portal, hub.competition_order?.[portal]);
 
   const sections = [{
     key: portal,
