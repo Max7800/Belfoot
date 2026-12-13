@@ -4,7 +4,6 @@ import Link from "next/link";
 import {
   ArrowRight,
   CalendarDays,
-  ChevronLeft,
   ChevronRight,
   Crown,
   Flame,
@@ -57,6 +56,35 @@ function latestPlayerTotals(rows = [], leagueStats = null) {
   return seasonTotals(preferAssignedPlayerStats(rows), leagueStats);
 }
 
+async function loadHomeClubs(db, clubIds) {
+  const ids = [...new Set(clubIds.filter(Boolean))];
+  const clubs = {};
+  for (let index = 0; index < ids.length; index += 400) {
+    const { data, error } = await db.from("clubs")
+      .select("id,name,logo_url,team_type,national_followed,national_category,ext").in("id", ids.slice(index, index + 400));
+    if (error) throw error;
+    for (const club of data || []) clubs[club.id] = club;
+  }
+  return clubs;
+}
+
+function resolveHomePlayers(players, clubs, competitions, stats) {
+  const competitionsById = Object.fromEntries(competitions.map((item) => [item.id, item]));
+  const statsByPlayer = {};
+  for (const row of stats) (statsByPlayer[row.player_id] ||= []).push(row);
+  const clubLeagues = clubNationalLeagues(stats, competitionsById);
+  return players.filter((player) => isBelgianFollowed(player, clubs[player.national_team_id])).map((player) => {
+    const rows = statsByPlayer[player.id] || [];
+    const club = clubs[player.club_id];
+    const domesticBelgianClub = rows.some((row) => row.club_id === player.club_id && isBelgian(competitionsById[row.competition_id]?.ext?.country));
+    const league = resolvePlayerLeague({ player, statRows: rows, competitionsById, clubLeagues });
+    const country = resolvePlayerCountry({ player, club, league: league.competition }) || "";
+    return { player, club, totals: latestPlayerTotals(rows, player.league_stats), country,
+      competition: league.name || "Autres championnats", competitionData: league.competition, domesticBelgianClub };
+  }).filter((item) => item.club && item.club.team_type !== "national" && !item.domesticBelgianClub
+    && !isBelgian(item.club?.ext?.country || item.club?.ext?.team?.country) && !isBelgian(item.country));
+}
+
 function SectionTitle({ section, href, icon: Icon }) {
   return (
     <div className="mb-4 flex items-end justify-between gap-4">
@@ -91,6 +119,7 @@ const mobileHomeLinks = [
   { href: "/", label: "Accueil" },
   { href: "/actus", label: "Actus" },
   { href: "/direct", label: "Directs" },
+  { href: "/competitions", label: "Compétitions" },
   { href: "/diables-rouges", label: "Diables" },
   { href: "/belges-a-l-etranger", label: "Belges" },
   { href: "/forum", label: "Noyau" },
@@ -119,10 +148,10 @@ function HomeBanner({ hero, players, playerCount, leagueCount }) {
           {hero.primary_label && hero.primary_url && <Link href={hero.primary_url} prefetch={false} className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 transition hover:brightness-110 sm:px-4 sm:py-2.5 sm:text-sm">{hero.primary_label}<ArrowRight aria-hidden size={16} /></Link>}
           {hero.secondary_label && hero.secondary_url && <Link href={hero.secondary_url} prefetch={false} className="inline-flex items-center rounded-xl border border-white/20 bg-white/[0.035] px-3 py-2 text-xs font-bold transition hover:border-sky-300/50 sm:px-4 sm:py-2.5 sm:text-sm">{hero.secondary_label}</Link>}
         </div>
-        <dl aria-label="Belfoot en chiffres" className="mt-4 flex max-w-md divide-x divide-white/10 sm:mt-7">
-          <div className="flex flex-col-reverse pr-3 sm:pr-5"><dt className="text-[10px] text-slate-400">Belges suivis</dt><dd className="text-2xl font-black text-amber-300">{playerCount ?? "—"}</dd></div>
-          <div className="flex flex-col-reverse px-3 sm:px-5"><dt className="text-[10px] text-slate-400">Championnats couverts</dt><dd className="text-2xl font-black">{leagueCount ?? "—"}</dd></div>
-          <div className="flex flex-col-reverse pl-3 sm:pl-5"><dt className="text-[10px] text-slate-400">Passion commune 🇧🇪</dt><dd className="text-2xl font-black">1</dd></div>
+        <dl aria-label="Belfoot en chiffres" className="mt-4 grid max-w-md grid-cols-3 divide-x divide-white/10 sm:mt-7">
+          <div className="flex flex-col-reverse pr-3 sm:pr-5"><dt className="text-xs leading-4 text-slate-300">Belges suivis</dt><dd className="text-2xl font-black text-amber-300">{playerCount ?? "—"}</dd></div>
+          <div className="flex flex-col-reverse px-3 sm:px-5"><dt className="text-xs leading-4 text-slate-300">Championnats couverts</dt><dd className="text-2xl font-black">{leagueCount ?? "—"}</dd></div>
+          <div className="flex flex-col-reverse pl-3 sm:pl-5"><dt className="text-xs leading-4 text-slate-300">Passion commune 🇧🇪</dt><dd className="text-2xl font-black">1</dd></div>
         </dl>
       </div>
     </section>
@@ -139,6 +168,7 @@ export default function HomeClient({ news, newsError }) {
   const [data, setData] = useState({ loading: true, matches: [], clubs: {}, competitions: [], seasons: [], players: [], stats: [] });
   const [editorial, setEditorial] = useState({ communityLoading: true, communityError: false, votwSessions: [], topics: [] });
   const [sportError, setSportError] = useState(false);
+  const [bannerCounts, setBannerCounts] = useState(null);
   const [competitionsReady, setCompetitionsReady] = useState(false);
   const [activeCompetitionId, setActiveCompetitionId] = useState("");
   const [homeNationsDivision, setHomeNationsDivision] = useState("A");
@@ -187,6 +217,19 @@ export default function HomeClient({ news, newsError }) {
       if (result.error) throw result.error;
       return loadPlayerStatsForPlayers(supabase, (result.data || []).map((player) => player.id), { sinceSeason: currentSeasonStart() });
     }).then((data) => ({ data }), (error) => ({ error }));
+    const trackedClubsPromise = playersPromise.then(({ data, error }) => {
+      if (error) throw error;
+      return loadHomeClubs(supabase, (data || []).flatMap((player) => [player.club_id, player.national_team_id]));
+    });
+    Promise.all([playersPromise, competitionPromise, statsPromise, trackedClubsPromise]).then(([players, competitions, stats, clubs]) => {
+      if (!active || players.error || competitions.error || stats.error) return;
+      const followed = resolveHomePlayers(players.data || [], clubs, competitions.data || [], stats.data || []);
+      setBannerCounts({
+        players: followed.length,
+        leagues: new Set(followed.filter((item) => item.competition !== "Autres championnats").map((item) => item.competition)).size,
+      });
+    }).catch(() => {});
+
     const [recentMatchResult, competitionResult, seasonResult, playerResult] = await Promise.all([
       recentMatchesPromise,
       competitionPromise,
@@ -241,19 +284,13 @@ export default function HomeClient({ news, newsError }) {
     // (ligues + coupes + sélections + clubs étrangers des Belges) — pas besoin de limiter.
     const neededClubIds = new Set();
     for (const match of matchesById.values()) { if (match.home_club_id) neededClubIds.add(match.home_club_id); if (match.away_club_id) neededClubIds.add(match.away_club_id); }
-    for (const player of (playerResult.data || [])) { if (player.club_id) neededClubIds.add(player.club_id); if (player.national_team_id) neededClubIds.add(player.national_team_id); }
-    const clubList = [];
-    const clubIdChunks = [...neededClubIds];
-    for (let i = 0; i < clubIdChunks.length; i += 400) {
-      const { data, error } = await supabase.from("clubs").select("id,name,logo_url,team_type,national_followed,national_category,ext").in("id", clubIdChunks.slice(i, i + 400));
-      if (error) throw error;
-      if (data) clubList.push(...data);
-    }
+    const trackedClubs = await trackedClubsPromise;
+    const matchClubs = await loadHomeClubs(supabase, [...neededClubIds].filter((id) => !trackedClubs[id]));
 
     if (active) setData({
       loading: false,
       matches: [...matchesById.values()],
-      clubs: Object.fromEntries(clubList.map((club) => [club.id, club])),
+      clubs: { ...matchClubs, ...trackedClubs },
       competitions: competitionRows,
       seasons: seasonRows,
       players: playerResult.data || [],
@@ -265,21 +302,8 @@ export default function HomeClient({ news, newsError }) {
   const view = useMemo(() => {
     const now = new Date();
     const chronological = [...data.matches].filter((match) => match.kickoff).sort((a, b) => new Date(a.kickoff) - new Date(b.kickoff));
-    const competitionMap = Object.fromEntries(data.competitions.map((competition) => [competition.id, competition]));
-    const statMap = {};
-    for (const row of data.stats) (statMap[row.player_id] ||= []).push(row);
-
-    const clubLeagues = clubNationalLeagues(data.stats, competitionMap);
-    const players = data.players.filter((player) => isBelgianFollowed(player, data.clubs[player.national_team_id])).map((player) => {
-      const rows = statMap[player.id] || [];
-      const club = data.clubs[player.club_id];
-      const domesticBelgianClub = rows.some((row) => row.club_id === player.club_id && isBelgian(competitionMap[row.competition_id]?.ext?.country));
-      // Même règle que l'annuaire : jamais « World » ni une coupe d'Europe comme championnat.
-      const league = resolvePlayerLeague({ player, statRows: rows, competitionsById: competitionMap, clubLeagues });
-      const country = resolvePlayerCountry({ player, club, league: league.competition }) || "";
-      const competition = league.name || "Autres championnats";
-      return { player, club, totals: latestPlayerTotals(rows, player.league_stats), country, competition, competitionData: league.competition, domesticBelgianClub };
-    }).filter((item) => item.club && item.club.team_type !== "national" && !item.domesticBelgianClub && !isBelgian(item.club?.ext?.country || item.club?.ext?.team?.country) && !isBelgian(item.country)).sort((a, b) => (b.totals.goals + b.totals.assists) - (a.totals.goals + a.totals.assists) || (b.totals.rating || 0) - (a.totals.rating || 0));
+    const players = resolveHomePlayers(data.players, data.clubs, data.competitions, data.stats)
+      .sort((a, b) => (b.totals.goals + b.totals.assists) - (a.totals.goals + a.totals.assists) || (b.totals.rating || 0) - (a.totals.rating || 0));
 
     const watched = homeBelgianMatches(chronological, players, now);
     const watchedResults = homeBelgianRecentResults(chronological, players, now);
@@ -309,7 +333,7 @@ export default function HomeClient({ news, newsError }) {
     const europeIds = new Set(data.competitions.filter(isEurope).map((competition) => competition.id));
     const europeMatches = chronological.filter((match) => europeIds.has(match.competition_id));
     const europe = [...europeMatches.filter((match) => match.status !== "finished" && new Date(match.kickoff) >= now), ...europeMatches.filter((match) => match.status === "finished").reverse()].slice(0, 5);
-    return { players, watched, watchedResults, league, activeSeason, standings, leagueRecent, leagueUpcoming, leagues: leagues.slice(0, 7), leagueCount: leagues.length, europe };
+    return { players, watched, watchedResults, league, activeSeason, standings, leagueRecent, leagueUpcoming, leagues: leagues.slice(0, 7), europe };
   }, [data]);
 
   const sectionMap = Object.fromEntries(config.sections.map((section) => [section.key, section]));
@@ -371,13 +395,7 @@ export default function HomeClient({ news, newsError }) {
     setActiveCompetitionId((current) => competitionSlides.some((slide) => slide.competition.id === current) ? current : (competitionSlides[0]?.competition.id || ""));
   }, [competitionSlides]);
   useEffect(() => { setHomeNationsDivision("A"); }, [activeCompetitionId]);
-  const activeCompetitionIndex = Math.max(0, competitionSlides.findIndex((slide) => slide.competition.id === activeCompetitionId));
-  const activeCompetitionSlide = competitionSlides[activeCompetitionIndex];
-  const moveCompetition = (direction) => {
-    if (competitionSlides.length < 2) return;
-    const nextIndex = (activeCompetitionIndex + direction + competitionSlides.length) % competitionSlides.length;
-    setActiveCompetitionId(competitionSlides[nextIndex].competition.id);
-  };
+  const activeCompetitionSlide = competitionSlides.find((slide) => slide.competition.id === activeCompetitionId) || competitionSlides[0];
 
   const content = {
     live: <LiveScoreRibbon config={sectionMap.live} competitions={publicCompetitions} clubs={data.clubs} followedClubIds={followedClubIds} onMatchContext={setMatchContext} />,
@@ -386,7 +404,6 @@ export default function HomeClient({ news, newsError }) {
         <div className="border-b border-line/10 px-4 py-4 sm:px-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-sm font-black text-sky-100 sm:text-lg">Aperçu des compétitions</h2>
-            <Link href="/competitions" prefetch={false} className="flex shrink-0 items-center gap-1 text-xs font-bold text-sky-200/75 hover:text-white">Toutes <ArrowRight aria-hidden size={13} /></Link>
           </div>
           {competitionSlides.length > 1 && <div role="group" aria-label="Choisir la compétition à afficher" className="mb-4 flex gap-2 overflow-x-auto pb-2">
             {competitionSlides.map((slide) => {
@@ -400,15 +417,15 @@ export default function HomeClient({ news, newsError }) {
               </button>;
             })}
           </div>}
-          <div className="flex items-center gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            {activeCompetitionSlide.competition.logo_url && <img src={activeCompetitionSlide.competition.logo_url} className="h-10 w-10 flex-shrink-0 object-contain sm:h-11 sm:w-11" alt="" />}
-            <div className="min-w-0"><h3 id="home-competition-current" className="truncate text-lg font-black sm:text-2xl">{activeCompetitionSlide.competition.name}</h3><div className="truncate text-xs text-muted">{activeCompetitionSlide.kind === "belgians" ? "Les prochains rendez-vous de nos joueurs à l'étranger" : (activeCompetitionSlide.activeSeason?.label || sectionMap.jpl?.subtitle)}</div></div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 id="home-competition-current" className="text-lg font-black sm:text-2xl">{activeCompetitionSlide.competition.name}</h3>
+              <p className="text-xs text-muted">{activeCompetitionSlide.kind === "belgians" ? "Les prochains rendez-vous de nos joueurs à l’étranger" : (activeCompetitionSlide.activeSeason?.label || sectionMap.jpl?.subtitle)}</p>
+            </div>
+            <Link href={activeCompetitionSlide.href} prefetch={false} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-300/30 bg-sky-300/[0.07] px-3 py-2 text-xs font-bold text-sky-100 transition hover:border-sky-300/60">
+              {activeCompetitionSlide.kind === "belgians" ? "Voir les matchs" : (sectionMap.jpl?.action || "Voir la compétition")}<ArrowRight aria-hidden size={14} />
+            </Link>
           </div>
-          {competitionSlides.length > 1 && <div className="flex shrink-0 gap-1"><button onClick={() => moveCompetition(-1)} aria-label="Compétition précédente" className="rounded-lg border border-line/15 p-2 text-muted hover:text-content"><ChevronLeft className="h-4 w-4" /></button><button onClick={() => moveCompetition(1)} aria-label="Compétition suivante" className="rounded-lg border border-line/15 p-2 text-muted hover:text-content"><ChevronRight className="h-4 w-4" /></button></div>}
-          <Link href={activeCompetitionSlide.href} className="hidden flex-shrink-0 items-center justify-center gap-1 rounded-lg border border-line/20 px-3 py-2 text-xs font-bold hover:border-accent/50 sm:inline-flex">{activeCompetitionSlide.kind === "belgians" ? "Voir les matchs" : sectionMap.jpl?.action}<ArrowRight className="h-3.5 w-3.5" /></Link>
-          </div>
-          <Link href={activeCompetitionSlide.href} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-sky-300/30 bg-sky-300/[0.07] px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition hover:border-sky-300/60 sm:hidden">{activeCompetitionSlide.kind === "belgians" ? "Voir les matchs" : (sectionMap.jpl?.action || "Voir la compétition")}<ArrowRight className="h-3 w-3" /></Link>
         </div>
         <div id="home-competition-preview" role="region" aria-labelledby="home-competition-current" className="grid lg:grid-cols-3">
           {activeCompetitionSlide.kind === "belgians" ? <div className="p-4"><div className="mb-3 text-sm font-black">À suivre cette semaine</div><p className="text-xs leading-5 text-muted">Une vue rapide des rencontres des clubs où évoluent les Belges suivis par Belfoot.</p><Link href="/belges-a-l-etranger" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-300">Voir les joueurs<ArrowRight className="h-3.5 w-3.5" /></Link></div> : activeCompetitionSlide.knockout ? <div className="p-4"><div className="mb-3 flex items-center gap-2 text-sm font-black"><Trophy className="h-4 w-4 text-amber-300" />{activeCompetitionSlide.currentKnockoutPhase ? phaseLabel(activeCompetitionSlide.currentKnockoutPhase) : "Élimination directe"}</div>{activeCompetitionSlide.currentKnockoutMatches?.length ? <div className="space-y-1.5">{activeCompetitionSlide.currentKnockoutMatches.map((match) => <MatchRow key={match.id} m={match} clubs={data.clubs} href={`/matchs/${match.id}`} compact />)}</div> : <p className="text-xs leading-5 text-muted">Les rencontres sont présentées tour par tour.</p>}<Link href={activeCompetitionSlide.href} className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-amber-300">Voir tous les tours<ArrowRight className="h-3.5 w-3.5" /></Link></div> : activeCompetitionSlide.nationsLeague ? <div className="p-4"><div className="mb-3 text-sm font-black">Classement par groupe</div><NationsLeagueStandings groups={activeCompetitionSlide.nationsGroups} clubs={data.clubs} division={homeNationsDivision} onDivisionChange={setHomeNationsDivision} compact /></div> : activeCompetitionSlide.groups?.length ? <div className="p-4"><div className="mb-3 text-sm font-black">Classement par groupe</div><GroupStandings groups={activeCompetitionSlide.groups} clubs={data.clubs} entityLabel={activeCompetitionSlide.competition.competition_scope === "international" ? "Sélection" : null} compact /></div> : <Link href={`${activeCompetitionSlide.href}?tab=classement`} className="p-4 transition hover:bg-white/[0.025]"><div className="mb-3 text-sm font-black">Classement <span className="text-muted">(Top 5)</span></div><div className="divide-y divide-line/10">{activeCompetitionSlide.standings.slice(0, 5).map((row, index) => <div key={row.club} className="flex items-center gap-2 py-2"><span className="w-5 text-center text-xs text-muted">{index + 1}</span>{data.clubs[row.club]?.logo_url && <img src={data.clubs[row.club].logo_url} className="h-5 w-5 object-contain" alt="" />}<span className="min-w-0 flex-1 truncate text-xs font-semibold">{data.clubs[row.club]?.name || "—"}</span><b className="text-xs">{row.pts}</b></div>)}{!activeCompetitionSlide.standings.length && <p className="py-2 text-xs text-muted">Classement non disponible pour ce format.</p>}</div></Link>}
@@ -475,35 +492,24 @@ export default function HomeClient({ news, newsError }) {
   };
 
   const liveEnabled = sectionMap.live?.enabled;
-  const watchEnabled = sectionMap.watch?.enabled;
   const newsFallback = sectionMap.news?.enabled
     ? <EmptyBlock>{newsError ? "Les actualités sont momentanément indisponibles." : "Les prochains articles apparaîtront ici."}</EmptyBlock>
     : null;
-  const sportsReady = !data.loading && !sportError;
   return (
     <div className="relative">
       <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[480px] bg-[radial-gradient(circle_at_70%_0%,rgba(30,64,175,.22),transparent_60%)]" />
-      <nav aria-label="Rubriques Belfoot" className="mb-3 flex flex-wrap gap-x-2 gap-y-1 text-xs lg:hidden">
+      <nav aria-label="Rubriques Belfoot" className="mb-3 grid grid-cols-4 gap-y-1 text-center text-xs lg:hidden">
         {mobileHomeLinks.map(({ href, label }) => <Link key={href} href={href} prefetch={false}
           aria-current={href === "/" ? "page" : undefined} aria-label={href === "/onze" ? "Le 11 de la semaine" : undefined}
           className={`px-0.5 py-1.5 ${href === "/" ? "font-black" : "font-semibold text-muted hover:text-content"}`}>{label}</Link>)}
       </nav>
       <HomeBanner hero={config.hero} players={view.players.slice(0, 3)}
-        playerCount={sportsReady ? view.players.length : null} leagueCount={sportsReady ? view.leagueCount : null} />
+        playerCount={bannerCounts?.players} leagueCount={bannerCounts?.leagues} />
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)] lg:items-start lg:gap-6">
-        <aside aria-label="Scores et liens sportifs" className="contents lg:order-2 lg:block lg:min-w-0 lg:space-y-3">
+        <aside aria-label="Scores" className="contents lg:order-2 lg:block lg:min-w-0 lg:space-y-3">
           {liveEnabled && <div className={`min-w-0 ${matchContext?.live === false ? "order-2" : "order-1"}`}>
             {competitionsReady ? content.live : sportError ? <Link href="/direct" className="block rounded-xl border border-line/15 bg-surface p-3 text-sm font-bold">Voir le direct</Link> : <div className="h-24 animate-pulse rounded-2xl bg-surface" aria-label="Chargement des matchs" />}
           </div>}
-          <div className="order-3 min-w-0 space-y-3">
-            {watchEnabled && <Link href="#belges-a-suivre" className="flex items-center justify-between gap-2 rounded-xl border border-line/15 bg-surface p-3.5 hover:border-accent/40">
-              <span><span className="block text-sm font-black">Les Belges à suivre aujourd’hui</span><span className="mt-1 block text-xs text-muted">Matchs, joueurs et performances</span></span>
-              <ChevronRight className="shrink-0 text-muted" size={16} />
-            </Link>}
-            <Link href="/classement" prefetch={false} className="flex items-center justify-between gap-2 rounded-xl border border-line/15 bg-surface p-3.5 text-sm font-black hover:border-accent/40">
-              Classements <ChevronRight className="text-muted" size={16} />
-            </Link>
-          </div>
         </aside>
         <div className={`min-w-0 lg:order-1 ${matchContext?.live === false ? "order-1" : "order-2"}`}>
           <HomeEditorial entries={news} context={matchContext} showNews={sectionMap.news?.enabled} showBrief={sectionMap.brief?.enabled} error={newsError} fallback={newsFallback} />

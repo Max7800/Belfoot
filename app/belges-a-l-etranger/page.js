@@ -158,7 +158,14 @@ export default function BelgiansAbroadPage() {
     setTimeout(() => document.getElementById("all-players")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   };
   const heroStyle = config.hero.image_url ? { backgroundImage: `url(${config.hero.image_url})` } : undefined;
+  const formSection = config.sections.find((section) => section.key === "form");
   const formItems = view.form.filter((item) => item.player.id !== view.featured?.player.id).slice(0, 4);
+  const selectMapCountry = (selection) => {
+    setMapSelection(selection);
+    if (selection && window.matchMedia("(max-width: 1023px)").matches) {
+      document.getElementById("destinations-belges")?.scrollIntoView({ block: "start" });
+    }
+  };
 
   // Championnat non suivi : filtre par pays (tous les clubs de ce pays).
   const selectLeague = (name, unknownCountry = null) => {
@@ -197,20 +204,65 @@ export default function BelgiansAbroadPage() {
       {data.loading && <div className="grid gap-4 sm:grid-cols-2"><div className="h-48 animate-pulse rounded-2xl bg-surface" /><div className="h-48 animate-pulse rounded-2xl bg-surface" /></div>}
       {!data.loading && data.error && <p className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">Impossible de charger les Belges à l'étranger : {data.error}</p>}
       {!data.loading && !data.error && <>
-        {view.enriched.length > 0 && <div className="space-y-9"><section aria-label="Découvrir les Belges dans le monde" className="space-y-4">
-          <BelgiansWorldMap players={view.enriched} selection={mapSelection} onSelect={setMapSelection} />
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(240px,0.8fr)_minmax(0,2fr)]"><FeaturedPlayer item={view.featured} /><div aria-live="polite" className="rounded-2xl border border-white/[0.07] bg-surface/35 p-4 sm:p-5">
-            {mapSelection ? <>
-              <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">{countryFlag(mapSelection.label)} {countryName(mapSelection.label)}</h2><p className="mt-1 text-xs text-muted">{mapSelection.list.length} joueur{mapSelection.list.length > 1 ? "s" : ""} suivi{mapSelection.list.length > 1 ? "s" : ""}</p></div><button type="button" onClick={() => setMapSelection(null)} className="rounded-lg border border-line/15 px-3 py-2 text-xs text-muted hover:text-content">Choisir un autre pays</button></div>
-              <div className="mt-4 flex snap-x gap-2 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 lg:grid-cols-4">{mapSelection.list.slice(0, 4).map((item) => <Link key={item.player.id} href={`/players/${item.player.id}`} className="flex w-56 shrink-0 snap-start items-center gap-3 rounded-xl border border-white/[0.07] bg-surface/60 p-3 hover:border-accent/40 sm:w-auto"><PlayerPhoto player={item.player} className="h-10 w-10 text-xs" /><span className="min-w-0 flex-1"><b className="block truncate text-sm">{item.player.name}</b><span className="block truncate text-xs text-muted">{item.club?.name || UNKNOWN_CLUB}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-muted" /></Link>)}</div>
-              <div className="mt-3 flex flex-wrap gap-2">{[...new Set(mapSelection.list.map((item) => item.country).filter(Boolean))].map((name) => <button key={name} type="button" disabled={config.sections.find((section) => section.key === "players")?.enabled === false} onClick={() => openCountry(name)} className="rounded-lg border border-line/15 px-3 py-2 text-xs font-bold hover:border-accent/40 disabled:opacity-50">Voir les joueurs · {countryName(name)} →</button>)}</div>
-            </> : <>
-              <h2 className="text-lg font-black">Où jouent nos Belges ?</h2><p className="mt-1 text-xs text-muted">Choisis un pays sur la carte ou parmi les destinations les plus représentées.</p>
-              <div className="mt-3 flex flex-wrap gap-2">{topCountries.map(({ name, count }) => <button key={name} type="button" onClick={() => setMapSelection({ key: name, label: name, list: view.enriched.filter((item) => item.country === name) })} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-bg/40 px-3 py-2 text-sm font-bold transition hover:border-accent/40"><span>{countryFlag(name)}</span>{countryName(name)}<span className="text-xs text-muted">{count}</span></button>)}</div>
-            </>}
-            <p className="mt-3 text-[11px] leading-4 text-muted">Sur la carte, les nations du Royaume-Uni sont regroupées sous une seule pastille.</p>
-          </div></div>
-        </section><Link href="/espoirs-belges" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/20 bg-gradient-to-r from-red-950/30 to-surface p-5 transition hover:border-red-400/50"><span><span className="text-[10px] font-black uppercase tracking-widest text-rose-300">Espoirs & relève</span><span className="mt-1 block text-xl font-black">Ils prennent leur place</span><span className="mt-1 block text-sm text-muted">Les Belges de 21 ans maximum à suivre, ici et ailleurs.</span></span><span className="inline-flex items-center gap-2 text-sm font-bold text-rose-200">Explorer la relève <ArrowRight className="h-4 w-4" /></span></Link>{config.sections.filter((section) => section.enabled && ["today", "recap"].includes(section.key)).map((section) => <section key={section.key}><SectionHeader section={section} />{content[section.key]}</section>)}{config.sections.find((section) => section.key === "form")?.enabled !== false && <section><SectionHeader section={config.sections.find((section) => section.key === "form")} />{content.form}</section>}{config.sections.filter((section) => section.enabled && !["players", "form", "today", "recap"].includes(section.key)).map((section) => <section key={section.key}><SectionHeader section={section} />{content[section.key]}</section>)}</div>}
+        {view.enriched.length > 0 && <div className="space-y-8">
+          {formSection?.enabled !== false ? (
+            <section id="en-forme" className="scroll-mt-24">
+              <SectionHeader section={formSection} />
+              <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                <FeaturedPlayer item={view.featured} />
+                {(formItems.length > 0 || !view.featured?.recentCount || data.performancesUnavailable) && <div className="min-w-0">{content.form}</div>}
+              </div>
+            </section>
+          ) : <FeaturedPlayer item={view.featured} />}
+          <section aria-labelledby="destinations-belges" className="rounded-2xl border border-line/15 bg-surface/35 p-3.5 sm:p-5">
+            <h2 id="destinations-belges" className="mb-3 scroll-mt-4 text-xl font-black sm:text-2xl">Où jouent nos Belges ?</h2>
+            <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-5">
+              <div aria-live="polite" className="min-w-0 lg:order-2">
+                {mapSelection ? <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div><h3 className="text-base font-black">{countryFlag(mapSelection.label)} {countryName(mapSelection.label)}</h3>
+                    <p className="text-xs text-muted">{mapSelection.list.length} joueur{mapSelection.list.length > 1 ? "s" : ""} suivi{mapSelection.list.length > 1 ? "s" : ""}</p></div>
+                    <button type="button" onClick={() => setMapSelection(null)} className="rounded-lg border border-line/15 px-2.5 py-2 text-xs font-bold text-muted hover:text-content">Autre pays</button>
+                  </div>
+                  <ul className="mt-3 grid grid-cols-2 gap-2">
+                    {mapSelection.list.slice(0, 4).map((item) => <li key={item.player.id} className="min-w-0">
+                      <Link href={`/players/${item.player.id}`} prefetch={false} className="flex items-center gap-2 rounded-lg border border-line/15 bg-surface p-2 hover:border-accent/40">
+                        <PlayerPhoto player={item.player} className="h-8 w-8 text-xs" />
+                        <span className="min-w-0"><b className="block truncate text-xs">{item.player.name}</b><span className="block truncate text-[10px] text-muted">{item.club?.name || UNKNOWN_CLUB}</span></span>
+                      </Link>
+                    </li>)}
+                  </ul>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {[...new Set(mapSelection.list.map((item) => item.country).filter(Boolean))].map((name) => <button key={name} type="button"
+                      disabled={config.sections.find((section) => section.key === "players")?.enabled === false} onClick={() => openCountry(name)}
+                      className="rounded-lg border border-line/15 px-3 py-2 text-xs font-bold hover:border-accent/40 disabled:opacity-50">Voir les joueurs · {countryName(name)} →</button>)}
+                  </div>
+                </> : <>
+                  {topCountries.length > 0 && <ul aria-label="Pays les plus représentés" className="grid grid-cols-2 gap-2">
+                    {topCountries.map(({ name, count }) => <li key={name} className="min-w-0">
+                      <button type="button" onClick={() => setMapSelection({ key: name, label: name, list: view.enriched.filter((item) => item.country === name) })}
+                        className="flex w-full items-center gap-1.5 rounded-lg border border-line/15 bg-surface px-2 py-2.5 text-left text-xs font-bold transition hover:border-accent/50 sm:px-3 sm:text-sm">
+                        <span aria-hidden className="shrink-0">{countryFlag(name)}</span>
+                        <span className="min-w-0 flex-1 truncate">{countryName(name)}</span>
+                        <span className="rounded-md bg-bg/70 px-1.5 py-0.5 tabular-nums text-muted">{count}</span>
+                      </button>
+                    </li>)}
+                  </ul>}
+                  <p className="mt-2 text-xs text-muted">La carte permet aussi de choisir un pays.</p>
+                </>}
+              </div>
+              <div className="min-w-0 rounded-xl bg-bg/35 p-1.5 lg:order-1">
+                <BelgiansWorldMap players={view.enriched} selection={mapSelection} onSelect={selectMapCountry} />
+              </div>
+            </div>
+          </section>
+          <Link href="/espoirs-belges" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/20 bg-gradient-to-r from-red-950/30 to-surface p-5 transition hover:border-red-400/50">
+            <span><span className="text-[10px] font-black uppercase tracking-widest text-rose-300">Espoirs & relève</span><span className="mt-1 block text-xl font-black">Ils prennent leur place</span><span className="mt-1 block text-sm text-muted">Les Belges de 21 ans maximum à suivre, ici et ailleurs.</span></span>
+            <span className="inline-flex items-center gap-2 text-sm font-bold text-rose-200">Explorer la relève <ArrowRight className="h-4 w-4" /></span>
+          </Link>
+          {config.sections.filter((section) => section.enabled && ["today", "recap"].includes(section.key)).map((section) => <section key={section.key}><SectionHeader section={section} />{content[section.key]}</section>)}
+          {config.sections.filter((section) => section.enabled && !["players", "form", "today", "recap"].includes(section.key)).map((section) => <section key={section.key}><SectionHeader section={section} />{content[section.key]}</section>)}
+        </div>}
         {config.sections.find((section) => section.key === "players")?.enabled !== false && <section className={view.enriched.length > 0 ? "mt-9" : ""}>{content.players}</section>}
       </>}
     </div>
