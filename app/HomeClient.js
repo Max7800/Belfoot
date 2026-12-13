@@ -125,17 +125,6 @@ function HeroTitle({ value }) {
   return <>{parts.map((part, index) => /^partout$/i.test(part) ? <span key={index} className="text-amber-400">{part}</span> : part)}</>;
 }
 
-const mobileHomeLinks = [
-  { href: "/", label: "Accueil" },
-  { href: "/actus", label: "Actus" },
-  { href: "/direct", label: "Directs" },
-  { href: "/competitions", label: "Compétitions" },
-  { href: "/diables-rouges", label: "Diables" },
-  { href: "/belges-a-l-etranger", label: "Belges" },
-  { href: "/forum", label: "Noyau" },
-  { href: "/onze", label: "Le 11" },
-];
-
 function HomeBanner({ hero, players, playerCount, leagueCount }) {
   return (
     <section data-force-dark="" className="relative mb-5 overflow-hidden rounded-3xl border border-sky-400/15 bg-[linear-gradient(115deg,rgba(5,19,36,.98),rgba(8,28,49,.94),rgba(4,15,29,.98))] px-4 py-5 shadow-[0_30px_90px_-55px_rgba(56,189,248,.7)] sm:px-6 lg:px-7 lg:py-4">
@@ -535,11 +524,6 @@ export default function HomeClient({ news, newsError }) {
   return (
     <div className="relative">
       <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[480px] bg-[radial-gradient(circle_at_70%_0%,rgba(30,64,175,.22),transparent_60%)]" />
-      <nav aria-label="Rubriques Belfoot" className="mb-3 grid grid-cols-4 gap-y-1 text-center text-xs lg:hidden">
-        {mobileHomeLinks.map(({ href, label }) => <Link key={href} href={href} prefetch={false}
-          aria-current={href === "/" ? "page" : undefined} aria-label={href === "/onze" ? "Le 11 de la semaine" : undefined}
-          className={`px-0.5 py-1.5 ${href === "/" ? "font-black" : "font-semibold text-muted hover:text-content"}`}>{label}</Link>)}
-      </nav>
       <HomeBanner hero={config.hero} players={view.players.slice(0, 3)}
         playerCount={bannerCounts?.players} leagueCount={bannerCounts?.leagues} />
       <div className={`grid min-w-0 gap-4 lg:items-start lg:gap-6 ${liveEnabled ? "lg:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]" : ""}`}>

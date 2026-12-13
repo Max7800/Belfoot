@@ -62,7 +62,7 @@ export default function HomeNewsFeed({ children, error }) {
         </div>
       </div>
       {error ? <p className="py-2 text-sm text-muted">Les actualités sont momentanément indisponibles.</p> : (
-        <div ref={viewport} id="home-feed-list" className="relative max-h-40 overflow-y-auto overscroll-contain border-y border-line/15 pr-1"
+        <div ref={viewport} id="home-feed-list" className="relative max-h-32 overflow-y-auto border-y border-line/15 pr-1 sm:max-h-40"
           onWheel={() => setPaused(true)} onTouchMove={() => setPaused(true)}>
           <ul ref={list} className="divide-y divide-line/15">{children}</ul>
         </div>

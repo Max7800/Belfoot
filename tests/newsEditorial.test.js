@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newsArticleUpdate, newsPublication, newsPublishedAt, newsTags, splitHomeNews } from "@/lib/newsEditorial";
+import { newsArticleUpdate, newsFeedTitle, newsPublication, newsPublishedAt, newsTags, splitHomeNews } from "@/lib/newsEditorial";
 
 describe("articles sur l’accueil", () => {
   const entry = (id, placement) => ({ id, data: placement ? { placement } : {} });
@@ -16,6 +16,17 @@ describe("articles sur l’accueil", () => {
   it("donne la une à la dernière actualité même si les anciennes ont été placées manuellement", () => {
     const items = [entry(0, "brief"), entry(1, "auto"), entry(2, "news"), entry(3, "news"), entry(4, "news")];
     expect(splitHomeNews(items).news.map(({ id }) => id)).toEqual([1, 2, 3]);
+  });
+  it("retire du fil un préfixe de rubrique identifié et garde les deux-points dans la suite", () => {
+    expect(newsFeedTitle("Nos club Belge en C3 & C4 : Saint-Trond fait tomber l’Ajax : la soirée européenne", "Europe"))
+      .toBe("Saint-Trond fait tomber l’Ajax : la soirée européenne");
+    expect(newsFeedTitle("Mercato : Un nouveau défi pour le capitaine", "Mercato"))
+      .toBe("Un nouveau défi pour le capitaine");
+  });
+  it("garde les noms et les autres éléments du titre nécessaires à sa compréhension", () => {
+    expect(newsFeedTitle("Philippe Clement : « On devait réagir »", "Pro League"))
+      .toBe("Philippe Clement : « On devait réagir »");
+    expect(newsFeedTitle("Pro League :", "Pro League")).toBe("Pro League :");
   });
   it("affiche les anciens articles à la date seule et les nouvelles publications en heure belge", () => {
     expect(newsPublication("2026-12-12T00:00:00+00:00")).toEqual({ day: "2026-12-12", dateTime: "2026-12-12", label: "12 déc." });

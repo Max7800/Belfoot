@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Sun, Moon, Shield, Search, LogIn, LogOut, Menu, User, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import siteConfig from "@/config/site";
@@ -9,12 +10,25 @@ import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
 import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
 
+const mobileSections = [
+  { href: "/", label: "Accueil" },
+  { href: "/actus", label: "Actus" },
+  { href: "/direct", label: "Directs" },
+  { href: "/competitions", label: "Compétitions" },
+  { href: "/diables-rouges", label: "Diables" },
+  { href: "/belges-a-l-etranger", label: "Belges" },
+  { href: "/forum", label: "Noyau" },
+  { href: "/onze", label: "Le 11", accessibleLabel: "Le 11 de la semaine" },
+];
+
 export default function Navbar() {
+  const pathname = usePathname();
   const { mode, setMode, allowSwitch } = useThemeMode();
   const { session, isAdmin } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [liveCount, setLiveCount] = useState(0);
   const closeMobile = () => setMobileOpen(false);
+  const isAdminPage = pathname === "/admin" || pathname?.startsWith("/admin/");
   useEffect(() => {
     let active = true;
     const load = () => supabase.from("matches").select("*", { count: "exact", head: true }).eq("status", "live").then(({ count, error }) => { if (active && !error) setLiveCount(count || 0); });
@@ -47,6 +61,14 @@ export default function Navbar() {
           <button onClick={() => setMobileOpen((current) => !current)} className="rounded-lg border border-line/10 p-2 text-muted" aria-label={mobileOpen ? "Fermer le menu" : "Ouvrir le menu"}>{mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}</button>
         </div>
       </div>
+      {!isAdminPage && <nav aria-label="Rubriques Belfoot" className="mx-auto grid max-w-6xl grid-cols-4 gap-1 px-4 pb-2 text-center text-xs lg:hidden">
+        {mobileSections.map(({ href, label, accessibleLabel }) => {
+          const current = pathname === href ? "page" : href !== "/" && pathname?.startsWith(`${href}/`) ? "location" : undefined;
+          return <Link key={href} href={href} prefetch={false} onClick={closeMobile}
+            aria-current={current} aria-label={accessibleLabel}
+            className={`rounded-lg px-0.5 py-2 font-semibold ${current ? "bg-surface text-content" : "text-muted hover:text-content"}`}>{label}</Link>;
+        })}
+      </nav>}
       {mobileOpen && <nav className="border-t border-line/10 bg-bg/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="mx-auto grid max-w-6xl grid-cols-2 gap-2">
           {navItems().map((item) => <Link key={item.to} href={item.to} onClick={closeMobile} className="rounded-xl border border-line/10 bg-surface/60 px-3 py-2.5 text-sm font-semibold">{label(item)}</Link>)}
