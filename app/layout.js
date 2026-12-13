@@ -1,6 +1,6 @@
 import "./globals.css";
 import siteConfig from "@/config/site";
-import { siteOrigin } from "@/lib/siteUrl";
+import { siteIndexable, siteOrigin } from "@/lib/siteUrl";
 import ThemeModeProvider from "@/components/ThemeModeProvider";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -20,7 +20,7 @@ export const metadata = {
   description: siteConfig.description,
   openGraph: { siteName: siteConfig.name, locale: "fr_BE", type: "website" },
   twitter: { card: "summary" },
-  ...(siteConfig.seo?.indexable ? {} : { robots: { index: false, follow: false } }),
+  ...(siteIndexable(siteConfig) ? {} : { robots: { index: false, follow: false } }),
 };
 
 export default function RootLayout({ children }) {

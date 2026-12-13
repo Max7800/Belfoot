@@ -15,6 +15,13 @@ describe("inscription par e-mail", () => {
     expect(result.message).toMatch(/vérifie ta boîte mail/);
     expect(result.message).not.toMatch(/compte créé/i);
   });
+  it("renvoie la confirmation d'inscription vers le domaine utilisé", async () => {
+    const auth = { signUp: vi.fn().mockResolvedValue({ data: { session: null }, error: null }) };
+    await registerWithEmail(auth, "a@b.test", "secret", "https://belfoot.test");
+    expect(auth.signUp).toHaveBeenCalledWith({
+      email: "a@b.test", password: "secret", options: { emailRedirectTo: "https://belfoot.test/auth/callback" },
+    });
+  });
   it("reconnaît une session ouverte et transmet les erreurs", async () => {
     const auth = { signUp: vi.fn().mockResolvedValueOnce({ data: { session: { access_token: "test" } }, error: null }).mockResolvedValueOnce({ data: null, error: new Error("Échec") }) };
     expect((await registerWithEmail(auth, "a@b.test", "secret")).signedIn).toBe(true);

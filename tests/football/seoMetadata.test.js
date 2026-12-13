@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import CompetitionBannerPreload from "@/components/football/CompetitionBannerPreload";
 import siteConfig from "@/config/site";
-import { absoluteUrl, siteOrigin } from "@/lib/siteUrl";
+import { absoluteUrl, siteIndexable, siteOrigin } from "@/lib/siteUrl";
 import { clubMetadata, competitionMetadata, matchMetadata, playerMetadata } from "@/lib/pageMetadata";
 import { loadClubMetadata, loadCompetitionIdentity, loadCompetitionMetadata, loadMatchMetadata, loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
 import { sectionMetadata } from "@/lib/seo";
@@ -42,10 +42,16 @@ describe("indexation fermée tant que le site n'a pas son domaine", () => {
       expect(open.host).toMatch(/^https?:\/\//);
     } finally { siteConfig.seo.indexable = false; }
   });
+  it("garde les aperçus Vercel hors de l’index après l’ouverture en production", () => {
+    const open = { seo: { indexable: true } };
+    expect(siteIndexable(open, { VERCEL_ENV: "production" })).toBe(true);
+    expect(siteIndexable(open, { VERCEL_ENV: "preview" })).toBe(false);
+    expect(siteIndexable(open, { VERCEL_ENV: "development" })).toBe(false);
+  });
   it("layout racine : noindex selon le réglage, adresse de base depuis lib/siteUrl.js", () => {
     const layout = read("app/layout.js");
     expect(layout).toContain("metadataBase: new URL(siteOrigin()),");
-    expect(layout).toContain("...(siteConfig.seo?.indexable ? {} : { robots: { index: false, follow: false } }),");
+    expect(layout).toContain("...(siteIndexable(siteConfig) ? {} : { robots: { index: false, follow: false } }),");
   });
 });
 

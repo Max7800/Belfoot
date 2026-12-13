@@ -25,7 +25,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       if (mode === "signup") {
-        const result = await registerWithEmail(supabase.auth, email, pw);
+        const result = await registerWithEmail(supabase.auth, email, pw, window.location.origin);
         if (result.signedIn) { router.push("/auth/callback"); return; }
         setMsg(result.message); setMode("login");
       } else if (mode === "forgot") {
