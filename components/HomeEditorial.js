@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDownRight, ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { newsPublication, splitHomeNews } from "@/lib/newsEditorial";
+import HomeNewsFeed from "@/components/HomeNewsFeed";
 
 function PublicationTime({ item, className }) {
   const date = newsPublication(item.published_at);
@@ -62,35 +63,24 @@ export default function HomeEditorial({ entries, showNews, showBrief, error, fal
               </div>
             </Link>
           </article>
-          {secondary.length > 0 && <div className="mt-3 grid grid-cols-2 gap-3">
+          {secondary.length > 0 && <div className="mt-2 grid grid-cols-2 gap-2">
             {secondary.map((item) => <Link key={item.id} href={`/actus/${item.slug}`} prefetch={false}
-              className="min-w-0 rounded-xl border border-line/15 bg-surface p-3 transition hover:border-amber-400/50 sm:p-4">
-              <div className="flex items-start justify-between gap-1.5">
-                {item.category && <span className="text-[10px] font-bold uppercase tracking-wide text-muted">{item.category}</span>}
-                <ArrowDownRight aria-hidden size={15} className="ml-auto shrink-0 text-muted" />
-              </div>
-              <h3 className="mt-1 text-sm font-black leading-snug sm:text-base">{item.title}</h3>
-              <PublicationTime item={item} className="mt-2 block text-[11px] text-muted" />
+              className="flex min-w-0 flex-col justify-between gap-1 rounded-lg border border-line/15 bg-surface px-2.5 py-2 transition hover:border-amber-400/50 sm:px-3">
+              <h3 className="line-clamp-2 break-words text-[13px] font-bold leading-[1.25] sm:text-sm">{item.title}</h3>
+              <PublicationTime item={item} className="text-[11px] text-muted" />
             </Link>)}
           </div>}
         </section>
       ) : showNews || !feed.length ? fallback : null}
-      {(feed.length > 0 || (showBrief && error)) && <section aria-labelledby="home-feed">
-        <div className="mb-1.5 flex items-center justify-between gap-3">
-          <h2 id="home-feed" className="text-xl font-black tracking-tight">Le fil d&apos;actualité</h2>
-          <Link href="/actus" prefetch={false} className="flex items-center gap-1 text-xs font-bold text-muted hover:text-content">Tout voir <ChevronRight size={14} /></Link>
-        </div>
-        {error ? <p className="py-2 text-sm text-muted">Les actualités sont momentanément indisponibles.</p> : (
-          <ul className="divide-y divide-line/15">
-            {feed.map((item) => <li key={item.id}>
-              <Link href={`/actus/${item.slug}`} prefetch={false} className="flex items-baseline gap-3 py-3.5 text-sm transition hover:text-accent">
-                <PublicationTime item={item} className="w-[6.5rem] shrink-0 text-xs tabular-nums text-muted" />
-                <span className="min-w-0 font-semibold">{item.title}</span>
-              </Link>
-            </li>)}
-          </ul>
-        )}
-      </section>}
+      {(feed.length > 0 || (showBrief && error)) && <HomeNewsFeed error={error}>
+        {feed.map((item) => <li key={item.id}>
+          <Link href={`/actus/${item.slug}`} prefetch={false}
+            className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-2 rounded-sm py-2 text-sm leading-snug transition hover:text-accent focus-visible:outline focus-visible:-outline-offset-2">
+            <PublicationTime item={item} className="col-start-1 row-start-1 text-[11px] tabular-nums text-muted" />
+            <span className="col-start-2 row-start-1 break-words font-semibold">{item.title}</span>
+          </Link>
+        </li>)}
+      </HomeNewsFeed>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { getCollection } from "@/config/collections";
 import { getAdmin } from "@/lib/supabaseAdmin";
 import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
@@ -135,6 +136,7 @@ export async function POST(req) {
       const row = contributionToEntry(contribution, collection, existing);
       const { data: saved, error: saveError } = await admin.from("entries").upsert(row).select("id").single();
       if (saveError) throw saveError;
+      if (row.collection === "news" && row.published && !row.deleted_at) revalidatePath("/");
       entryId = saved.id;
     }
 
