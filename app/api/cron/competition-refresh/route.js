@@ -7,6 +7,7 @@ import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate,
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readAll } from "@/lib/readAll";
 import { confirmedCompletedSquadCycle, EUROPEAN_MAIN_SWEEP_INTERVAL_MS, europeanCorrectedClubs, europeanResultSnapshot, optimizeEuropeanDetails } from "@/modules/football/europeDetailScope";
+import { syncUefaCoefficients } from "@/modules/football/uefaCoefficientsSync";
 
 // Renouvellement des campagnes (après les résultats, avant les statistiques) :
 // une compétition au plus par passage,
@@ -243,6 +244,12 @@ export async function GET(request) {
         stats: { due: dueStats.length, picked: pickedStats.map((item) => ({ competition: item.competition.name, resuming: item.resuming, clubIndex: Number(statsState[item.competition.id]?.clubIndex) || 0 })) },
       });
     }
+
+    // Le passage dédié de 23 h 50 (heure belge) permet de lire le classement UEFA
+    // après les matchs, en réutilisant les résultats et directs déjà chargés.
+    const uefaCoefficientsPromise = detailsOnly ? syncUefaCoefficients(db, settings?.data, {
+      now, competitions: comps, finishedMatches: finishedResult.data || [], liveMatches: liveResult.data || [],
+    }).catch((error) => ({ ok: false, error: safeDetailError(error) })) : null;
 
     // État enregistré après chaque réussite, écriture conditionnée par la
     // révision (lib/siteSettings.js) : rien d'autre dans site_settings n'est
@@ -489,7 +496,8 @@ export async function GET(request) {
       // pour laisser les détails au passage dédié.
       const last = { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, steps: details.length, failed: details.filter((item) => !item.ok).length, startMs: detailsStartMs, timings: detailTimings };
       await updateSiteSettings(db, { football_match_details_last: last });
-      return Response.json({ ok: details.length === 0 || details.some((item) => item.ok), pass: "details", ...last, details }, { status: details.length === 0 || details.some((item) => item.ok) ? 200 : 500 });
+      const uefaCoefficients = await uefaCoefficientsPromise;
+      return Response.json({ ok: details.length === 0 || details.some((item) => item.ok), pass: "details", ...last, details, uefaCoefficients }, { status: details.length === 0 || details.some((item) => item.ok) ? 200 : 500 });
     }
 
     // ── Belges à l'étranger : suivi match par match (job global), avant les

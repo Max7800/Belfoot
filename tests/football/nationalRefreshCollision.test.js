@@ -12,7 +12,6 @@ const state = vi.hoisted(() => ({ db: null }));
 vi.mock("@/lib/supabaseAdmin", () => ({ getAdmin: () => state.db }));
 vi.mock("@/modules/football/rbfaMonitor", () => ({ monitorRbfaSelections: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaRankingSync", () => ({ syncFifaRanking: async () => ({ skipped: true }) }));
-vi.mock("@/modules/football/uefaCoefficientsSync", () => ({ syncUefaCoefficients: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaTournamentSquads", () => ({ syncFifaTournamentSquad: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/uefaDrawSync", () => ({ syncU21Draw: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaU17FixturesSync", () => ({ syncFifaU17Fixtures: async () => ({ skipped: true }) }));

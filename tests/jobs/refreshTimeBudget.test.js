@@ -4,11 +4,11 @@ import { REFRESH_TIME_BUDGET_MS } from "@/lib/competitionRefresh";
 
 // Vraie route du cron, faux Supabase ; runJob simule la durée réelle d'une
 // synchro (10 à 20 s) en avançant l'horloge simulée.
-const state = vi.hoisted(() => ({ db: null, runs: [], durationMs: 15000, failOn: null, savesDuringRun: [] }));
+const state = vi.hoisted(() => ({ db: null, runs: [], durationMs: 15000, failOn: null, savesDuringRun: [], checkUefa: vi.fn(async () => ({ skipped: true })) }));
 vi.mock("@/lib/supabaseAdmin", () => ({ getAdmin: () => state.db }));
 vi.mock("@/modules/football/rbfaMonitor", () => ({ monitorRbfaSelections: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaRankingSync", () => ({ syncFifaRanking: async () => ({ skipped: true }) }));
-vi.mock("@/modules/football/uefaCoefficientsSync", () => ({ syncUefaCoefficients: async () => ({ skipped: true }) }));
+vi.mock("@/modules/football/uefaCoefficientsSync", () => ({ syncUefaCoefficients: state.checkUefa }));
 vi.mock("@/modules/football/fifaTournamentSquads", () => ({ syncFifaTournamentSquad: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaEditionDiscovery", () => ({ syncFifaEditionDiscovery: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaOfficialCalendarSync", () => ({ syncFifaOfficialCalendar: async () => ({ skipped: true }) }));
@@ -42,7 +42,7 @@ const refreshState = () => state.db.rows("site_settings")[0].data.football_compe
 
 beforeAll(() => { process.env.CRON_SECRET = SECRET; vi.useFakeTimers({ toFake: ["Date"] }); });
 afterAll(() => { delete process.env.CRON_SECRET; vi.useRealTimers(); });
-beforeEach(() => { vi.setSystemTime(NOW); state.runs = []; state.durationMs = 15000; state.failOn = null; state.savesDuringRun = []; });
+beforeEach(() => { vi.setSystemTime(NOW); state.runs = []; state.durationMs = 15000; state.failOn = null; state.savesDuringRun = []; state.checkUefa.mockClear(); });
 
 describe("competition-refresh — budget de temps (coupure à 60 s)", () => {
   it("aucune nouvelle synchro au-delà du budget : les suivantes sont reportées, pas perdues", async () => {
@@ -134,5 +134,32 @@ describe("competition-refresh ?pass=details — démarrage des lots", () => {
     const body = await call(competitionRoute, "/api/cron/competition-refresh?pass=details");
     expect(state.runs.filter((run) => run.key === "football.lineups")).toHaveLength(5);
     expect(body.elapsedMs).toBeLessThanOrEqual(50000);
+  });
+
+  it("réserve le coefficient UEFA au passage des détails, hors simulation, avec les matchs déjà chargés", async () => {
+    const kickoff = "2026-10-22T19:00:00.000Z";
+    const time = new Date("2026-10-22T21:50:00Z");
+    const db = () => createFakeSupabase({
+      competitions: [comp(2), comp(3)],
+      seasons: [season(2), season(3)],
+      matches: [{ id: "m", season_id: "s2", competition_id: "c2", kickoff, status: "finished" }],
+      site_settings: [{ id: 1, data: { football_import_plan: completePlan(4) } }],
+    });
+    state.durationMs = 1000;
+    state.db = db();
+    vi.setSystemTime(time);
+    await call(competitionRoute, "/api/cron/competition-refresh?pass=details&dryRun=1");
+    await call(competitionRoute, "/api/cron/competition-refresh");
+    expect(state.checkUefa).not.toHaveBeenCalled();
+
+    state.db = db();
+    vi.setSystemTime(time);
+    const body = await call(competitionRoute, "/api/cron/competition-refresh?pass=details");
+    expect(state.checkUefa).toHaveBeenCalledTimes(1);
+    expect(state.checkUefa).toHaveBeenCalledWith(state.db, expect.any(Object), expect.objectContaining({
+      now: time,
+      finishedMatches: [expect.objectContaining({ competition_id: "c2", kickoff })],
+    }));
+    expect(body.uefaCoefficients).toEqual({ skipped: true });
   });
 });

@@ -3,8 +3,13 @@ import { updateSiteSettings } from "@/lib/siteSettings";
 import { UEFA_ASSOCIATION_COUNT, UEFA_COEFFICIENTS_ENABLED, UEFA_COEFFICIENTS_KEY } from "@/lib/uefaCoefficients";
 
 const API = "https://comp.uefa.com/v2/coefficients";
-const DAY = 86_400_000;
+const WEEK = 7 * 86_400_000;
 const MAX_BYTES = 500_000;
+const EUROPEAN_LEAGUE_IDS = new Set(["2", "3", "848"]);
+const brusselsClock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Brussels", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+const brusselsDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels", dateStyle: "short" });
 
 function validPoints(value) {
   return Number.isFinite(value) && value >= 0 && value < 1000;
@@ -80,13 +85,30 @@ async function fetchRanking(seasonYear, fetcher) {
 
 function skipReason(settings, now) {
   if (settings?.[UEFA_COEFFICIENTS_ENABLED] === false) return "désactivé";
-  const attemptedAt = Date.parse(settings?.[UEFA_COEFFICIENTS_KEY]?.attemptedAt) || 0;
-  return now.getTime() - attemptedAt < DAY ? "intervalle" : null;
+  const clock = Object.fromEntries(brusselsClock.formatToParts(now).map(({ type, value }) => [type, value]));
+  if (clock.weekday !== "Thu" || clock.hour !== "23" || Number(clock.minute) < 50) return "hors du créneau du jeudi";
+  const attemptedAt = Date.parse(settings?.[UEFA_COEFFICIENTS_KEY]?.attemptedAt);
+  return Number.isFinite(attemptedAt) && brusselsDate.format(attemptedAt) === brusselsDate.format(now)
+    ? "créneau déjà traité" : null;
 }
 
-export async function syncUefaCoefficients(db, settings, { now = new Date(), fetcher = fetch } = {}) {
+export async function syncUefaCoefficients(db, settings, {
+  now = new Date(), fetcher = fetch, competitions = [], finishedMatches = [], liveMatches = [],
+} = {}) {
   const reason = skipReason(settings, now);
   if (reason) return { skipped: true, reason };
+  const europeanIds = new Set(competitions
+    .filter((competition) => competition.provider === "apifootball" && EUROPEAN_LEAGUE_IDS.has(String(competition.external_id)))
+    .map((competition) => competition.id));
+  if (liveMatches.some((match) => europeanIds.has(match.competition_id))) return { skipped: true, reason: "match européen en cours" };
+  const end = now.getTime();
+  if (!finishedMatches.some((match) => {
+    const kickoff = Date.parse(match.kickoff);
+    return europeanIds.has(match.competition_id) && kickoff > end - WEEK && kickoff <= end;
+  })) {
+    return { skipped: true, reason: "aucun match européen récent terminé" };
+  }
+
   const attemptedAt = now.toISOString();
   const claimed = await updateSiteSettings(db, (current) => skipReason(current, now) ? null : {
     [UEFA_COEFFICIENTS_KEY]: { ...current[UEFA_COEFFICIENTS_KEY], attemptedAt },

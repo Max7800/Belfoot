@@ -798,7 +798,7 @@ export function RankingsPanel() {
   return (
     <div>
       <h2 className="mb-2 text-lg font-bold">Classements Belgique</h2>
-      <p className="mb-4 text-xs text-muted">Le classement FIFA et le coefficient UEFA sont vérifiés auprès de leurs sources officielles, au maximum une fois par jour chacun.</p>
+      <p className="mb-4 text-xs text-muted">Le classement FIFA est vérifié au plus une fois par jour. Le coefficient UEFA est actualisé le jeudi vers 23 h 50, heure belge, après les matchs européens.</p>
       <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={autoFifa} onChange={(e) => setAutoFifa(e.target.checked)} />Utiliser le classement FIFA automatique lorsqu'il est disponible</label>
       <p className="mb-4 text-xs text-muted">{autoState?.checkedAt ? `Dernière vérification réussie : ${new Date(autoState.checkedAt).toLocaleString("fr-BE")}.` : "Aucun classement automatique reçu."}{autoState?.error ? " Dernière tentative en erreur ; le dernier classement valide est conservé." : ""} Lorsque le mode automatique est actif et disponible, les données manuelles restent enregistrées mais ne sont pas affichées.</p>
 
