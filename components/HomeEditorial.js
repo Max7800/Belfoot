@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { newsPublication, splitHomeNews } from "@/lib/newsEditorial";
+import { newsFeedTitle, newsPublication, splitHomeNews } from "@/lib/newsEditorial";
 import HomeNewsFeed from "@/components/HomeNewsFeed";
 
 function PublicationTime({ item, className }) {
@@ -75,9 +75,9 @@ export default function HomeEditorial({ entries, showNews, showBrief, error, fal
       {(feed.length > 0 || (showBrief && error)) && <HomeNewsFeed error={error}>
         {feed.map((item) => <li key={item.id}>
           <Link href={`/actus/${item.slug}`} prefetch={false}
-            className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-2 rounded-sm py-2 text-sm leading-snug transition hover:text-accent focus-visible:outline focus-visible:-outline-offset-2">
+            className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-1.5 rounded-sm py-1.5 text-sm leading-snug transition hover:text-accent focus-visible:outline focus-visible:-outline-offset-2 sm:gap-2">
             <PublicationTime item={item} className="col-start-1 row-start-1 text-[11px] tabular-nums text-muted" />
-            <span className="col-start-2 row-start-1 break-words font-semibold">{item.title}</span>
+            <span className="col-start-2 row-start-1 line-clamp-2 break-words font-semibold sm:line-clamp-none">{newsFeedTitle(item.title, item.category)}</span>
           </Link>
         </li>)}
       </HomeNewsFeed>}
