@@ -13,6 +13,7 @@ import { normalizeStatsConfig } from "@/lib/statsSections";
 import { normalizeHomeConfig } from "@/lib/homeSections";
 import { normalizeBelgiansAbroadConfig } from "@/lib/belgiansAbroad";
 import { DEFAULT_COMPETITION_HUB } from "@/lib/competitionHub";
+import CompetitionPortalOrder from "./CompetitionPortalOrder";
 import { normalizeNationalTeamsConfig } from "@/lib/nationalTeams";
 import { normalizeProposeConfig } from "@/lib/propose";
 import { normalizeRankings } from "@/lib/rankings";
@@ -608,9 +609,23 @@ export function BelgiansAbroadPanel() {
 
 export function CompetitionHubPanel() {
   const [draft, setDraft] = useState(DEFAULT_COMPETITION_HUB);
-  const [status, setStatus] = useState("");
-  useEffect(() => { supabase.from("site_settings").select("data").eq("id", 1).maybeSingle().then(({ data }) => setDraft({ ...DEFAULT_COMPETITION_HUB, ...(data?.data?.competition_hub || {}) })); }, []);
-  const update = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
+  const [status, setStatus] = useState("loading");
+  useEffect(() => {
+    supabase.from("site_settings").select("data").eq("id", 1).maybeSingle().then(({ data, error }) => {
+      if (error || !data) {
+        setStatus("loadError");
+        return;
+      }
+      setDraft({ ...DEFAULT_COMPETITION_HUB, ...(data.data?.competition_hub || {}) });
+      setStatus("");
+    });
+  }, []);
+  const update = (key, value) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    if (status === "saved" || status === "error") setStatus("");
+  };
+  if (status === "loading") return <p className="text-sm text-muted">Chargement du portail…</p>;
+  if (status === "loadError") return <p role="alert" className="text-sm text-red-400">Impossible de charger les réglages du portail.</p>;
   const save = async () => {
     setStatus("saving");
     const { error } = await saveSettings({ competition_hub: draft });
@@ -618,7 +633,7 @@ export function CompetitionHubPanel() {
   };
   return (
     <div>
-      <div className="mb-5 flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">Portail Compétitions</h2><p className="mt-1 text-xs text-muted">Personnalise le bandeau général de la page. Les fonds, contours et textes de chaque porte se règlent dans Football → Compétitions.</p></div><button onClick={save} disabled={status === "saving"} className="shrink-0 rounded bg-accent px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{status === "saving" ? "Enregistrement…" : status === "saved" ? "✓ Enregistré" : "Enregistrer"}</button></div>
+      <div className="mb-5 flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">Portail Compétitions</h2><p className="mt-1 text-xs text-muted">Personnalise le bandeau et l’ordre des compétitions du portail. Les fonds, contours et textes de chaque porte se règlent dans Football → Compétitions.</p></div><button onClick={save} disabled={status === "saving"} className="shrink-0 rounded bg-accent px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{status === "saving" ? "Enregistrement…" : status === "saved" ? "✓ Enregistré" : "Enregistrer"}</button></div>
       {status === "error" && <p className="mb-4 text-sm text-red-400">Impossible d'enregistrer les réglages.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-xs text-muted">Sur-titre<input value={draft.kicker || ""} onChange={(event) => update("kicker", event.target.value)} className="mt-1 w-full rounded border border-line/10 bg-surface2 px-3 py-2 text-sm text-content" /></label>
@@ -627,6 +642,7 @@ export function CompetitionHubPanel() {
         <div className="sm:col-span-2"><div className="mb-1 text-xs text-muted">Image du bandeau</div><ImageField value={draft.banner_url} onChange={(value) => update("banner_url", value)} /></div>
         <label className="text-xs text-muted">Assombrissement de l'image (0 à 1)<input type="number" step="0.05" min="0" max="1" value={draft.overlay ?? 0.62} onChange={(event) => update("overlay", Number(event.target.value))} className="mt-1 w-28 rounded border border-line/10 bg-surface2 px-3 py-2 text-sm text-content" /></label>
       </div>
+      <CompetitionPortalOrder value={draft.competition_order} onChange={(value) => update("competition_order", value)} />
     </div>
   );
 }
