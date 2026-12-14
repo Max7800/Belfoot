@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Pin, Lock, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { useAuth } from "@/lib/auth";
+import ForumMessageEditor from "@/components/forum/ForumMessageEditor";
 import { forumDescriptionParagraphs, visibleForumTopics } from "@/lib/forum";
 
 const rel = (d) => {
@@ -90,8 +91,8 @@ export default function CategoryPage() {
           <div className="mb-3 text-sm font-black">Lancer une nouvelle discussion</div>
           {err && <p className="mb-2 text-sm text-red-300">{err}</p>}
           <input value={draft.title} maxLength={140} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="Un titre clair et précis" className="mb-2 w-full rounded-lg border border-line/10 bg-surface2 px-3 py-2 text-sm outline-none focus:border-accent/50" />
-          <textarea value={draft.body} maxLength={10000} onChange={(e) => setDraft({ ...draft, body: e.target.value })} rows="5" placeholder="Présente le sujet, ton avis ou ta question…" className="w-full rounded-lg border border-line/10 bg-surface2 px-3 py-2 text-sm leading-6 outline-none focus:border-accent/50" />
-          <div className="mt-2 flex items-center justify-between"><span className="text-[10px] text-muted">{draft.body.length}/10 000 caractères</span><button onClick={createTopic} disabled={busy} className="rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy ? "Publication…" : "Publier le sujet"}</button></div>
+          <ForumMessageEditor value={draft.body} onChange={(body) => setDraft({ ...draft, body })} disabled={busy} placeholder="Présente le sujet, ton avis ou ta question…" large />
+          <div className="mt-2 flex justify-end"><button onClick={createTopic} disabled={busy} className="rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy ? "Publication…" : "Publier le sujet"}</button></div>
         </div>
       )}
 

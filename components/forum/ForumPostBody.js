@@ -1,33 +1,10 @@
-"use client";
-
-import { Quote } from "lucide-react";
-
-function blocksFromBody(value = "") {
-  const blocks = [];
-  let current = null;
-  const flush = () => {
-    if (!current) return;
-    current.text = current.lines.join("\n").trim();
-    delete current.lines;
-    if (current.text) blocks.push(current);
-    current = null;
-  };
-  String(value).split("\n").forEach((line) => {
-    const quoted = /^>+\s?/.test(line);
-    const type = quoted ? "quote" : "text";
-    if (!current || current.type !== type) { flush(); current = { type, lines: [] }; }
-    current.lines.push(quoted ? line.replace(/^>+\s?/, "") : line);
-  });
-  flush();
-  return blocks;
-}
+import { formatForumPost } from "@/lib/forumFormatting";
 
 export default function ForumPostBody({ body }) {
-  return <div className="space-y-3 text-[15px] leading-7 text-slate-100">{blocksFromBody(body).map((block, index) => block.type === "quote" ? (
-    <blockquote key={index} className="relative overflow-hidden rounded-xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3 pl-11 text-sm leading-6 text-slate-300">
-      <span className="absolute inset-y-0 left-0 w-1 bg-sky-400" />
-      <Quote className="absolute left-4 top-3.5 h-4 w-4 text-sky-300" />
-      <div className="whitespace-pre-wrap">{block.text}</div>
-    </blockquote>
-  ) : <div key={index} className="whitespace-pre-wrap break-words">{block.text}</div>)}</div>;
+  return (
+    <div
+      className="space-y-3 break-words text-[15px] leading-7 text-content [&_a]:font-medium [&_a]:text-sky-400 [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:space-y-2 [&_blockquote]:rounded-r-xl [&_blockquote]:border-l-4 [&_blockquote]:border-sky-400/60 [&_blockquote]:bg-sky-400/[0.07] [&_blockquote]:px-4 [&_blockquote]:py-3 [&_h2]:pt-1 [&_h2]:text-xl [&_h2]:font-black [&_h3]:pt-1 [&_h3]:text-lg [&_h3]:font-bold [&_h4]:font-bold [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-6 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-6"
+      dangerouslySetInnerHTML={{ __html: formatForumPost(body) }}
+    />
+  );
 }

@@ -8,6 +8,7 @@ import {
   Crown,
   Flame,
   Globe2,
+  MessagesSquare,
   Sparkles,
   Star,
   Trophy,
@@ -24,9 +25,7 @@ import { buildAbroadForm, loadAbroadFormData } from "@/lib/abroadForm";
 import { computeStandings } from "@/lib/standings";
 import { rankBelgianStandings } from "@/lib/belgianStandings";
 import { supabase } from "@/lib/supabaseClient";
-import { visibleForumTopics } from "@/lib/forum";
-import { useVoteClock } from "@/lib/useVoteClock";
-import { homeVoteSession } from "@/lib/voteWindow";
+import { forumWelcomeExcerpt, forumWelcomeTopic, visibleForumTopics } from "@/lib/forum";
 import { readAll } from "@/lib/readAll";
 import { seasonScopedMatches, sortPublicSeasons } from "@/lib/publicSeasons";
 import { mergeGroupStagePhases, phaseGroups } from "@/lib/groupedStandings";
@@ -166,8 +165,7 @@ export default function HomeClient({ news, newsError, editorialSettings }) {
   const configuredCompetitionIds = (config.competition_carousel?.competition_ids || []).join(",");
   const featuredCompetitionId = config.competition_carousel?.featured_competition_id || "";
   const [data, setData] = useState({ loading: true, matches: [], clubs: {}, competitions: [], seasons: [], players: [], stats: [] });
-  const [editorial, setEditorial] = useState({ communityLoading: true, communityError: false, votwSessions: [], topics: [] });
-  const voteClock = useVoteClock(editorial.votwSessions);
+  const [community, setCommunity] = useState({ loading: true, error: false, welcome: null, topics: [] });
   const [sportError, setSportError] = useState(false);
   const [bannerCounts, setBannerCounts] = useState(null);
   const [competitionsReady, setCompetitionsReady] = useState(false);
@@ -186,9 +184,10 @@ export default function HomeClient({ news, newsError, editorialSettings }) {
 
   useEffect(() => {
     let active = true;
-    const votes = supabase.from("votw_sessions").select("id,matchday,season_label,formation,status,opens_at,closes_at,kind").order("created_at", { ascending: false }).limit(5);
     const topics = visibleForumTopics("id,title,author_name,last_activity").order("last_activity", { ascending: false }).limit(4);
-    Promise.all([votes, topics]).then(([voteResult, topicResult]) => { if (active) setEditorial((current) => ({ ...current, communityLoading: false, communityError: Boolean(voteResult.error || topicResult.error), votwSessions: voteResult.data || [], topics: topicResult.data || [] })); }).catch(() => { if (active) setEditorial((current) => ({ ...current, communityLoading: false, communityError: true })); });
+    Promise.all([forumWelcomeTopic(), topics]).then(([welcome, recent]) => {
+      if (active) setCommunity({ loading: false, error: Boolean(welcome.error && recent.error), welcome: welcome.data, topics: recent.data || [] });
+    }).catch(() => { if (active) setCommunity({ loading: false, error: true, welcome: null, topics: [] }); });
     return () => { active = false; };
   }, []);
 
@@ -478,28 +477,27 @@ export default function HomeClient({ news, newsError, editorialSettings }) {
     europe: view.europe.length ? <div className="space-y-2">{view.europe.map((match) => <MatchRow key={match.id} m={match} clubs={data.clubs} href={`/matchs/${match.id}`} />)}</div> : <EmptyBlock>Ce bloc peut rester masqué tant que les compétitions européennes ne sont pas alimentées.</EmptyBlock>,
 
     noyau: (() => {
-      const { session: votw, status } = homeVoteSession(editorial.votwSessions, voteClock);
-      const topics = editorial.topics || [];
-      if (!votw && !topics.length) return <EmptyBlock>Le vote du 11 de la semaine et les discussions du Noyau apparaîtront ici.</EmptyBlock>;
+      const welcome = community.welcome;
+      const intro = forumWelcomeExcerpt(welcome?.forum_posts?.[0]?.body);
+      const topics = community.topics.filter((topic) => topic.id !== welcome?.id);
       return (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {votw && (
-            <Link href={`/onze?session=${encodeURIComponent(votw.id)}`} className="flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4 transition hover:border-amber-400/50">
-              <Star className="h-8 w-8 flex-shrink-0 text-amber-300" />
-              <div className="min-w-0">
-                <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">{{ open: "Vote en cours", published: "Onze des lecteurs", upcoming: "Vote à venir", closed: "Vote fermé" }[status]}</div>
-                <div className="truncate text-sm font-bold">11 de la semaine — Journée {votw.matchday}</div>
-                <div className="text-xs text-muted">{{ open: "Compose ton XI →", published: "Découvre le XI élu →", upcoming: "Voir la journée →", closed: "Résultat à venir →" }[status]}</div>
-              </div>
-            </Link>
-          )}
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <Link href={welcome ? `/forum/${welcome.id}` : "/forum"} className="group flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/[0.12] via-surface to-surface p-4 transition hover:border-amber-500/60 focus-visible:ring-2 focus-visible:ring-amber-500 sm:p-5">
+            <span className="rounded-xl bg-amber-500/15 p-2.5 text-amber-500"><MessagesSquare size={20} aria-hidden /></span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-content">Bienvenue dans Le Noyau</h3>
+              <p className="mt-1 break-words text-base font-black text-content">{welcome?.title || "Découvre la communauté de Belfoot"}</p>
+              {intro && <p className="mt-1 line-clamp-2 text-sm leading-5 text-muted">{intro}</p>}
+              <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-content">{welcome ? "Lire le message" : "Ouvrir Le Noyau"}<ArrowRight size={14} aria-hidden /></span>
+            </div>
+          </Link>
           <div className="rounded-2xl border border-line/10 bg-surface p-4">
             <div className="mb-2 text-[11px] font-black uppercase tracking-wider text-muted">Discussions récentes</div>
             <div className="space-y-1.5">
               {topics.slice(0, 3).map((t) => (
                 <Link key={t.id} href={`/forum/${t.id}`} className="block truncate text-sm hover:text-accent"><span className="font-semibold">{t.title}</span> <span className="text-xs text-muted">· {t.author_name || "Membre"}</span></Link>
               ))}
-              {topics.length === 0 && <p className="text-xs text-muted">Lance la première discussion dans Le Noyau.</p>}
+              {topics.length === 0 && <p className="text-xs text-muted">Aucune autre discussion récente.</p>}
             </div>
           </div>
         </div>
@@ -539,9 +537,9 @@ export default function HomeClient({ news, newsError, editorialSettings }) {
       </div>
 
       <div className="mt-8 space-y-9">{config.sections.filter((section) => section.enabled && !["live", "news", "brief"].includes(section.key)).map((section) => {
-        const community = section.key === "noyau";
-        const loading = community ? editorial.communityLoading : section.key !== "form" && data.loading;
-        const error = community ? editorial.communityError : section.key !== "form" && sportError;
+        const isCommunity = section.key === "noyau";
+        const loading = isCommunity ? community.loading : section.key !== "form" && data.loading;
+        const error = isCommunity ? community.error : section.key !== "form" && sportError;
         const body = loading ? <div className="h-32 animate-pulse rounded-2xl bg-surface" /> : error ? <EmptyBlock>Ces informations sont momentanément indisponibles.</EmptyBlock> : content[section.key];
         return <section key={section.key} id={section.key === "watch" ? "belges-a-suivre" : undefined} className="scroll-mt-24">
           {section.key !== "jpl" && <SectionTitle section={section} href={meta[section.key]?.href} icon={meta[section.key]?.icon} />}
