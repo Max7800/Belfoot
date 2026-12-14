@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { newsFeedTitle, newsPublication } from "@/lib/newsEditorial";
-import { articlePath, editorialSettings, homeEditorialSelection, newsRubric } from "@/lib/editorialTaxonomy";
+import { articlePath, editorialSettings, HOME_FEED_LENGTH, homeEditorialSelection, newsRubric } from "@/lib/editorialTaxonomy";
 import { mediaFocal } from "@/lib/articleMedia";
 import HomeNewsFeed from "@/components/HomeNewsFeed";
 
@@ -145,15 +145,15 @@ function NewsCarousel({ entries, settings, fallback }) {
 }
 
 export default function HomeEditorial({ entries, settings = editorialSettings(), showNews, showBrief, error, fallback }) {
-  const feed = showBrief ? entries.slice(0, 7) : [];
+  const feed = showBrief ? entries.slice(0, HOME_FEED_LENGTH) : [];
   return <div className="space-y-5">
     {showNews && <NewsCarousel entries={entries} settings={settings} fallback={fallback} />}
     {(feed.length > 0 || (!showNews && showBrief && error)) && <HomeNewsFeed error={error}>
-      {feed.map((item) => <li key={item.id}>
+      {feed.map((item) => <li key={item.id} className="first:[&>a]:rounded-t-2xl last:[&>a]:rounded-b-2xl">
         <Link href={articlePath(item.slug)} prefetch={false}
-          className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-1.5 rounded-sm py-1.5 text-sm leading-snug transition hover:text-accent focus-visible:outline focus-visible:-outline-offset-2 sm:gap-2">
-          <PublicationTime item={item} className="col-start-1 row-start-1 text-[11px] tabular-nums text-muted" />
-          <span className="col-start-2 row-start-1 line-clamp-2 break-words font-semibold sm:line-clamp-none">{newsFeedTitle(item.title, item.category)}</span>
+          className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-baseline gap-2 px-3 py-2.5 text-sm leading-snug transition hover:bg-surface2 hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:grid-cols-[5.25rem_minmax(0,1fr)] sm:gap-3 sm:px-4">
+          <PublicationTime item={item} className="col-start-1 row-start-1 whitespace-nowrap text-[11px] tabular-nums text-muted" />
+          <span className="col-start-2 row-start-1 break-words font-semibold">{newsFeedTitle(item.title, item.category)}</span>
         </Link>
       </li>)}
     </HomeNewsFeed>}

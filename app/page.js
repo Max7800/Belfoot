@@ -1,6 +1,6 @@
 import HomeClient from "./HomeClient";
 import { supabase } from "@/lib/supabaseClient";
-import { compareNewsPublication, editorialSettings, homeEditorialSelection } from "@/lib/editorialTaxonomy";
+import { compareNewsPublication, editorialSettings, HOME_FEED_LENGTH, homeEditorialSelection } from "@/lib/editorialTaxonomy";
 import { readEditorialSettings } from "@/lib/editorialSettings";
 
 export const revalidate = 300;
@@ -23,9 +23,9 @@ async function readHomeNews(settingsPromise) {
   }
   const sorted = rows.sort(compareNewsPublication)
     .map(({ rubric, homeFocal, ...entry }) => ({ ...entry, data: { ...(rubric != null ? { rubric } : {}), homeFocal } }));
-  // Ne sérialise au navigateur que les candidats au carrousel et les sept dernières actus.
+  // Ne sérialise au navigateur que les candidats au carrousel et les dernières actus du fil.
   const filters = [null, ...settings.tabs.map(({ filter }) => filter)];
-  const chosen = new Set([...sorted.slice(0, 7), ...filters.flatMap((filter) => homeEditorialSelection(sorted, settings, filter))]);
+  const chosen = new Set([...sorted.slice(0, HOME_FEED_LENGTH), ...filters.flatMap((filter) => homeEditorialSelection(sorted, settings, filter))]);
   return { news: sorted.filter((entry) => chosen.has(entry)), error: false, settings };
 }
 
