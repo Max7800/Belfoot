@@ -1,21 +1,47 @@
 import { describe, expect, it } from "vitest";
-import { newsArticleUpdate, newsFeedTitle, newsPublication, newsPublishedAt, newsTags, splitHomeNews } from "@/lib/newsEditorial";
+import { articlePath, compareNewsPublication, editorialSettings, homeEditorialSelection, legacyNewsSlugPrefix, newsRubric, newsType } from "@/lib/editorialTaxonomy";
+import { newsArticleUpdate, newsFeedTitle, newsPublication, newsPublishedAt, newsTags, newsTimeInBrussels } from "@/lib/newsEditorial";
 
 describe("articles sur l’accueil", () => {
-  const entry = (id, placement) => ({ id, data: placement ? { placement } : {} });
-  it("conserve le classement historique des articles sans choix", () => {
-    const items = Array.from({ length: 5 }, (_, i) => entry(i));
-    expect(splitHomeNews(items)).toEqual({ news: items.slice(0, 3), brief: items.slice(3) });
+  const cafe = { id: "cafe", title: "Le Café Belfoot #1", category: "Café du dimanche", published_at: "2026-12-14T09:59:12Z", data: { placement: "brief" } };
+  const pro = { id: "pro", category: "Pro League", published_at: "2026-12-13T21:17:14Z", updated_at: "2026-12-15T00:00:00Z" };
+  const europe = { id: "europe", title: "Nos club Belge en C3 & C4", category: "Europe", published_at: "2026-12-12T00:00:00Z" };
+
+  it("la chronique du Café Belfoot publiée à 10 h 59 ouvre la une, malgré son ancien réglage Brève", () => {
+    const settings = editorialSettings();
+    const sorted = [pro, europe, cafe].sort(compareNewsPublication);
+    expect(homeEditorialSelection(sorted, settings).map(({ id }) => id)).toEqual(["cafe", "pro", "europe"]);
+    expect(newsType(cafe).label).toBe("Chronique");
+    expect(newsRubric(europe)?.id).toBe("clubs-en-europe");
   });
-  it("honore le choix brève ou actualité, sans doublon", () => {
-    const items = [entry(1, "brief"), entry(2), entry(3), entry(4), entry(5, "news")];
-    const result = splitHomeNews(items);
-    expect(result.news.map((x) => x.id)).toEqual([2, 3, 5]);
-    expect(result.brief.map((x) => x.id)).toEqual([1, 4]);
+
+  it("ne modifie pas le fil lors d’une mise en avant, et conserve les filtres", () => {
+    const sorted = [cafe, pro, europe];
+    const settings = { ...editorialSettings(), featuredId: "europe" };
+    expect(homeEditorialSelection(sorted, settings).map(({ id }) => id)).toEqual(["europe", "cafe", "pro"]);
+    expect(homeEditorialSelection(sorted, settings, "topic:pro-league")).toEqual([pro]);
+    expect(homeEditorialSelection(sorted, settings, "rubric:cafe-belfoot")).toEqual([cafe]);
+    expect(sorted).toEqual([cafe, pro, europe]);
   });
-  it("donne la une à la dernière actualité même si les anciennes ont été placées manuellement", () => {
-    const items = [entry(0, "brief"), entry(1, "auto"), entry(2, "news"), entry(3, "news"), entry(4, "news")];
-    expect(splitHomeNews(items).news.map(({ id }) => id)).toEqual([1, 2, 3]);
+
+  it("garde les archives d'une rubrique renommée et encode les anciens slugs", () => {
+    const settings = editorialSettings({ rubrics: [{ id: "cafe-belfoot", label: "Le Café du lundi" }] });
+    expect(newsRubric(cafe, settings.rubrics)?.label).toBe("Le Café du lundi");
+    expect(articlePath("Le Café #1 : l’Union")).toBe("/actus/Le%20Caf%C3%A9%20%231%20%3A%20l%E2%80%99Union");
+    expect(newsRubric({ ...cafe, data: { rubric: "" } })).toBe(null);
+  });
+
+  it("reconnaît la partie avant le dièse d’un ancien lien sans accepter de jokers", () => {
+    expect(legacyNewsSlugPrefix("Le Café Belfoot ")).toBe("Le Café Belfoot ");
+    expect(legacyNewsSlugPrefix("Le Café Belfoot")).toBeNull();
+    expect(legacyNewsSlugPrefix("Le Café% Belfoot ")).toBeNull();
+    expect(legacyNewsSlugPrefix("Le* Café Belfoot ")).toBeNull();
+  });
+
+  it("traduit une heure de publication belge et refuse un créneau inexistant", () => {
+    expect(newsTimeInBrussels("2026-12-14", "10:59")).toBe("2026-12-14T09:59:00.000Z");
+    expect(newsTimeInBrussels("2026-07-14", "10:59")).toBe("2026-07-14T08:59:00.000Z");
+    expect(newsTimeInBrussels("2026-03-29", "02:30")).toBeNull();
   });
   it("retire du fil un préfixe de rubrique identifié et garde les deux-points dans la suite", () => {
     expect(newsFeedTitle("Nos club Belge en C3 & C4 : Saint-Trond fait tomber l’Ajax : la soirée européenne", "Europe"))

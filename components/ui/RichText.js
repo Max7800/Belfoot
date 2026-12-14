@@ -7,18 +7,31 @@ import TextAlign from "@tiptap/extension-text-align";
 import { useEffect, useRef, useState } from "react";
 import { Bold, Italic, Heading2, Heading3, List, ListOrdered, Link as LinkIcon, Undo, Redo, Quote, ImagePlus, Upload, AlignLeft, AlignCenter, AlignRight, AlignJustify } from "lucide-react";
 import { uploadImage } from "@/lib/media";
+import { normalizeArticleMedia } from "@/lib/articleMedia";
+import { ArticleMediaExtension } from "./ArticleMediaExtension";
 
 // Éditeur riche du moteur : rendu automatique de tout champ `type: "richtext"`.
-export default function RichText({ value, onChange, uploadScope = "admin" }) {
+export default function RichText({ value, onChange, uploadScope = "admin", editorial = false }) {
   const imageInput = useRef(null);
   const [uploading, setUploading] = useState(false);
+  const [mediaUrl, setMediaUrl] = useState("");
+  const [mediaError, setMediaError] = useState("");
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit, Link.configure({ openOnClick: false }), Image.configure({ allowBase64: false }), TextAlign.configure({ types: ["heading", "paragraph"] })],
+    extensions: [StarterKit.configure({ link: false, heading: { levels: [2, 3, 4] } }), Link.configure({ openOnClick: false }), Image.configure({ allowBase64: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), ...(editorial ? [ArticleMediaExtension] : [])],
     shouldRerenderOnTransaction: true,
     content: value || "",
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
-    editorProps: { attributes: { class: "rich min-h-[160px] focus:outline-none" } },
+    editorProps: {
+      attributes: { class: "rich min-h-[160px] focus:outline-none", role: "textbox", "aria-multiline": "true", "aria-label": "Corps de l’article" },
+      handlePaste(view, event) {
+        if (!editorial) return false;
+        const media = normalizeArticleMedia({ url: event.clipboardData?.getData("text/plain") });
+        if (!media) return false;
+        view.dispatch(view.state.tr.replaceSelectionWith(view.state.schema.nodes.articleMedia.create(media)).scrollIntoView());
+        return true;
+      },
+    },
   });
 
   // Recharge le contenu quand on passe à une autre entrée.
@@ -38,10 +51,18 @@ export default function RichText({ value, onChange, uploadScope = "admin" }) {
     if (url && !/^(https?:\/\/|\/[^/]|mailto:)/i.test(url)) { alert("Utilise une adresse http(s), mailto ou un chemin Belfoot commençant par /."); return; }
     url ? editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run() : editor.chain().focus().extendMarkRange("link").unsetLink().run();
   };
+  function insertMedia(url, kind) {
+    const media = normalizeArticleMedia({ url, kind });
+    if (!media) { setMediaError("Utilise un lien HTTPS YouTube, X, Instagram ou une adresse d’image."); return; }
+    editor.chain().focus().insertContent({ type: "articleMedia", attrs: media }).run();
+    setMediaUrl("");
+    setMediaError("");
+  }
   const addImage = () => {
     const url = prompt("Adresse HTTPS de l'image :");
     if (!url) return;
     if (!/^https:\/\//i.test(url)) { alert("Utilise une adresse HTTPS."); return; }
+    if (editorial) return insertMedia(url, "image");
     const alt = prompt("Description de l'image (texte alternatif) :") || "";
     editor.chain().focus().setImage({ src: url, alt }).run();
   };
@@ -51,6 +72,7 @@ export default function RichText({ value, onChange, uploadScope = "admin" }) {
     setUploading(true);
     try {
       const url = await uploadImage(file, { scope: uploadScope });
+      if (editorial) return insertMedia(url, "image");
       const alt = prompt("Description de l'image (texte alternatif) :") || "";
       editor.chain().focus().setImage({ src: url, alt }).run();
     } catch (error) { alert(`Envoi de l'image impossible : ${error.message}`); }
@@ -79,6 +101,12 @@ export default function RichText({ value, onChange, uploadScope = "admin" }) {
         <Btn label="Annuler" on={() => editor.chain().focus().undo().run()}><Undo className="h-4 w-4" /></Btn>
         <Btn label="Rétablir" on={() => editor.chain().focus().redo().run()}><Redo className="h-4 w-4" /></Btn>
       </div>
+      {editorial && <div className="flex flex-wrap items-center gap-2 border-b border-line/10 px-2 py-2">
+        <input aria-label="Lien YouTube, X, Instagram ou image" value={mediaUrl} onChange={(event) => setMediaUrl(event.target.value)} placeholder="Coller un lien YouTube, X, Instagram ou image" className="min-w-[14rem] flex-1 rounded border border-line/15 bg-bg px-2 py-1.5 text-sm"
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); insertMedia(mediaUrl); } }} />
+        <button type="button" onClick={() => insertMedia(mediaUrl)} className="rounded border border-accent/35 px-3 py-1.5 text-sm font-bold">Insérer le média</button>
+        {mediaError && <p role="alert" className="w-full text-xs text-red-400">{mediaError}</p>}
+      </div>}
       <EditorContent editor={editor} className="px-3 py-2" />
       {editor.getText().includes("�") && <div className="border-t border-line/10 p-2 text-xs text-amber-300">Des caractères illisibles sont présents. Vérifie le texte puis <button type="button" className="underline" onClick={() => { if (confirm("Retirer les caractères de remplacement � ? Vérifie ensuite le texte avant d’enregistrer.")) editor.commands.setContent(editor.getHTML().replaceAll("�", ""), { emitUpdate: true }); }}>retirer les symboles �</button>.</div>}
     </div>

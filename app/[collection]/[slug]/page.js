@@ -1,6 +1,7 @@
-import { notFound } from "next/navigation";
+import { cache } from "react";
+import { notFound, redirect } from "next/navigation";
 import { collectionByRoute } from "@/config/collections";
-import { getEntry } from "@/lib/entries";
+import { findLegacyNewsSlug, getEntry } from "@/lib/entries";
 import CategoryBadge from "@/components/CategoryBadge";
 import RichContent from "@/components/RichContent";
 import { categoryColorMap } from "@/lib/categories";
@@ -8,26 +9,51 @@ import { buildMetadata } from "@/lib/seo";
 import DiscussButton from "@/components/forum/DiscussButton";
 import { StatusBadge } from "@/lib/statuses";
 import ArticleEditBoundary from "@/components/admin/ArticleEditBoundary";
-import { newsTags } from "@/lib/newsEditorial";
+import { articlePath } from "@/lib/editorialTaxonomy";
+import { readEditorialSettings } from "@/lib/editorialSettings";
+import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
+import NewsArticle from "@/components/NewsArticle";
 
 export const dynamic = "force-dynamic";
+
+const loadEntry = cache((collection, slug) => getEntry(collection, slug).catch(() => null));
+
+function decodeNewsSlug(slug) {
+  // Next peut fournir le segment encore encodé au rendu initial.
+  try { return decodeURIComponent(slug); } catch { return slug; }
+}
+
+async function loadRouteEntry(collection, slug) {
+  const decoded = collection === "news" ? decodeNewsSlug(slug) : slug;
+  return (await loadEntry(collection, slug)) || (decoded !== slug ? loadEntry(collection, decoded) : null);
+}
 
 export async function generateMetadata({ params }) {
   const { collection, slug } = await params;
   const c = collectionByRoute("/" + collection);
   if (!c) return {};
-  let e = null;
-  try { e = await getEntry(c.key, slug); } catch {}
-  return buildMetadata({ title: e?.seo?.title || e?.title || c.label, description: e?.seo?.description || e?.excerpt, image: e?.cover_url, path: `${c.route}/${slug}` });
+  const e = await loadRouteEntry(c.key, slug);
+  return buildMetadata({ title: e?.seo?.title || e?.title || c.label, description: e?.seo?.description || e?.excerpt, image: e?.cover_url, path: c.key === "news" ? articlePath(e?.slug || slug) : `${c.route}/${slug}` });
 }
 
 export default async function EntryDetail({ params }) {
   const { collection, slug } = await params;
   const c = collectionByRoute("/" + collection);
   if (!c) notFound();
-  let e = null;
-  try { e = await getEntry(c.key, slug); } catch {}
+  const e = await loadRouteEntry(c.key, slug);
+  if (!e && c.key === "news") {
+    const recoveredSlug = await findLegacyNewsSlug(decodeNewsSlug(slug));
+    if (recoveredSlug) redirect(articlePath(recoveredSlug));
+  }
   if (!e || !e.published) notFound();
+  if (c.key === "news") {
+    const settings = await readEditorialSettings().catch(() => null);
+    return <ArticleEditBoundary entry={e} rubrics={settings?.rubrics}>
+      <NewsArticle entry={e} html={sanitizeRichHtml(e.body)} rubrics={settings?.rubrics}>
+        <div className="mt-5"><DiscussButton refType="article" refId={e.id} title={`Discussion : ${e.title}`} label="Discuter de cet article" /></div>
+      </NewsArticle>
+    </ArticleEditBoundary>;
+  }
   let colors = {}; try { colors = await categoryColorMap(c.key); } catch {}
   const imgs = Array.isArray(e.images) ? e.images : [];
   const content = (
@@ -35,9 +61,7 @@ export default async function EntryDetail({ params }) {
       <div className="flex flex-wrap items-center gap-2"><CategoryBadge name={e.category} color={colors[e.category]} /><StatusBadge status={e.data?.status} /></div>
       <h1 className="mt-2 text-3xl font-black">{e.title}</h1>
       {e.cover_url && <img src={e.cover_url} alt="" className="mt-4 w-full rounded-xl" />}
-      {c.key === "news" && e.excerpt && <p className="mt-5 text-lg font-semibold leading-relaxed text-content">{e.excerpt}</p>}
       {e.body && <div className="mt-6"><RichContent html={e.body} /></div>}
-      {c.key === "news" && newsTags(e.data?.tags).length > 0 && <div aria-label="Tags" className="mt-6 flex flex-wrap gap-2">{newsTags(e.data?.tags).map((tag) => <span key={tag} className="rounded-full border border-line/20 px-3 py-1 text-xs text-muted">{tag}</span>)}</div>}
       {imgs.length > 0 && (
         <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {imgs.map((u, i) => <img key={i} src={u} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" />)}
@@ -46,5 +70,5 @@ export default async function EntryDetail({ params }) {
       <div className="mt-8 border-t border-line/10 pt-6"><DiscussButton refType="article" refId={e.id} title={`Discussion : ${e.title}`} label="Discuter de cet article" /></div>
     </article>
   );
-  return c.key === "news" ? <ArticleEditBoundary entry={e}>{content}</ArticleEditBoundary> : content;
+  return content;
 }

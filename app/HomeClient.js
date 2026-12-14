@@ -157,7 +157,7 @@ function HomeBanner({ hero, players, playerCount, leagueCount }) {
   );
 }
 
-export default function HomeClient({ news, newsError }) {
+export default function HomeClient({ news, newsError, editorialSettings }) {
   const config = useHomeConfig();
   const [homeLiveNow, setHomeLiveNow] = useState(null);
   const abroadConfig = useBelgiansAbroadConfig();
@@ -533,7 +533,7 @@ export default function HomeClient({ news, newsError }) {
           </div>
         </aside>}
         <div className={`min-w-0 lg:order-1 ${homeLiveNow === false ? "order-1" : "order-2"}`}>
-          <HomeEditorial entries={news} showNews={sectionMap.news?.enabled} showBrief={sectionMap.brief?.enabled} error={newsError} fallback={newsFallback} />
+          <HomeEditorial settings={editorialSettings} entries={news} showNews={sectionMap.news?.enabled} showBrief={sectionMap.brief?.enabled} error={newsError} fallback={newsFallback} />
         </div>
       </div>
 
