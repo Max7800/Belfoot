@@ -2,21 +2,32 @@
 
 import { DEFAULT_RUBRICS, NEWS_TYPES, newsRubric, newsType } from "@/lib/editorialTaxonomy";
 import { mediaFocal, safeImageUrl } from "@/lib/articleMedia";
+import HomeCarouselCover from "@/components/HomeCarouselCover";
 import CategoryField from "@/components/ui/CategoryField";
 
 const FIELD = "mt-1 block w-full rounded border border-line/15 bg-surface2 px-2 py-1.5 text-sm text-content";
 
-function Focal({ title, value, onChange, image }) {
+function Focal({ title, value, onChange, image, fit, onFitChange }) {
   const point = value || { x: 50, y: 50 };
   return <fieldset className="space-y-2 rounded-lg border border-line/15 p-2">
     <legend className="px-1 text-sm font-bold">{title}</legend>
-    {image && <img src={image} alt="" loading="lazy" className="aspect-[3/1] w-full rounded object-cover" style={{ objectPosition: mediaFocal(point) }} />}
-    {[["x", "Horizontal"], ["y", "Vertical"]].map(([key, label]) => <label key={key} className="flex items-center gap-2 text-xs text-muted">
+    {onFitChange ? <>
+      <label className="block text-xs font-bold text-muted">Affichage dans le carrousel
+        <select className={FIELD} value={fit || ""} onChange={(event) => onFitChange(event.target.value || null)}>
+          <option value="">Automatique</option>
+          <option value="contain">Image entière</option>
+          <option value="cover">Remplir le cadre</option>
+        </select>
+      </label>
+      <div className="overflow-hidden rounded-lg"><HomeCarouselCover src={image} focal={value} fit={fit} preview /></div>
+      {fit !== "contain" && <p className="text-xs text-muted">Les curseurs agissent quand la photo remplit le cadre.</p>}
+    </> : image && <img src={image} alt="" loading="lazy" className="aspect-[3/1] w-full rounded object-cover" style={{ objectPosition: mediaFocal(point) }} />}
+    {fit !== "contain" && [["x", "Horizontal"], ["y", "Vertical"]].map(([key, label]) => <label key={key} className="flex items-center gap-2 text-xs text-muted">
       <span className="w-16">{label}</span>
       <input type="range" min={0} max={100} value={point[key]} onChange={(event) => onChange({ ...point, [key]: Number(event.target.value) })} className="min-w-0 flex-1 accent-accent" />
       <span className="w-9 text-right tabular-nums">{point[key]} %</span>
     </label>)}
-    {value && <button type="button" onClick={() => onChange(null)} className="text-xs font-bold text-accent">Cadrage par défaut</button>}
+    {fit !== "contain" && value && <button type="button" onClick={() => onChange(null)} className="text-xs font-bold text-accent">Cadrage par défaut</button>}
   </fieldset>;
 }
 
@@ -57,7 +68,8 @@ export default function ArticleEditorialFields({ entry, onChange, rubrics = DEFA
     </label>
     {image && <>
       <div className="grid gap-2 sm:grid-cols-2">
-        <Focal title="Cadrage sur l’accueil" image={image} value={data.homeFocal} onChange={(value) => onChange("homeFocal", value)} />
+        <Focal title="Cadrage sur l’accueil" image={image} value={data.homeFocal} onChange={(value) => onChange("homeFocal", value)}
+          fit={data.homeCoverFit} onFitChange={(value) => onChange("homeCoverFit", value)} />
         <Focal title="Cadrage dans l’article" image={image} value={data.articleFocal} onChange={(value) => onChange("articleFocal", value)} />
       </div>
       <div className="grid gap-2 sm:grid-cols-2">

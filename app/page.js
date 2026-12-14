@@ -6,7 +6,7 @@ import { readEditorialSettings } from "@/lib/editorialSettings";
 export const revalidate = 300;
 export const metadata = { alternates: { canonical: "/" } };
 
-const NEWS_COLUMNS = "id,slug,title,excerpt,category,cover_url,published_at,created_at,rubric:data->>rubric,homeFocal:data->homeFocal";
+const NEWS_COLUMNS = "id,slug,title,excerpt,category,cover_url,published_at,created_at,rubric:data->>rubric,homeFocal:data->homeFocal,homeCoverFit:data->>homeCoverFit";
 const publicNews = () => supabase.from("entries").select(NEWS_COLUMNS)
   .eq("collection", "news").eq("published", true).is("deleted_at", null);
 
@@ -22,7 +22,7 @@ async function readHomeNews(settingsPromise) {
     if (pinned) rows.push(pinned);
   }
   const sorted = rows.sort(compareNewsPublication)
-    .map(({ rubric, homeFocal, ...entry }) => ({ ...entry, data: { ...(rubric != null ? { rubric } : {}), homeFocal } }));
+    .map(({ rubric, homeFocal, homeCoverFit, ...entry }) => ({ ...entry, data: { ...(rubric != null ? { rubric } : {}), homeFocal, homeCoverFit } }));
   // Ne sérialise au navigateur que les candidats au carrousel et les dernières actus du fil.
   const filters = [null, ...settings.tabs.map(({ filter }) => filter)];
   const chosen = new Set([...sorted.slice(0, HOME_FEED_LENGTH), ...filters.flatMap((filter) => homeEditorialSelection(sorted, settings, filter))]);
