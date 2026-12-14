@@ -14,7 +14,7 @@ import { revalidateHomeNews } from "@/app/admin/revalidateHomeNews";
 import { editorialSettings } from "@/lib/editorialTaxonomy";
 import { readSiteSettings } from "@/lib/siteSettings";
 import { supabase } from "@/lib/supabaseClient";
-import ArticleEditorialFields, { ArticleClassificationFields } from "./ArticleEditorialFields";
+import ArticleEditorialFields, { ArticleClassificationFields, ArticleHomeTopic } from "./ArticleEditorialFields";
 import EditorialSettingsPanel from "./EditorialSettingsPanel";
 
 // Mapping champ déclaré -> colonne de `entries` (le reste va dans data jsonb).
@@ -113,6 +113,9 @@ export default function CollectionManager({ collectionKey }) {
         </div>
         <div className="space-y-4">
           {fields.filter(([key]) => !editorialOnly || !["published", "published_at"].includes(key)).map(([key, field]) => {
+            if (collectionKey === "news" && key === "category") {
+              return <ArticleHomeTopic key={key} value={editing.category} onChange={(value) => setEditing((entry) => setVal(entry, key, value))} />;
+            }
             const input = <FieldInput key={key} field={field} scope={col.key} uploadScope={editorialOnly ? "contributions" : "admin"} value={getVal(editing, key)} onChange={(value) => setEditing((entry) => setVal(entry, key, value))} />;
             return collectionKey === "news" && key === "title" ? <div key={key} className="space-y-3">
               {input}

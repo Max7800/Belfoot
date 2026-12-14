@@ -24,6 +24,7 @@ import { buildAbroadForm, loadAbroadFormData } from "@/lib/abroadForm";
 import { computeStandings } from "@/lib/standings";
 import { rankBelgianStandings } from "@/lib/belgianStandings";
 import { supabase } from "@/lib/supabaseClient";
+import { visibleForumTopics } from "@/lib/forum";
 import { useVoteClock } from "@/lib/useVoteClock";
 import { homeVoteSession } from "@/lib/voteWindow";
 import { readAll } from "@/lib/readAll";
@@ -186,7 +187,7 @@ export default function HomeClient({ news, newsError, editorialSettings }) {
   useEffect(() => {
     let active = true;
     const votes = supabase.from("votw_sessions").select("id,matchday,season_label,formation,status,opens_at,closes_at,kind").order("created_at", { ascending: false }).limit(5);
-    const topics = supabase.from("forum_topics").select("id,title,author_name,last_activity").order("last_activity", { ascending: false }).limit(4);
+    const topics = visibleForumTopics("id,title,author_name,last_activity").order("last_activity", { ascending: false }).limit(4);
     Promise.all([votes, topics]).then(([voteResult, topicResult]) => { if (active) setEditorial((current) => ({ ...current, communityLoading: false, communityError: Boolean(voteResult.error || topicResult.error), votwSessions: voteResult.data || [], topics: topicResult.data || [] })); }).catch(() => { if (active) setEditorial((current) => ({ ...current, communityLoading: false, communityError: true })); });
     return () => { active = false; };
   }, []);

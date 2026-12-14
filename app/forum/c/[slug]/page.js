@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Pin, Lock, Plus } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { useAuth } from "@/lib/auth";
+import { forumDescriptionParagraphs, visibleForumTopics } from "@/lib/forum";
 
 const rel = (d) => {
   if (!d) return "";
@@ -35,7 +36,7 @@ export default function CategoryPage() {
       const { data: c } = await supabase.from("forum_categories").select("id,name,slug,description").eq("slug", slug).maybeSingle();
       setCat(c || null);
       if (c) {
-        const { data: tops } = await supabase.from("forum_topics").select("id,title,author_name,pinned,locked,last_activity,created_at").eq("category_id", c.id).order("pinned", { ascending: false }).order("last_activity", { ascending: false }).limit(100);
+        const { data: tops } = await visibleForumTopics("id,title,author_name,pinned,locked,last_activity,created_at").eq("category_id", c.id).order("pinned", { ascending: false }).order("last_activity", { ascending: false }).limit(100);
         setTopics(tops || []);
         const ids = (tops || []).map((t) => t.id);
         if (ids.length) {
@@ -78,7 +79,7 @@ export default function CategoryPage() {
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line/10 bg-gradient-to-r from-surface to-bg/40 p-4 sm:p-5">
         <div>
           <h1 className="text-2xl font-black">{cat.name}</h1>
-          {cat.description && <p className="text-sm text-muted">{cat.description}</p>}
+          {cat.description && <div className="mt-2 max-w-3xl space-y-3 text-sm leading-6 text-muted">{forumDescriptionParagraphs(cat.description).map((text, index) => <p key={index} className="whitespace-pre-line">{text}</p>)}</div>}
         </div>
         {userId && <button onClick={() => { setCreating((v) => !v); setErr(""); }} className="ml-auto inline-flex items-center gap-1 rounded-xl bg-accent px-3 py-2 text-sm font-bold text-white"><Plus className="h-4 w-4" />Nouveau sujet</button>}
       </div>
