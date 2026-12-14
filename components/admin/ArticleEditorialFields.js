@@ -2,6 +2,7 @@
 
 import { DEFAULT_RUBRICS, NEWS_TYPES, newsRubric, newsType } from "@/lib/editorialTaxonomy";
 import { mediaFocal, safeImageUrl } from "@/lib/articleMedia";
+import CategoryField from "@/components/ui/CategoryField";
 
 const FIELD = "mt-1 block w-full rounded border border-line/15 bg-surface2 px-2 py-1.5 text-sm text-content";
 
@@ -34,6 +35,14 @@ export function ArticleClassificationFields({ entry, onChange, rubrics = DEFAULT
         </select>
       </label>
     </div>;
+}
+
+export function ArticleHomeTopic({ value, onChange }) {
+  return <details className="rounded-lg border border-line/15 p-3">
+    <summary className="cursor-pointer text-sm font-bold">Onglet sportif de l’accueil (facultatif)</summary>
+    <p className="mb-2 mt-2 text-xs text-muted">Indique un sujet comme Pro League ou Diables pour classer l’article dans cet onglet. La rubrique récurrente suffit pour les séries comme Le Café Belfoot.</p>
+    <CategoryField scope="news" inputLabel="Onglet sportif" placeholder="Par exemple Pro League, Europe ou Diables Rouges" value={value} onChange={onChange} />
+  </details>;
 }
 
 export default function ArticleEditorialFields({ entry, onChange, rubrics = DEFAULT_RUBRICS }) {
