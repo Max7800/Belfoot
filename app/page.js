@@ -1,30 +1,37 @@
 import HomeClient from "./HomeClient";
 import { supabase } from "@/lib/supabaseClient";
+import { compareNewsPublication, editorialSettings, homeEditorialSelection } from "@/lib/editorialTaxonomy";
+import { readEditorialSettings } from "@/lib/editorialSettings";
 
 export const revalidate = 300;
 export const metadata = { alternates: { canonical: "/" } };
 
-async function readHomeNews() {
-  // Le build de CI n'a pas d'identifiants Supabase de production.
-  if (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY === "placeholder") return { news: [], error: false };
-  try {
-    const { data, error } = await supabase.from("entries")
-      .select("id,slug,title,excerpt,category,cover_url,published_at,placement:data->>placement,tags:data->tags")
-      .eq("collection", "news").eq("published", true).is("deleted_at", null)
-      .order("published_at", { ascending: false, nullsFirst: false })
-      .order("created_at", { ascending: false }).order("id").limit(9)
-      .abortSignal(AbortSignal.timeout(6000));
-    if (error) return { news: [], error: true };
-    return {
-      news: (data || []).map(({ placement, tags, ...entry }) => ({ ...entry, data: { placement, tags } })),
-      error: false,
-    };
-  } catch {
-    return { news: [], error: true };
+const NEWS_COLUMNS = "id,slug,title,excerpt,category,cover_url,published_at,created_at,rubric:data->>rubric,homeFocal:data->homeFocal";
+const publicNews = () => supabase.from("entries").select(NEWS_COLUMNS)
+  .eq("collection", "news").eq("published", true).is("deleted_at", null);
+
+async function readHomeNews(settingsPromise) {
+  const recent = publicNews().order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false }).order("id").limit(80).abortSignal(AbortSignal.timeout(6000));
+  const [{ data, error }, settings] = await Promise.all([recent, settingsPromise]);
+  if (error) return { news: [], error: true, settings };
+
+  const rows = [...(data || [])];
+  if (settings.featuredId && !rows.some(({ id }) => id === settings.featuredId)) {
+    const { data: pinned } = await publicNews().eq("id", settings.featuredId).maybeSingle().abortSignal(AbortSignal.timeout(6000));
+    if (pinned) rows.push(pinned);
   }
+  const sorted = rows.sort(compareNewsPublication)
+    .map(({ rubric, homeFocal, ...entry }) => ({ ...entry, data: { ...(rubric != null ? { rubric } : {}), homeFocal } }));
+  // Ne sérialise au navigateur que les candidats au carrousel et les sept dernières actus.
+  const filters = [null, ...settings.tabs.map(({ filter }) => filter)];
+  const chosen = new Set([...sorted.slice(0, 7), ...filters.flatMap((filter) => homeEditorialSelection(sorted, settings, filter))]);
+  return { news: sorted.filter((entry) => chosen.has(entry)), error: false, settings };
 }
 
 export default async function HomePage() {
-  const { news, error } = await readHomeNews();
-  return <HomeClient news={news} newsError={error} />;
+  const defaults = { news: [], error: false, settings: editorialSettings() };
+  const result = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY === "placeholder" ? defaults
+    : await readHomeNews(readEditorialSettings().catch(() => defaults.settings)).catch(() => ({ ...defaults, error: true }));
+  return <HomeClient news={result.news} newsError={result.error} editorialSettings={result.settings} />;
 }

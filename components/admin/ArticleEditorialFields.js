@@ -1,0 +1,61 @@
+"use client";
+
+import { DEFAULT_RUBRICS, NEWS_TYPES, newsRubric, newsType } from "@/lib/editorialTaxonomy";
+import { mediaFocal, safeImageUrl } from "@/lib/articleMedia";
+
+const FIELD = "mt-1 block w-full rounded border border-line/15 bg-surface2 px-2 py-1.5 text-sm text-content";
+
+function Focal({ title, value, onChange, image }) {
+  const point = value || { x: 50, y: 50 };
+  return <fieldset className="space-y-2 rounded-lg border border-line/15 p-2">
+    <legend className="px-1 text-sm font-bold">{title}</legend>
+    {image && <img src={image} alt="" loading="lazy" className="aspect-[3/1] w-full rounded object-cover" style={{ objectPosition: mediaFocal(point) }} />}
+    {[["x", "Horizontal"], ["y", "Vertical"]].map(([key, label]) => <label key={key} className="flex items-center gap-2 text-xs text-muted">
+      <span className="w-16">{label}</span>
+      <input type="range" min={0} max={100} value={point[key]} onChange={(event) => onChange({ ...point, [key]: Number(event.target.value) })} className="min-w-0 flex-1 accent-accent" />
+      <span className="w-9 text-right tabular-nums">{point[key]} %</span>
+    </label>)}
+    {value && <button type="button" onClick={() => onChange(null)} className="text-xs font-bold text-accent">Cadrage par défaut</button>}
+  </fieldset>;
+}
+
+export function ArticleClassificationFields({ entry, onChange, rubrics = DEFAULT_RUBRICS }) {
+  const rubric = newsRubric(entry, rubrics);
+  return <div className="grid gap-2 sm:grid-cols-2">
+      <label className="text-xs font-bold text-muted">Type de contenu
+        <select className={FIELD} value={newsType(entry, rubric).value} onChange={(event) => onChange("contentType", event.target.value)}>
+          {NEWS_TYPES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <label className="text-xs font-bold text-muted">Rubrique récurrente
+        <select className={FIELD} value={rubric?.id || ""} onChange={(event) => onChange("rubric", event.target.value)}>
+          <option value="">Aucune</option>
+          {rubrics.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+    </div>;
+}
+
+export default function ArticleEditorialFields({ entry, onChange, rubrics = DEFAULT_RUBRICS }) {
+  const data = entry.data || {};
+  const rubric = newsRubric(entry, rubrics);
+  const image = safeImageUrl(entry.cover_url);
+  return <section className="space-y-3 rounded-xl border border-line/15 p-3" aria-label="Présentation de l’article">
+    <label className="block text-xs font-bold text-muted">Format de l’image principale
+      <select className={FIELD} value={data.coverFormat || ""} onChange={(event) => onChange("coverFormat", event.target.value)}>
+        <option value="">{rubric?.id === "cafe-belfoot" ? "Automatique · bandeau Café Belfoot" : "Automatique · proportions d’origine"}</option><option value="original">Proportions d’origine</option><option value="banner">Bandeau éditorial</option><option value="standard">Image standard</option><option value="large">Grande illustration</option>
+      </select>
+    </label>
+    {image && <>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Focal title="Cadrage sur l’accueil" image={image} value={data.homeFocal} onChange={(value) => onChange("homeFocal", value)} />
+        <Focal title="Cadrage dans l’article" image={image} value={data.articleFocal} onChange={(value) => onChange("articleFocal", value)} />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {[["coverAlt", "Texte alternatif"], ["coverCaption", "Légende"], ["coverCredit", "Crédit photographique"], ["coverSource", "Source ou lien"]].map(([key, label]) => <label key={key} className="text-xs font-bold text-muted">
+          {label}<input className={FIELD} value={data[key] || ""} onChange={(event) => onChange(key, event.target.value)} />
+        </label>)}
+      </div>
+    </>}
+  </section>;
+}

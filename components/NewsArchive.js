@@ -1,0 +1,59 @@
+import Link from "next/link";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { articlePath, newsArchivePath, newsRubric, newsType } from "@/lib/editorialTaxonomy";
+import { newsPublication, newsTags } from "@/lib/newsEditorial";
+import { slugify } from "@/lib/slugify";
+import { safeImageUrl } from "@/lib/articleMedia";
+
+const PAGE_SIZE = 24;
+
+export default function NewsArchive({ entries, settings, rubricId, tag, page, unavailable }) {
+  const rubric = settings.rubrics.find(({ id }) => id === rubricId);
+  const titleTag = tag && entries.flatMap((entry) => newsTags(entry.data?.tags)).find((label) => slugify(label) === tag);
+  const filtered = entries.filter((entry) => (!rubricId || newsRubric(entry, settings.rubrics)?.id === rubricId)
+    && (!tag || newsTags(entry.data?.tags).some((label) => slugify(label) === tag)));
+  const last = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const current = Math.min(page, last);
+  const subset = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const pageLink = (number) => {
+    const params = new URLSearchParams(rubricId ? { rubrique: rubricId } : tag ? { tag } : {});
+    if (number > 1) params.set("page", String(number));
+    return params.size ? `/actus?${params}` : "/actus";
+  };
+
+  return <section aria-labelledby="archive-title">
+    {(rubricId || tag) && <Link href="/actus" className="mb-2 inline-flex items-center gap-1 text-sm font-bold text-muted hover:text-content"><ArrowLeft aria-hidden size={14} /> Toutes les actus</Link>}
+    <h1 id="archive-title" className="mb-4 text-3xl font-black">{rubric?.label || (tag ? titleTag || tag : "Actualités")}</h1>
+    {!rubricId && !tag && <nav aria-label="Rubriques rédactionnelles" className="mb-5 flex flex-wrap gap-2">
+      {settings.rubrics.map(({ id, label }) => <Link key={id} href={newsArchivePath("rubrique", id)} prefetch={false} className="rounded-full border border-line/15 px-3 py-1 text-sm font-bold text-muted hover:border-accent/40 hover:text-content">{label}</Link>)}
+    </nav>}
+    {unavailable && <p className="text-muted">Les actualités sont momentanément indisponibles.</p>}
+    {!unavailable && !subset.length && <p className="text-muted">Aucun article publié dans cette sélection.</p>}
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {subset.map((entry) => {
+        const series = newsRubric(entry, settings.rubrics);
+        const type = newsType(entry, series);
+        const published = newsPublication(entry.published_at);
+        const cover = safeImageUrl(entry.cover_url);
+        return <article key={entry.id} className="overflow-hidden rounded-xl border border-line/10 bg-surface transition hover:border-accent/40">
+          <Link href={articlePath(entry.slug)} prefetch={false} className="block h-full">
+            {cover && <img src={cover} alt="" loading="lazy" decoding="async" className="aspect-[16/9] w-full object-cover" />}
+            <div className="p-4">
+              <p className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted">
+                <span className="font-bold text-accent">{series?.label || entry.category || type.label}</span>
+                {published && <time dateTime={published.dateTime}>{published.label}</time>}
+              </p>
+              <h2 className="mt-1 break-words font-bold">{entry.title}</h2>
+              {entry.excerpt && <p className="mt-1 line-clamp-2 text-sm text-muted">{entry.excerpt}</p>}
+            </div>
+          </Link>
+        </article>;
+      })}
+    </div>
+    {last > 1 && <nav aria-label="Pages d’actualités" className="mt-6 flex items-center justify-between gap-3 text-sm font-bold">
+      {current > 1 ? <Link href={pageLink(current - 1)} className="inline-flex items-center gap-1"><ArrowLeft aria-hidden size={15} /> Précédente</Link> : <span />}
+      <span className="text-muted">{current} / {last}</span>
+      {current < last ? <Link href={pageLink(current + 1)} className="inline-flex items-center gap-1">Suivante <ArrowRight aria-hidden size={15} /></Link> : <span />}
+    </nav>}
+  </section>;
+}

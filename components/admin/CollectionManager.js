@@ -11,6 +11,11 @@ import SortableList from "@/components/admin/SortableList";
 import ArticlePreview from "@/components/admin/ArticlePreview";
 import { useAuth } from "@/lib/auth";
 import { revalidateHomeNews } from "@/app/admin/revalidateHomeNews";
+import { editorialSettings } from "@/lib/editorialTaxonomy";
+import { readSiteSettings } from "@/lib/siteSettings";
+import { supabase } from "@/lib/supabaseClient";
+import ArticleEditorialFields, { ArticleClassificationFields } from "./ArticleEditorialFields";
+import EditorialSettingsPanel from "./EditorialSettingsPanel";
 
 // Mapping champ déclaré -> colonne de `entries` (le reste va dans data jsonb).
 const COLUMN = { title: "title", slug: "slug", excerpt: "excerpt", body: "body", cover: "cover_url", images: "images", category: "category", published: "published", published_at: "published_at", seo: "seo" };
@@ -19,12 +24,21 @@ const setVal = (row, k, v) => (COLUMN[k] ? { ...row, [COLUMN[k]]: v } : { ...row
 
 export default function CollectionManager({ collectionKey }) {
   const col = getCollection(collectionKey);
-  const fields = Object.entries(col.fields || {});
+  const fields = Object.entries(col.fields || {}).filter(([key]) => collectionKey !== "news" || key !== "placement");
   const { isAdmin, role, session } = useAuth();
   const editorialOnly = collectionKey === "news" && !isAdmin && ["writer", "reviewer"].includes(role);
   const [items, setItems] = useState([]);
   const [editing, setEditing] = useState(null);
   const [status, setStatus] = useState("idle");
+  const [editorial, setEditorial] = useState(undefined);
+  const rubrics = editorialSettings(editorial).rubrics;
+
+  useEffect(() => {
+    if (collectionKey !== "news") return;
+    let active = true;
+    readSiteSettings(supabase).then((settings) => { if (active) setEditorial(settings.editorial ?? null); }).catch(() => {});
+    return () => { active = false; };
+  }, [collectionKey]);
 
   useEffect(() => { load(); }, [collectionKey]);
   async function load() { try { setItems(await listEntries(collectionKey)); } catch { setItems([]); } }
@@ -94,12 +108,21 @@ export default function CollectionManager({ collectionKey }) {
           <div className="flex items-center gap-3">
             <SaveStatus status={status} />
             <button onClick={() => setEditing(null)} className="text-sm text-muted">Annuler</button>
-            <button onClick={save} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Enregistrer</button>
+            <button onClick={save} disabled={status === "saving"} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Enregistrer</button>
           </div>
         </div>
         <div className="space-y-4">
-          {fields.filter(([k]) => !editorialOnly || !["published", "published_at"].includes(k)).map(([k, f]) => <FieldInput key={k} field={f} scope={col.key} uploadScope={editorialOnly ? "contributions" : "admin"} value={getVal(editing, k)} onChange={(v) => setEditing(setVal(editing, k, v))} />)}
-          {collectionKey === "news" && <ArticlePreview entry={editing} />}
+          {fields.filter(([key]) => !editorialOnly || !["published", "published_at"].includes(key)).map(([key, field]) => {
+            const input = <FieldInput key={key} field={field} scope={col.key} uploadScope={editorialOnly ? "contributions" : "admin"} value={getVal(editing, key)} onChange={(value) => setEditing((entry) => setVal(entry, key, value))} />;
+            return collectionKey === "news" && key === "title" ? <div key={key} className="space-y-3">
+              {input}
+              <ArticleClassificationFields entry={editing} rubrics={rubrics} onChange={(name, value) => setEditing((entry) => setVal(entry, name, value))} />
+            </div> : input;
+          })}
+          {collectionKey === "news" && <>
+            <ArticleEditorialFields entry={editing} rubrics={rubrics} onChange={(key, value) => setEditing((entry) => setVal(entry, key, value))} />
+            <ArticlePreview entry={editing} rubrics={rubrics} />
+          </>}
         </div>
       </div>
     );
@@ -118,6 +141,7 @@ export default function CollectionManager({ collectionKey }) {
           {(isAdmin || role === "writer") && <button onClick={() => setEditing({ collection: col.key, images: [], data: {}, seo: {}, published: false, position: 0 })} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ Nouveau</button>}
         </div>
       </div>
+      {collectionKey === "news" && isAdmin && editorial !== undefined && <EditorialSettingsPanel value={editorial} entries={items} token={session?.access_token} onSaved={setEditorial} />}
       <div className="divide-y divide-line/10 rounded-xl border border-line/10">
         {col.ordered
           ? <SortableList items={items} getId={(it) => it.id} onReorder={(next) => { setItems(next); reorderEntries(next.map((x) => x.id)); }}>{(it) => <Row it={it} />}</SortableList>

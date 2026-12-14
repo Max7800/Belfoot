@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { competitionPath } from "@/lib/competitionRoutes";
 import { absoluteUrl } from "@/lib/siteUrl";
 import { readAll } from "@/lib/readAll";
+import { articlePath } from "@/lib/editorialTaxonomy";
 
 // Renouvellement à la demande : un article publié apparaît sans redéploiement.
 export const revalidate = 3600;
@@ -20,7 +21,7 @@ export default async function sitemap() {
   const routeByCollection = { news: "/actus", mercato: "/mercato", scouting: "/scouting" };
   try {
     const { data } = await readAll(() => supabase.from("entries").select("collection,slug,updated_at").in("collection", ["news", "mercato", "scouting"]).eq("published", true).is("deleted_at", null));
-    for (const e of data || []) { const r = routeByCollection[e.collection]; if (r && e.slug) dynamic.push({ url: abs(`${r}/${e.slug}`), lastModified: e.updated_at ? new Date(e.updated_at) : now }); }
+    for (const e of data || []) { const r = routeByCollection[e.collection]; if (r && e.slug) dynamic.push({ url: abs(e.collection === "news" ? articlePath(e.slug) : `${r}/${e.slug}`), lastModified: e.updated_at ? new Date(e.updated_at) : now }); }
   } catch { /* ignore */ }
   try {
     const { data } = await readAll(() => supabase.from("competitions").select("*").eq("public_visible", true));
