@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { articleCoverFormat, articleMediaAttributes, articleMediaLink, mediaFocal, readArticleMediaAttributes } from "@/lib/articleMedia";
+import { articleCoverFormat, articleMediaAttributes, articleMediaLink, homeCoverObjectFit, mediaFocal, readArticleMediaAttributes } from "@/lib/articleMedia";
 
 vi.mock("server-only", () => ({}));
 const { sanitizeRichHtml } = await import("@/lib/sanitizeRichHtml");
@@ -26,5 +26,13 @@ describe("médias rédactionnels", () => {
     expect(mediaFocal({ x: -12, y: 120 })).toBe("0% 100%");
     expect(articleCoverFormat(undefined, "banner")).toBe("banner");
     expect(articleCoverFormat("original", "banner")).toBe("original");
+  });
+
+  it("affiche les bannières entières et permet de choisir le cadrage d’une photo", () => {
+    expect(homeCoverObjectFit(null, 1600 / 533)).toBe("contain");
+    expect(homeCoverObjectFit(null, 1600 / 900)).toBe("cover");
+    expect(homeCoverObjectFit(null, null)).toBe("contain");
+    expect(homeCoverObjectFit("contain", 1.5)).toBe("contain");
+    expect(homeCoverObjectFit("cover", 3)).toBe("cover");
   });
 });

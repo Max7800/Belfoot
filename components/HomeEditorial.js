@@ -1,47 +1,16 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { newsFeedTitle, newsPublication } from "@/lib/newsEditorial";
 import { articlePath, editorialSettings, HOME_FEED_LENGTH, homeEditorialSelection, newsRubric } from "@/lib/editorialTaxonomy";
-import { mediaFocal } from "@/lib/articleMedia";
+import HomeCarouselCover from "@/components/HomeCarouselCover";
 import HomeNewsFeed from "@/components/HomeNewsFeed";
 
 function PublicationTime({ item, className }) {
   const date = newsPublication(item.published_at);
   return date ? <time dateTime={date.dateTime} className={className}>{date.label}</time> : null;
-}
-
-function coverSource(value) {
-  if (typeof value !== "string") return null;
-  if (value.startsWith("/") && !value.startsWith("//")) return { src: value, optimized: true };
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:") return null;
-    const project = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL);
-    return { src: url.href, optimized: url.origin === project.origin && url.pathname.startsWith("/storage/v1/object/public/") && !url.search };
-  } catch {
-    return null;
-  }
-}
-
-function Cover({ src, focal, priority }) {
-  const image = coverSource(src);
-  return (
-    <div className="relative aspect-[2.25] overflow-hidden bg-[#1a372b] sm:aspect-[2.45] lg:aspect-[2.65]">
-      {image ? <Image src={image.src} alt="" fill sizes="(max-width: 1023px) calc(100vw - 32px), 780px"
-        className="object-cover transition duration-300 group-hover:scale-[1.025] lg:object-[center_33%]" unoptimized={!image.optimized} loading="eager" style={focal ? { objectPosition: mediaFocal(focal) } : undefined} fetchPriority={priority ? "high" : "low"} />
-        : <div aria-hidden className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0%,transparent_10%,rgba(255,255,255,.035)_10%,rgba(255,255,255,.035)_20%)]">
-          <div className="absolute inset-[12%] border border-white/35" />
-          <div className="absolute inset-y-[12%] left-1/2 border-l border-white/35" />
-          <div className="absolute left-1/2 top-1/2 aspect-square h-[37%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/35" />
-          <div className="absolute inset-y-[28%] left-[12%] w-[13%] border border-l-0 border-white/35" />
-          <div className="absolute inset-y-[28%] right-[12%] w-[13%] border border-r-0 border-white/35" />
-        </div>}
-    </div>
-  );
 }
 
 const CONTROL = "grid size-10 shrink-0 place-items-center rounded-full text-white/75 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-amber-300";
@@ -117,7 +86,7 @@ function NewsCarousel({ entries, settings, fallback }) {
         onClickCapture={(event) => { if (Date.now() - swipeAt.current < 400) event.preventDefault(); }}>
         <Link href={articlePath(lead.slug)} prefetch={false} className="group block focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-amber-300">
           {slides.map((slide, position) => <div key={slide.id} hidden={position !== index}>
-            <Cover src={slide.cover_url} focal={slide.data?.homeFocal} priority={tab.id === "all" && position === 0} />
+            <HomeCarouselCover src={slide.cover_url} focal={slide.data?.homeFocal} fit={slide.data?.homeCoverFit} priority={tab.id === "all" && position === 0} />
           </div>)}
           <div className="flex h-[164px] flex-col px-3 pb-2 pt-3 sm:h-[140px] sm:px-4">
             <p className="h-4 shrink-0 truncate text-[11px] font-black uppercase tracking-wider text-amber-300">{newsRubric(lead, settings.rubrics)?.label || lead.category}</p>
