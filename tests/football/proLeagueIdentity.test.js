@@ -74,6 +74,8 @@ beforeAll(async () => {
   await db.exec(await readFile(verifiedGoals, "utf8"));
   const scorerAppearances = new URL("../../supabase/migrations/20261217183420_credit_verified_scorer_appearances.sql", import.meta.url);
   await db.exec(await readFile(scorerAppearances, "utf8"));
+  const verifiedAssists = new URL("../../supabase/migrations/20261217183856_preserve_verified_match_assists.sql", import.meta.url);
+  await db.exec(await readFile(verifiedAssists, "utf8"));
   await db.exec(`
     insert into pro_league_player_aliases(season_id,club_id,alias_id,canonical_id,evidence_url) values
       ('${season}','${home}','${alias}','${player}','https://example.com/team'),
@@ -164,13 +166,14 @@ it("signale un nouveau conflit de maillot sans fusionner les fiches", async () =
     .toEqual([{ player_id: wrongPlayer }]);
 });
 
-it("protège un but officiel lors du réimport et réinitialise la preuve si le joueur change", async () => {
+it("protège les buts et passes vérifiés lors du réimport et réinitialise la preuve si le joueur change", async () => {
   const row = [aliasOnly, player];
   await db.query("update match_player_stats set verified_goals=1, verified_goal_source='https://example.com/report' where match_id=$1 and player_id=$2", row);
-  await db.query("update match_player_stats set goals=0, minutes=0 where match_id=$1 and player_id=$2", row);
-  expect((await db.query("select goals, minutes from match_player_stats where match_id=$1 and player_id=$2", row)).rows)
-    .toEqual([{ goals: 1, minutes: null }]);
-  await db.query("update match_player_stats set goals=0, player_id=$3 where match_id=$1 and player_id=$2", [...row, unrelated]);
-  expect((await db.query("select goals, verified_goals, verified_goal_source from match_player_stats where match_id=$1 and player_id=$2", [aliasOnly, unrelated])).rows)
-    .toEqual([{ goals: 0, verified_goals: 0, verified_goal_source: null }]);
+  await db.query("update match_player_stats set verified_assists=2, verified_assist_source='https://example.com/report' where match_id=$1 and player_id=$2", row);
+  await db.query("update match_player_stats set goals=0, assists=0, minutes=0 where match_id=$1 and player_id=$2", row);
+  expect((await db.query("select goals, assists, minutes from match_player_stats where match_id=$1 and player_id=$2", row)).rows)
+    .toEqual([{ goals: 1, assists: 2, minutes: null }]);
+  await db.query("update match_player_stats set goals=0, assists=0, player_id=$3 where match_id=$1 and player_id=$2", [...row, unrelated]);
+  expect((await db.query("select goals, assists, verified_goals, verified_assists from match_player_stats where match_id=$1 and player_id=$2", [aliasOnly, unrelated])).rows)
+    .toEqual([{ goals: 0, assists: 0, verified_goals: 0, verified_assists: 0 }]);
 });
