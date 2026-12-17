@@ -38,6 +38,17 @@ describe("articles sur l’accueil", () => {
     expect(legacyNewsSlugPrefix("Le* Café Belfoot ")).toBeNull();
   });
 
+  it("reconnaît Le Fil Belfoot et conserve ses réglages avec une ancienne configuration", () => {
+    const entry = { title: "Le Fil Belfoot #1 : le mercato s’anime", data: { placement: "brief" } };
+    const settings = editorialSettings({ rubrics: [{ id: "le-fil-belfoot", label: "Le Fil Belfoot" }] });
+    const rubric = newsRubric(entry, settings.rubrics);
+    expect(rubric).toMatchObject({ id: "le-fil-belfoot", defaultType: "news", coverUrl: "/editorial/le-fil-belfoot.webp" });
+    expect(rubric.description).toMatch(/^Un tour de l'actualité/);
+    expect(newsType(entry, rubric).label).toBe("Actualité");
+    expect(newsType({ ...entry, data: { contentType: "feature" } }, rubric).label).toBe("Dossier");
+    expect(newsFeedTitle("Le Fil Belfoot : le mercato s’anime")).toBe("le mercato s’anime");
+  });
+
   it("traduit une heure de publication belge et refuse un créneau inexistant", () => {
     expect(newsTimeInBrussels("2026-12-14", "10:59")).toBe("2026-12-14T09:59:00.000Z");
     expect(newsTimeInBrussels("2026-07-14", "10:59")).toBe("2026-07-14T08:59:00.000Z");

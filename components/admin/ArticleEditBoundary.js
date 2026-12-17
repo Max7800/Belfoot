@@ -45,7 +45,7 @@ export default function ArticleEditBoundary({ entry, rubrics, children }) {
     <h2 className="text-xl font-black">Modifier cet article</h2><p className="text-sm text-muted">Les changements seront visibles après enregistrement.</p>
     <label className="block text-sm font-semibold">Titre<input value={form.title || ""} onChange={(e) => set("title", e.target.value)} className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>
     <label className="block text-sm font-semibold">Accroche<textarea value={form.excerpt || ""} onChange={(e) => set("excerpt", e.target.value)} rows={3} className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>
-    <ArticleClassificationFields entry={form} rubrics={rubrics} onChange={setData} />
+    <ArticleClassificationFields entry={form} rubrics={rubrics} onChange={setData} onCoverChange={(value) => set("cover_url", value)} />
     <ArticleHomeTopic value={form.category} onChange={(value) => set("category", value)} />
     <label className="block text-sm font-semibold">Tags, séparés par des virgules<input value={Array.isArray(form.data?.tags) ? form.data.tags.join(", ") : (form.data?.tags || "")} onChange={(e) => setData("tags", e.target.value)} placeholder="Saint-Trond, Europa League…" className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>
     <label className="block text-sm font-semibold">Titre SEO<input value={form.seo?.title || ""} onChange={(e) => setSeo("title", e.target.value)} placeholder="Par défaut : titre de l’article" className="mt-1 w-full rounded border border-line/20 bg-bg p-2" /></label>
