@@ -9,6 +9,7 @@ const PAGE_SIZE = 24;
 
 export default function NewsArchive({ entries, settings, rubricId, tag, page, unavailable }) {
   const rubric = settings.rubrics.find(({ id }) => id === rubricId);
+  const rubricCover = safeImageUrl(rubric?.coverUrl);
   const titleTag = tag && entries.flatMap((entry) => newsTags(entry.data?.tags)).find((label) => slugify(label) === tag);
   const filtered = entries.filter((entry) => (!rubricId || newsRubric(entry, settings.rubrics)?.id === rubricId)
     && (!tag || newsTags(entry.data?.tags).some((label) => slugify(label) === tag)));
@@ -24,6 +25,8 @@ export default function NewsArchive({ entries, settings, rubricId, tag, page, un
   return <section aria-labelledby="archive-title">
     {(rubricId || tag) && <Link href="/actus" className="mb-2 inline-flex items-center gap-1 text-sm font-bold text-muted hover:text-content"><ArrowLeft aria-hidden size={14} /> Toutes les actus</Link>}
     <h1 id="archive-title" className="mb-4 text-3xl font-black">{rubric?.label || (tag ? titleTag || tag : "Actualités")}</h1>
+    {rubric?.description && <p className="mb-5 max-w-3xl text-muted">{rubric.description}</p>}
+    {rubricCover && <img src={rubricCover} alt="" decoding="async" className="mb-6 aspect-[5/2] w-full max-w-3xl rounded-xl object-contain" />}
     {!rubricId && !tag && <nav aria-label="Rubriques rédactionnelles" className="mb-5 flex flex-wrap gap-2">
       {settings.rubrics.map(({ id, label }) => <Link key={id} href={newsArchivePath("rubrique", id)} prefetch={false} className="rounded-full border border-line/15 px-3 py-1 text-sm font-bold text-muted hover:border-accent/40 hover:text-content">{label}</Link>)}
     </nav>}

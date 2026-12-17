@@ -29,9 +29,12 @@ export async function generateMetadata({ params, searchParams }) {
   if (c?.key === "news") {
     const { rubricId, tag, page } = newsFilters(await searchParams);
     const settings = rubricId ? await loadEditorialSettings() : null;
-    const label = settings?.rubrics.find(({ id }) => id === rubricId)?.label;
+    const rubric = settings?.rubrics.find(({ id }) => id === rubricId);
+    const label = rubric?.label;
     const path = label ? newsArchivePath("rubrique", rubricId) : tag ? newsArchivePath("tag", tag) : c.route;
-    return buildMetadata({ title: label || (tag ? `Actualités · ${tag.replaceAll("-", " ")}` : c.label), path: page > 1 ? `${path}${path.includes("?") ? "&" : "?"}page=${page}` : path });
+    return buildMetadata({ title: label || (tag ? `Actualités · ${tag.replaceAll("-", " ")}` : c.label),
+      description: rubric?.description, image: rubric?.coverUrl,
+      path: page > 1 ? `${path}${path.includes("?") ? "&" : "?"}page=${page}` : path });
   }
   return buildMetadata({ title: c?.label || "Contenu", path: c?.route });
 }

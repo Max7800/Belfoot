@@ -119,7 +119,9 @@ export default function CollectionManager({ collectionKey }) {
             const input = <FieldInput key={key} field={field} scope={col.key} uploadScope={editorialOnly ? "contributions" : "admin"} value={getVal(editing, key)} onChange={(value) => setEditing((entry) => setVal(entry, key, value))} />;
             return collectionKey === "news" && key === "title" ? <div key={key} className="space-y-3">
               {input}
-              <ArticleClassificationFields entry={editing} rubrics={rubrics} onChange={(name, value) => setEditing((entry) => setVal(entry, name, value))} />
+              <ArticleClassificationFields entry={editing} rubrics={rubrics}
+                onChange={(name, value) => setEditing((entry) => setVal(entry, name, value))}
+                onCoverChange={(value) => setEditing((entry) => setVal(entry, "cover", value))} />
             </div> : input;
           })}
           {collectionKey === "news" && <>

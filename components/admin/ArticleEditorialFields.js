@@ -31,8 +31,14 @@ function Focal({ title, value, onChange, image, fit, onFitChange }) {
   </fieldset>;
 }
 
-export function ArticleClassificationFields({ entry, onChange, rubrics = DEFAULT_RUBRICS }) {
+export function ArticleClassificationFields({ entry, onChange, onCoverChange, rubrics = DEFAULT_RUBRICS }) {
   const rubric = newsRubric(entry, rubrics);
+  function chooseRubric(id) {
+    const selected = rubrics.find((option) => option.id === id);
+    onChange("rubric", id);
+    if (!entry.data?.contentType && selected?.defaultType) onChange("contentType", selected.defaultType);
+    if (!entry.cover_url && selected?.coverUrl) onCoverChange?.(selected.coverUrl);
+  }
   return <div className="grid gap-2 sm:grid-cols-2">
       <label className="text-xs font-bold text-muted">Type de contenu
         <select className={FIELD} value={newsType(entry, rubric).value} onChange={(event) => onChange("contentType", event.target.value)}>
@@ -40,10 +46,11 @@ export function ArticleClassificationFields({ entry, onChange, rubrics = DEFAULT
         </select>
       </label>
       <label className="text-xs font-bold text-muted">Rubrique récurrente
-        <select className={FIELD} value={rubric?.id || ""} onChange={(event) => onChange("rubric", event.target.value)}>
+        <select className={FIELD} value={rubric?.id || ""} onChange={(event) => chooseRubric(event.target.value)}>
           <option value="">Aucune</option>
           {rubrics.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
         </select>
+        {rubric?.cadence && <span className="mt-1 block font-normal">{rubric.cadence}</span>}
       </label>
     </div>;
 }
