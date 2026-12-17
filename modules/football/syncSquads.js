@@ -4,6 +4,7 @@ import { loadCompetitionSeasonClubIds } from "./seasonClubs";
 import { birthExtPatch, providerIdentityPatch } from "@/lib/playerIdentity";
 import { playerSnapshotPatch } from "@/lib/playerSnapshot";
 import { isNationalTeam } from "./nationalClassification";
+import { JPL_HISTORY_TARGET } from "@/lib/divisionHistoryTargets";
 import { europeanSquadCoverageSince } from "./europeDetailScope";
 
 async function mapWithConcurrency(items, limit, worker) {
@@ -177,9 +178,14 @@ export async function syncSquads(db, competition, ctx = {}) {
     await ctx.saveClubCheckpoint?.(clubIndex + 1);
     processedClubs++;
   }
+  const complete = endClubIndex >= orderedClubs.length;
+  if (complete && currentSeason && seasonRow && competition.provider === "apifootball" && String(competition.external_id) === JPL_HISTORY_TARGET.externalId) {
+    const { error } = await db.rpc("reconcile_pro_league_season_stats", { target_season_id: seasonRow.id });
+    if (error) throw new Error(`${competition.name}: réconciliation des statistiques : ${error.message}`);
+  }
   return {
     detail: `${competition.name}: ${n} joueurs (+ stats saison) · clubs ${endClubIndex}/${orderedClubs.length}${nationalTeamsSkipped ? ` · ${nationalTeamsSkipped} sélection(s) : aucune affectation de club` : ""}`,
-    complete: endClubIndex >= orderedClubs.length,
+    complete,
     progress: { current: endClubIndex, total: orderedClubs.length, unit: "clubs" },
   };
 }
