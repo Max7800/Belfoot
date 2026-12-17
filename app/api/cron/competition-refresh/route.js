@@ -446,8 +446,9 @@ export async function GET(request) {
       const state = detailState[competition.id] || {};
       const doneAt = Date.parse(state.doneAt || "") || 0;
       // À jour : on ne repasse qu'après un nouveau match terminé.
-      const known = new Set(state.seenFinishedIds || []);
+      const known = new Set(state.cycleFinishedIds || state.seenFinishedIds || []);
       const hasUnseenMatch = (finishedIds[competition.id] || []).some((id) => !known.has(id));
+      if (state.seasonId === seasonOf[competition.id].id && Date.parse(state.retryAfter) > now.getTime() && !hasUnseenMatch) continue;
       if (state.seasonId === seasonOf[competition.id].id && state.relinkVersion === DETAIL_RELINK_VERSION && doneAt && !state.cycleFinishedIds && !hasUnseenMatch) continue;
       try { await assertImportTargetAllowed(db, "football.lineups", { competitionId: competition.id, season: seasonOf[competition.id].label }, JOB_CATALOG["football.lineups"]); }
       catch { continue; }
@@ -458,6 +459,7 @@ export async function GET(request) {
       const competition = detailCandidates.shift();
       const ctx = { db, competitionId: competition.id, season: seasonOf[competition.id].label, drain: true, apifootballKey: process.env.APIFOOTBALL_KEY };
       let complete = false;
+      let retryAfter = null;
       let detailStage = "compositions";
       try {
         // matchCap : le préflight estime le coût sur ce plafond (3 matchs par défaut,
@@ -469,6 +471,7 @@ export async function GET(request) {
         const events = await runJob("football.events", { ...ctx, matchCap: EVENTS_PER_STEP, eventsCap: EVENTS_PER_STEP, requestLimit: EVENTS_PER_STEP + 1 });
         detailTimings.push({ competition: competition.name, lineupsMs, eventsMs: Date.now() - stepStart - lineupsMs });
         complete = [lineups, events].every((result) => typeof result !== "object" || result.complete !== false);
+        if (events?.complete !== false) retryAfter = lineups?.meta?.retryAfter || null;
         details.push({ competition: competition.name, ok: true, complete });
       } catch (error) {
         const message = safeDetailError(error);
@@ -477,10 +480,11 @@ export async function GET(request) {
       }
       const previous = detailState[competition.id] || {};
       const sameSeason = previous.seasonId === seasonOf[competition.id].id;
-      const cycleFinishedIds = sameSeason && previous.cycleFinishedIds ? previous.cycleFinishedIds : (finishedIds[competition.id] || []);
-      detailState[competition.id] = { seasonId: seasonOf[competition.id].id, attemptAt: now.toISOString(), doneAt: complete ? now.toISOString() : sameSeason ? previous.doneAt || null : null, relinkVersion: complete ? DETAIL_RELINK_VERSION : sameSeason ? previous.relinkVersion || null : null, seenFinishedIds: complete ? cycleFinishedIds : sameSeason ? previous.seenFinishedIds || [] : [], ...(complete ? {} : { cycleFinishedIds }) };
+      const cycleFinishedIds = retryAfter ? (finishedIds[competition.id] || [])
+        : sameSeason && previous.cycleFinishedIds ? previous.cycleFinishedIds : (finishedIds[competition.id] || []);
+      detailState[competition.id] = { seasonId: seasonOf[competition.id].id, attemptAt: now.toISOString(), doneAt: complete ? now.toISOString() : sameSeason ? previous.doneAt || null : null, relinkVersion: complete ? DETAIL_RELINK_VERSION : sameSeason ? previous.relinkVersion || null : null, seenFinishedIds: complete ? cycleFinishedIds : sameSeason ? previous.seenFinishedIds || [] : [], ...(complete ? {} : { cycleFinishedIds }), ...(retryAfter ? { retryAfter } : {}) };
       // Encore des matchs à détailler : la compétition repasse en fin de file.
-      if (!complete && details.at(-1).ok) detailCandidates.push(competition);
+      if (!complete && !retryAfter && details.at(-1).ok) detailCandidates.push(competition);
       await persistState();
     }
 

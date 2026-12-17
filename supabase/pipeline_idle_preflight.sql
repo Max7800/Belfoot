@@ -18,7 +18,8 @@ begin
             data->'football_challenger_history_enabled' = 'false'::jsonb)
           and not exists (select 1 from public.job_runs where status = 'running')
           and not exists (select 1 from public.pipeline_runs where status = 'running' or
-            (status = 'paused' and params->'auto_continue' = 'true'::jsonb))
+            (status = 'paused' and params->'auto_continue' = 'true'::jsonb
+              and coalesce((params->>'_not_before')::timestamptz <= now(), true)))
         ) into should_call;
         -- END PIPELINE PREFLIGHT
       exception when others then should_call := true;

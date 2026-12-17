@@ -206,7 +206,7 @@ export async function POST(request) {
         quotaRemaining = result.quotaRemaining ?? quotaRemaining;
         if (!result.complete) {
           const waitForLease = result.meta?.waitForLease === true;
-          const notBefore = waitForLease ? (result.meta?.retryAfter || new Date(Date.now() + 2 * 60000).toISOString()) : null;
+          const notBefore = result.meta?.retryAfter || (waitForLease ? new Date(Date.now() + 2 * 60000).toISOString() : null);
           const progress = result.progress?.total
             ? `${result.progress.current}/${result.progress.total} ${result.progress.unit || "éléments"}`
             : "checkpoint enregistré";
@@ -215,12 +215,12 @@ export async function POST(request) {
             next_step: index,
             request_count: used,
             quota_remaining: quotaRemaining,
-            detail: `Lot terminé : ${progress}. La suite peut être lancée automatiquement.`,
+            detail: notBefore && !waitForLease ? result.detail : `Lot terminé : ${progress}. La suite peut être lancée automatiquement.`,
             // Lot dans le budget : le passage automatique peut lancer la suite (cron pipeline-continue).
             params: { ...params, auto_continue: true, ...(notBefore ? { _not_before: notBefore } : {}) },
             finished_at: null,
           });
-          return Response.json({ ...publicRun(paused), continuationRequired: !waitForLease, progress: result.progress || null });
+          return Response.json({ ...publicRun(paused), continuationRequired: !notBefore, progress: result.progress || null });
         }
         if (params._resume?.[jobKey]) {
           const nextResume = { ...params._resume };

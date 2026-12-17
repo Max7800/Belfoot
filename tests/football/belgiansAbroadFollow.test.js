@@ -43,14 +43,18 @@ describe("suivi des Belges à l'étranger : cadence", () => {
 describe("suivi des Belges à l'étranger : un passage", () => {
   let calls;
   const fixture = (id, home, away, status, kickoff, extra = {}) => ({ external_id: id, home_ext: home, away_ext: away, home_name: `Club ${home}`, away_name: `Club ${away}`, home_logo: null, away_logo: null, home_score: status === "finished" ? 2 : null, away_score: status === "finished" ? 1 : null, status, minute: null, kickoff, round: "Regular Season - 10", ...extra });
+  const completeMatchStats = () => [
+    { team_ext: "194", player_ext: "1", player_name: "Belge", minutes: 90, rating: 7.6, goals: 1, starter: true, substitute: false },
+    { team_ext: "197", player_ext: "2", player_name: "Adversaire", minutes: 90, starter: true },
+    ...["194", "197"].flatMap((team) => Array.from({ length: 10 }, (_, index) => ({
+      team_ext: team, player_ext: `${team}${index}`, minutes: 90, starter: true,
+    }))),
+  ];
   const register = (overrides = {}) => registerProvider({
     key: "apifootball",
     async fetchMatches(competition, ctx) { calls.push(`fixtures:${competition.external_id}:${ctx.season}`); return [fixture("4999", "194", "201", "finished", "2026-10-01T18:00:00Z"), fixture("5004", "194", "201", "scheduled", "2026-11-20T18:00:00Z"), fixture("5001", "194", "197", "finished", "2026-10-27T18:00:00Z"), fixture("5002", "197", "201", "finished", "2026-10-27T16:00:00Z"), fixture("5003", "205", "194", "scheduled", "2026-11-01T14:30:00Z")]; },
     async fetchMatchLineups(match) { calls.push(`lineups:${match.external_id}`); return []; },
-    async fetchMatchPlayerStats(match) { calls.push(`players:${match.external_id}`); return [
-        { team_ext: "194", player_ext: "1", player_name: "Belge", minutes: 90, rating: 7.6, goals: 1, starter: true, substitute: false },
-        { team_ext: "197", player_ext: "2", player_name: "Adversaire", minutes: 90, starter: true },
-      ]; },
+    async fetchMatchPlayerStats(match) { calls.push(`players:${match.external_id}`); return completeMatchStats(); },
     async fetchMatchTeamStats(match) { calls.push(`team:${match.external_id}`); return []; },
     async fetchEvents(match) {
       calls.push(`events:${match.external_id}`);
@@ -122,7 +126,7 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     let empty = true;
     register({ async fetchMatchPlayerStats(match) {
       calls.push(`players:${match.external_id}`);
-      return empty ? [] : [{ team_ext: "194", player_ext: "1", minutes: 90 }, { team_ext: "197", player_ext: "2", minutes: 90 }];
+      return empty ? [] : completeMatchStats();
     } });
     const db = seed();
     await followBelgiansAbroad(db, { now: NOW });

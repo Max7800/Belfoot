@@ -4,6 +4,7 @@ import { idMapByExternalIds, selectAllPages } from "./sync";
 import { isLeaseLost } from "@/lib/runLease";
 import { isEuropeanQualifyingPhase, needsEuropeanMatchDetails } from "./europeDetailScope";
 import { auditProLeagueMatchIdentity } from "./proLeagueIdentity";
+import { completePlayerStats, delayedPlayerStats, matchDetailRequests, playerStatsRetryAt } from "./matchDetailRequests";
 
 function coverageFlags(competition) {
   const fixtures = competition.ext?.coverage?.fixtures || {};
@@ -70,7 +71,7 @@ export async function syncLineups(db, competition, ctx = {}) {
     providerAttempts: Number(ctx.providerAttempts) || 1,
   };
   let candidateQuery = db.from("matches")
-    .select("id,external_id,competition_id,status,kickoff,phase,home_club_id,away_club_id,lineups_synced_at,player_stats_synced_at,team_stats_synced_at")
+    .select("id,external_id,competition_id,status,kickoff,phase,home_club_id,away_club_id,provider_status:ext->>status_short,lineups_synced_at,player_stats_synced_at,player_stats_retry_at,team_stats_synced_at")
     .eq("competition_id", competition.id)
     .eq("season_id", season.id)
     .in("status", ctx.drain ? ["finished"] : ["finished", "live"])
@@ -165,12 +166,16 @@ export async function syncLineups(db, competition, ctx = {}) {
   // Reprendre sans appel fournisseur, jusqu'à épuisement ; si rien n'a pu être
   // relié, arrêter pour éviter une boucle infinie sur des données invalides.
   const moreRelinks = (unresolvedRows || []).length === 20 && relinked > 0;
-  const eligible = (candidates || []).filter((match) => match.status === "live"
-    || (canLineups && !match.lineups_synced_at)
-    || (canStats && !match.player_stats_synced_at)
-    || (canTeamStats && !match.team_stats_synced_at));
+  const nowMs = Date.now();
+  const covered = { lineups: canLineups, playerStats: canStats, teamStats: canTeamStats };
+  const requestPlan = (match) => matchDetailRequests(match, covered, nowMs, { forcePlayerStats: !!ctx.onlyMatchId });
+  const eligible = candidates.filter((match) => Object.values(requestPlan(match)).some(Boolean));
+  const deferred = new Map(candidates.flatMap((match) => {
+    const retryAt = delayedPlayerStats(match, covered, nowMs);
+    return retryAt && !ctx.onlyMatchId ? [[match.id, retryAt]] : [];
+  }));
   const todo = eligible.slice(0, cap);
-  if (!todo.length) {
+  if (!todo.length && !deferred.size) {
     const detail = `${competition.name}: compositions déjà à jour${relinked ? `, ${relinked} joueurs reliés` : ""}${materialized ? `, ${materialized} fiches historiques créées` : ""}`;
     return ctx.drain ? { detail, complete: !moreRelinks, progress: { current: 0, total: 0, unit: "matchs détaillés" } } : detail;
   }
@@ -180,9 +185,7 @@ export async function syncLineups(db, competition, ctx = {}) {
   let collectiveStats = 0;
   let identityConflicts = 0;
   for (const match of todo) {
-    const fetchLineups = canLineups && (match.status === "live" || !match.lineups_synced_at);
-    const fetchStats = canStats && (match.status === "live" || !match.player_stats_synced_at);
-    const fetchTeamStats = canTeamStats && (match.status === "live" || !match.team_stats_synced_at);
+    const { lineups: fetchLineups, playerStats: fetchStats, teamStats: fetchTeamStats } = requestPlan(match);
     const results = await Promise.allSettled([
       fetchLineups ? provider.fetchMatchLineups({ external_id: match.external_id }, providerCtx) : Promise.resolve([]),
       fetchStats ? provider.fetchMatchPlayerStats({ external_id: match.external_id }, providerCtx) : Promise.resolve([]),
@@ -193,18 +196,24 @@ export async function syncLineups(db, competition, ctx = {}) {
     if (leaseLost) throw leaseLost.reason;
     const [lineupResult, playerResult, teamResult] = results;
     const lineups = lineupResult.status === "fulfilled" ? lineupResult.value : [];
-    const stats = playerResult.status === "fulfilled" ? playerResult.value : [];
+    const reportedStats = playerResult.status === "fulfilled" ? playerResult.value : [];
     const teamStats = teamResult.status === "fulfilled" ? teamResult.value : [];
     const now = new Date().toISOString();
     // Correspondances limitées aux équipes et joueurs de CE match.
-    const matchPlayerExternalIds = [...lineups.flatMap((team) => (team.players || []).map((row) => row.player_ext)), ...stats.map((row) => row.player_ext)];
+    const matchPlayerExternalIds = [...lineups.flatMap((team) => (team.players || []).map((row) => row.player_ext)), ...reportedStats.map((row) => row.player_ext)];
     const [clubMap, matchPlayerMap] = await Promise.all([
-      idMapByExternalIds(db, "clubs", competition.provider, [...lineups, ...stats, ...teamStats].map((row) => row.team_ext)),
+      idMapByExternalIds(db, "clubs", competition.provider, [...lineups, ...reportedStats, ...teamStats].map((row) => row.team_ext)),
       idMapByExternalIds(db, "players", competition.provider, matchPlayerExternalIds),
     ]);
-    const statsClubs = new Set(stats.filter((row) => row.player_ext && Number(row.minutes) > 0)
-      .map((row) => clubMap[row.team_ext]).filter(Boolean));
-    const statsAvailable = !ctx.onlyMatchId || (statsClubs.has(match.home_club_id) && statsClubs.has(match.away_club_id));
+    const verifyStats = match.status === "finished" && competition.provider === "apifootball";
+    const statsAvailable = verifyStats || ctx.onlyMatchId
+      ? completePlayerStats(reportedStats, clubMap, match, verifyStats ? 11 : 1)
+      : true;
+    // Une réponse individuelle incomplète peut contenir des zéros provisoires.
+    // Les compositions et statistiques collectives restent importables séparément.
+    const stats = verifyStats ? (statsAvailable ? reportedStats.filter((row) => (
+      [match.home_club_id, match.away_club_id].includes(clubMap[row.team_ext])
+    )) : []) : reportedStats;
     const { data: lockedLineups, error: lockedLineupsError } = await db.from("match_lineups").select("club_id").eq("match_id", match.id).eq("locked", true);
     if (lockedLineupsError) throw lockedLineupsError;
     const lockedClubIds = new Set((lockedLineups || []).map((row) => row.club_id));
@@ -345,7 +354,17 @@ export async function syncLineups(db, competition, ctx = {}) {
     if (match.status === "finished") {
       const syncState = {};
       if (fetchLineups && lineupResult.status === "fulfilled" && (!ctx.onlyMatchId || lineups.length > 0)) syncState.lineups_synced_at = now;
-      if (fetchStats && playerResult.status === "fulfilled" && statsAvailable) syncState.player_stats_synced_at = now;
+      if (fetchStats && playerResult.status === "fulfilled") {
+        if (statsAvailable) {
+          syncState.player_stats_synced_at = now;
+          if (match.player_stats_retry_at) syncState.player_stats_retry_at = null;
+          deferred.delete(match.id);
+        } else if (verifyStats && !ctx.onlyMatchId) {
+          const retryAt = playerStatsRetryAt(match, Date.parse(now));
+          syncState.player_stats_retry_at = retryAt;
+          deferred.set(match.id, retryAt);
+        }
+      }
       if (fetchTeamStats && teamResult.status === "fulfilled") syncState.team_stats_synced_at = now;
       if (Object.keys(syncState).length) {
         const { error: syncStateError } = await db.from("matches").update(syncState).eq("id", match.id);
@@ -358,14 +377,19 @@ export async function syncLineups(db, competition, ctx = {}) {
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   }
-  const detail = `${competition.name}: ${todo.length} matchs, ${teams} formations, ${players} joueurs, ${collectiveStats} lignes collectives${relinked ? `, ${relinked} reliés` : ""}${materialized ? `, ${materialized} fiches historiques créées` : ""}${identityConflicts ? ` · ${identityConflicts} identité(s) à vérifier` : ""}`;
+  const detail = `${competition.name}: ${todo.length} matchs, ${teams} formations, ${players} joueurs, ${collectiveStats} lignes collectives${relinked ? `, ${relinked} reliés` : ""}${materialized ? `, ${materialized} fiches historiques créées` : ""}${identityConflicts ? ` · ${identityConflicts} identité(s) à vérifier` : ""}${deferred.size ? ` · ${deferred.size} feuille(s) individuelle(s) en attente du fournisseur` : ""}`;
   if (!ctx.drain) return detail;
-  const total = Number(ctx.resumeState?.total) || eligible.length;
   const remaining = Math.max(0, eligible.length - todo.length);
+  const pending = new Set([...eligible.slice(todo.length).map((match) => match.id), ...deferred.keys()]).size;
+  const total = Math.max(Number(ctx.resumeState?.total) || 0, pending, eligible.length);
+  const retryAfter = !remaining && !moreRelinks && deferred.size
+    ? new Date(Math.min(...Array.from(deferred.values(), (value) => Date.parse(value)))).toISOString()
+    : null;
   await ctx.saveCheckpoint?.({ total });
   return {
-    detail: `${detail} · ${remaining} match(s) restant(s)`,
-    complete: remaining === 0 && !moreRelinks,
-    progress: { current: Math.max(0, total - remaining), total, unit: "matchs détaillés" },
+    detail: `${detail} · ${pending} match(s) restant(s)`,
+    complete: pending === 0 && !moreRelinks,
+    progress: { current: total - pending, total, unit: "matchs détaillés" },
+    ...(retryAfter ? { meta: { retryAfter } } : {}),
   };
 }
