@@ -37,17 +37,17 @@ export default function NewsArchive({ entries, settings, rubricId, tag, page, un
         const series = newsRubric(entry, settings.rubrics);
         const type = newsType(entry, series);
         const published = newsPublication(entry.published_at);
-        const cover = safeImageUrl(entry.cover_url);
-        return <article key={entry.id} className="overflow-hidden rounded-xl border border-line/10 bg-surface transition hover:border-accent/40">
-          <Link href={articlePath(entry.slug)} prefetch={false} className="block h-full">
-            {cover && <img src={cover} alt="" loading="lazy" decoding="async" className="aspect-[16/9] w-full object-cover" />}
-            <div className="p-4">
+        const cover = safeImageUrl(entry.cover_url) || safeImageUrl(series?.coverUrl);
+        return <article key={entry.id} className="min-w-0 overflow-hidden rounded-xl border border-line/10 bg-surface transition hover:border-accent/40 focus-within:border-accent/60">
+          <Link href={articlePath(entry.slug)} prefetch={false} className="flex h-full flex-col focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-accent">
+            {cover && <img src={cover} alt="" loading="lazy" decoding="async" className="aspect-[5/2] w-full border-b border-line/10 bg-bg object-contain" />}
+            <div className={cover ? "p-4" : "flex flex-1 flex-col justify-center border-l-2 border-accent/35 p-4 sm:p-5"}>
               <p className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted">
                 <span className="font-bold text-accent">{series?.label || entry.category || type.label}</span>
                 {published && <time dateTime={published.dateTime}>{published.label}</time>}
               </p>
-              <h2 className="mt-1 break-words font-bold">{entry.title}</h2>
-              {entry.excerpt && <p className="mt-1 line-clamp-2 text-sm text-muted">{entry.excerpt}</p>}
+              <h2 className={`mt-1 break-words font-bold leading-snug ${cover ? "" : "text-lg"}`}>{entry.title}</h2>
+              {entry.excerpt && <p className={`mt-1 text-sm text-muted ${cover ? "line-clamp-2" : "line-clamp-3"}`}>{entry.excerpt}</p>}
             </div>
           </Link>
         </article>;
