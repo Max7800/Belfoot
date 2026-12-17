@@ -157,6 +157,12 @@ describe("articles, partage et données structurées", () => {
     expect(metadata.twitter.card).toBe("summary");
   });
 
+  it("conserve un titre SEO déjà signé sans ajouter Belfoot une seconde fois", () => {
+    const branded = `${entry.seo.title} | Belfoot`;
+    expect(newsSeo({ ...entry, seo: { title: branded } }).metadata.title).toEqual({ absolute: branded });
+    expect(newsSeo(entry).metadata.title).toBe(entry.seo.title);
+  });
+
   it("échappe les caractères HTML dans le JSON-LD sans altérer la valeur lue", () => {
     const { structured } = newsSeo({ ...entry, title: "Un titre </script> & la suite" });
     const html = renderToString(createElement(StructuredData, { value: structured }));
