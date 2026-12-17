@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
+import { orderLiveMatches } from "@/lib/liveMatchPriority";
 import { DAYS_AHEAD, DAYS_BACK, dayStrip, dayWindow, defaultDay, localDayKey, matchesByDay } from "@/lib/liveDays";
 
 // Page Direct (28/10/2026) : vide après minuit, matchs de la veille inaccessibles.
@@ -56,10 +57,11 @@ describe("composant : branchements", () => {
   it("faits en temps réel : rechargement seulement pour un match affiché", () => {
     expect(component).toContain("if (loadedIds.current.has(payload.new?.match_id || payload.old?.match_id)) refresh.schedule();");
   });
-  it("mise en avant : la Belgique, et les clubs de Belges suivis hors des compétitions belges", () => {
-    expect(component).toContain("if (isBelgiumTeam(clubs[match.home_club_id])) return \"home\";");
-    expect(component).toContain("if (competitionMap[match.competition_id]?.competition_scope === \"belgique\") return null;");
-    expect(component).toContain("const highlighted = useCallback((match) => Boolean(followedSide(match)), [followedSide]);");
+  it("charge le pays des clubs, trie avant le filtre et marque le club belge dans sa ligne", () => {
+    expect(component).toContain("country:ext->>country");
+    expect(component).toContain('orderLiveMatches(view === "live" ? live : byDay[view] || [], competitionMap, clubs, followedClubs)');
+    expect(component).toContain(".filter(({ highlighted }) => !belgiansOnly || highlighted)");
+    expect(component).toContain('aria-label="Club belge"');
   });
   it("une ligne par équipe, score à droite ; compétitions sur deux colonnes en bureau", () => {
     expect(component).toContain("<TeamLine club={clubs[match.home_club_id]}");
@@ -68,5 +70,42 @@ describe("composant : branchements", () => {
   it("titre unique sur la page", () => {
     expect(fs.readFileSync("app/direct/page.js", "utf8")).toContain("Scores en direct</h1>");
     expect(component).not.toContain("Match Center");
+  });
+});
+
+describe("priorité des clubs belges dans le direct", () => {
+  const competitions = {
+    c1: { name: "Ligue des champions" },
+    c3: { name: "Ligue Europa", competition_scope: "europe" },
+    c4: { name: "Ligue Conférence", competition_scope: "europe" },
+    jpl: { competition_scope: "belgique" },
+    selections: { competition_scope: "international" },
+  };
+  const clubs = {
+    gent: { country: "Belgium" },
+    stvv: { ext: { country: "Belgique" } },
+    lugano: { country: "Switzerland" },
+    brann: { country: "Norway" },
+    belgium: { name: "België", country: "Belgium", team_type: "national" },
+  };
+  const match = (id, competition_id, home_club_id, away_club_id, hour) => ({
+    id, competition_id, home_club_id, away_club_id, kickoff: `2026-12-17T${hour}:00:00Z`,
+  });
+
+  it.each(["c1", "c3", "c4"])("remonte les deux clubs belges de %s devant les clubs étrangers, même suivis", (cup) => {
+    const matches = [match("foreign", cup, "brann", "lugano", 17), match("home", cup, "gent", "brann", 20), match("away", cup, "lugano", "stvv", 19)];
+    const rows = orderLiveMatches(matches, competitions, clubs, new Set(["brann"]));
+    expect(rows.map(({ match: fixture }) => fixture.id)).toEqual(["away", "home", "foreign"]);
+    expect(rows.slice(0, 2).every(({ highlighted, belgianClubMatch }) => highlighted && belgianClubMatch)).toBe(true);
+    expect(rows[2]).toMatchObject({ highlighted: true, belgianClubMatch: false });
+    expect(matches[0].id).toBe("foreign");
+  });
+
+  it("garde la mise en avant de la sélection et la chronologie des matchs belges hors d'Europe", () => {
+    const matches = [match("late", "jpl", "gent", "stvv", 20), match("selection", "selections", "belgium", "lugano", 21), match("early", "jpl", "stvv", "gent", 18)];
+    const rows = orderLiveMatches(matches, competitions, clubs, new Set(["gent"]));
+    expect(rows.map(({ match: fixture, highlighted, belgianClubMatch }) => [fixture.id, highlighted, belgianClubMatch])).toEqual([
+      ["selection", true, false], ["early", false, false], ["late", false, false],
+    ]);
   });
 });

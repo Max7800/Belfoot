@@ -6,8 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isMatchFinished, isMatchLive } from "@/lib/matchStatus";
 import { supabase } from "@/lib/supabaseClient";
 import { dayWindow, homeDefaultDay, localDayKey, matchesByDay, ribbonViewLabel } from "@/lib/liveDays";
+import { orderLiveMatches } from "@/lib/liveMatchPriority";
 import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
-import { ScoreRow, isBelgiumTeam } from "./ScoreLine";
+import { ScoreRow } from "./ScoreLine";
 
 // Bloc « Scores en direct » de l'accueil, refait le 30/10/2026 dans l'esprit de la
 // page Direct (avant : une grande carte vedette, une grille de 4 cartes et « +4
@@ -49,7 +50,7 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
     // Clubs absents des données de l'accueil (matchs hors de ses listes) : lus ici.
     const missing = [...new Set(merged.flatMap((match) => [match.home_club_id, match.away_club_id]).filter((id) => id && !knownClubsRef.current[id]))];
     if (missing.length) {
-      const { data } = await supabase.from("clubs").select("id,name,short_name,logo_url,team_type,national_followed,national_category").in("id", missing);
+      const { data } = await supabase.from("clubs").select("id,name,short_name,logo_url,team_type,national_followed,national_category,country:ext->>country").in("id", missing);
       setExtraClubs(Object.fromEntries((data || []).map((club) => [club.id, club])));
     }
     const liveIds = merged.filter(isMatchLive).map((match) => match.id);
@@ -76,16 +77,6 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
     return () => { refresh.stop(); document.removeEventListener("visibilitychange", visible); supabase.removeChannel(channel); };
   }, [competitions, load]);
 
-  // Camp suivi : la Belgique, sinon le club d'un Belge suivi hors des compétitions belges.
-  const followedSide = useCallback((match) => {
-    if (isBelgiumTeam(clubs[match.home_club_id])) return "home";
-    if (isBelgiumTeam(clubs[match.away_club_id])) return "away";
-    if (competitionMap[match.competition_id]?.competition_scope === "belgique") return null;
-    if (followed.has(match.home_club_id)) return "home";
-    if (followed.has(match.away_club_id)) return "away";
-    return null;
-  }, [clubs, competitionMap, followed]);
-
   const view = loading ? null : homeDefaultDay(matches, new Date());
   const days = matchesByDay(matches);
   const now = new Date();
@@ -99,7 +90,7 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
   const competitionIds = [...new Set(pool.map((match) => match.competition_id))];
   const selection = selectedCompetition === "all" || competitionIds.includes(selectedCompetition) ? selectedCompetition : "all";
   const filtered = selection === "all" ? pool : pool.filter((match) => match.competition_id === selection);
-  const shown = [...filtered].sort((a, b) => Number(Boolean(followedSide(b))) - Number(Boolean(followedSide(a))) || new Date(a.kickoff || 0) - new Date(b.kickoff || 0)).slice(0, maxMatches);
+  const shown = orderLiveMatches(filtered, competitionMap, clubs, followed).slice(0, maxMatches);
   const liveCount = live ? pool.length : 0;
   if (!loading && !shown.length && config.empty_mode === "hide") return null;
   const heading = config.label && config.label !== "Scores en direct" ? config.label : "Les matchs du jour";
@@ -126,8 +117,8 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
           {[{ id: "all", name: "Tous", count: pool.length }, ...competitionIds.map((id) => ({ id, name: competitionMap[id]?.name || "Compétition", count: pool.filter((match) => match.competition_id === id).length }))].map((item) => <button key={item.id} type="button" aria-pressed={selection === item.id} onClick={() => setSelectedCompetition(item.id)} className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold ${selection === item.id ? "border-accent/70 bg-accent/15 text-content" : "border-line/15 text-muted hover:text-content"}`}>{item.name} <span className="opacity-70">{item.count}</span></button>)}
         </div>}
         <ul aria-label="Liste des matchs" className="flex snap-x gap-2 overflow-x-auto overscroll-x-contain pb-2 lg:grid lg:snap-none lg:overflow-visible lg:pb-0">
-          {shown.map((match, index) => <li key={match.id} className={`w-[10.75rem] shrink-0 snap-start overflow-hidden rounded-xl border border-line/15 bg-bg/45 lg:w-auto ${index >= DESKTOP_MATCH_LIMIT ? "lg:hidden" : ""}`}>
-            <ScoreRow match={match} clubs={clubs} competition={competitionMap[match.competition_id] || { name: "Match" }} highlighted={Boolean(followedSide(match))} latestEvent={latestEvents[match.id]} ribbon />
+          {shown.map(({ match, highlighted, belgianClubMatch }, index) => <li key={match.id} className={`w-[10.75rem] shrink-0 snap-start overflow-hidden rounded-xl border border-line/15 bg-bg/45 lg:w-auto ${index >= DESKTOP_MATCH_LIMIT ? "lg:hidden" : ""}`}>
+            <ScoreRow match={match} clubs={clubs} competition={competitionMap[match.competition_id] || { name: "Match" }} highlighted={highlighted} belgianClubMatch={belgianClubMatch} latestEvent={latestEvents[match.id]} ribbon />
           </li>)}
         </ul>
       </div>
