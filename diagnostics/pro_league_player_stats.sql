@@ -18,7 +18,8 @@ with target as (
     s.player_stats_synced_at is not null and
     count(*) filter(where p.starter)=11 and
     count(*) filter(where p.minutes>0)>=11 as has_sheet,
-    count(*) filter(where (p.minutes>0 or p.starter) and p.player_id is null) as unidentified,
+    count(*) filter(where (p.minutes>0 or p.starter or (p.verified_goals>0 and p.verified_goal_source is not null))
+      and p.player_id is null) as unidentified,
     coalesce(sum(p.goals),0) as sheet_goals
   from match_sides s
   left join public.match_player_stats p on p.match_id=s.id and p.club_id=s.club_id and p.source='apifootball'
@@ -44,7 +45,8 @@ with target as (
   from fixtures_by_club s join goals_by_match g using(id)
   group by s.club_id
 ), appearances as (
-  select p.player_id,p.club_id,count(*) filter (where p.minutes>0 or p.starter) as appearances,
+  select p.player_id,p.club_id,count(*) filter (where p.minutes>0 or p.starter
+      or (p.verified_goals>0 and p.verified_goal_source is not null)) as appearances,
     sum(coalesce(p.goals,0)) as goals,sum(coalesce(p.assists,0)) as assists,
     sum(coalesce(p.minutes,0)) as minutes
   from season_matches m join public.match_player_stats p on p.match_id=m.id
