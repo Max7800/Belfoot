@@ -9,6 +9,9 @@ with target as (
   from public.matches m
   where exists (select 1 from target t where t.id=m.season_id and t.competition_id=m.competition_id)
     and status='finished'
+), confirmed_entries as materialized (
+  select entry.match_stat_id
+  from target t cross join lateral public.pro_league_confirmed_entries(t.id) entry
 ), match_sides as (
   select m.*, club_id
   from season_matches m
@@ -18,7 +21,8 @@ with target as (
     s.player_stats_synced_at is not null and
     count(*) filter(where p.starter)=11 and
     count(*) filter(where p.minutes>0)>=11 as has_sheet,
-    count(*) filter(where (p.minutes>0 or p.starter or (p.verified_goals>0 and p.verified_goal_source is not null))
+    count(*) filter(where (p.minutes>0 or p.starter or p.verified_entry_source is not null
+      or (p.verified_goals>0 and p.verified_goal_source is not null))
       and p.player_id is null) as unidentified,
     coalesce(sum(p.goals),0) as sheet_goals
   from match_sides s
@@ -46,12 +50,14 @@ with target as (
   group by s.club_id
 ), appearances as (
   select p.player_id,p.club_id,count(*) filter (where p.minutes>0 or p.starter
+      or e.match_stat_id is not null
       or (p.verified_goals>0 and p.verified_goal_source is not null)) as appearances,
     sum(coalesce(p.goals,0)) as goals,sum(coalesce(p.assists,0)) as assists,
     sum(coalesce(p.minutes,0)) as minutes
   from season_matches m join public.match_player_stats p on p.match_id=m.id
     and p.club_id in (m.home_club_id,m.away_club_id) and p.source='apifootball' and p.player_id is not null
     and p.identity_superseded_by is null
+  left join confirmed_entries e on e.match_stat_id=p.id
   group by p.player_id,p.club_id
 ), goal_events as (
   select e.player_id,e.club_id,count(*) as goals
