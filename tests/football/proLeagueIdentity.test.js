@@ -1,0 +1,161 @@
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+const key = (n) => `20000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const [league, otherLeague, season, otherSeason, home, away, alias, player, unrelated, wrongAlias, wrongPlayer] =
+  Array.from({ length: 11 }, (_, i) => key(i + 1));
+const [first, conflict, foreign, aliasOnly, unknown] = Array.from({ length: 5 }, (_, i) => key(20 + i));
+let db;
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create role service_role;
+    create function public.is_admin() returns boolean language sql as $$ select false $$;
+    create table competitions(id uuid primary key, provider text, external_id text);
+    create table seasons(id uuid primary key, competition_id uuid, label text default '2026-2027');
+    create table clubs(id uuid primary key, source text default 'apifootball', external_id text);
+    create table players(id uuid primary key, source text, external_id text, birth_date date);
+    create table matches(id uuid primary key, season_id uuid, competition_id uuid, home_club_id uuid, away_club_id uuid, source text,
+      external_id text, status text default 'finished', kickoff timestamptz, home_score integer, away_score integer,
+      events_synced_at timestamptz, player_stats_synced_at timestamptz, lineups_synced_at timestamptz);
+    create table match_lineups(match_id uuid, club_id uuid, source text, ext jsonb);
+    create table match_player_stats(
+      id uuid primary key default gen_random_uuid(), match_id uuid, club_id uuid, player_id uuid,
+      source text default 'apifootball', player_external_id text, player_name text,
+      number integer, position text, grid text, starter boolean default false, substitute boolean default true,
+      captain boolean default false, minutes integer, rating numeric, goals integer default 0,
+      assists integer default 0, saves integer default 0, goals_conceded integer,
+      yellow integer default 0, red integer default 0, ext jsonb default '{}', locked boolean default false,
+      synced_at timestamptz, unique (match_id, source, player_external_id)
+    );
+    create table match_events (
+      id uuid primary key default gen_random_uuid(), match_id uuid, club_id uuid, player_id uuid, source text,
+      provider_player_id text, provider_assist_id text, player_name text, assist_name text, type text, detail text, minute integer
+    );
+    create table player_season_stats(
+      id uuid primary key default gen_random_uuid(), season_id uuid, competition_id uuid, club_id uuid,
+      player_id uuid, source text default 'apifootball', locked boolean default false, assists integer default 0
+    );
+    alter table match_player_stats enable row level security;
+    alter table player_season_stats enable row level security;
+    create policy test_match_access on match_player_stats for all using (true) with check (true);
+    create policy test_season_access on player_season_stats for all using (true) with check (true);
+    grant select on match_player_stats,player_season_stats to anon, authenticated;
+    grant select on competitions,seasons,clubs,players,matches,match_lineups,match_player_stats,match_events,player_season_stats to service_role;
+    grant update on matches,match_player_stats,match_events,player_season_stats to service_role;
+    grant insert on match_player_stats,match_events,player_season_stats to service_role;
+    grant delete on match_player_stats,match_events to service_role;
+    create function public.reconcile_pro_league_season_stats(uuid) returns integer language sql as $$ select 0 $$;
+    insert into competitions values ('${league}','apifootball','144'), ('${otherLeague}','apifootball','145');
+    insert into seasons values ('${season}','${league}'), ('${otherSeason}','${otherLeague}');
+    insert into clubs values ('${home}'), ('${away}');
+    insert into players values
+      ('${alias}','apifootball','10',null), ('${player}','apifootball','20','2000-01-01'),
+      ('${unrelated}','apifootball','30',null), ('${wrongAlias}','apifootball','40','2001-01-01'),
+      ('${wrongPlayer}','apifootball','50','2003-01-01');
+    insert into matches values
+      ('${first}','${season}','${league}','${home}','${away}','apifootball'),
+      ('${conflict}','${season}','${league}','${home}','${away}','apifootball'),
+      ('${aliasOnly}','${season}','${league}','${home}','${away}','apifootball'),
+      ('${unknown}','${season}','${league}','${home}','${away}','apifootball'),
+      ('${foreign}','${otherSeason}','${otherLeague}','${home}','${away}','apifootball');
+  `);
+  const migration = new URL("../../supabase/migrations/20261217182126_verified_league_player_identity.sql", import.meta.url);
+  await db.exec(await readFile(migration, "utf8"));
+  const repair = new URL("../../supabase/migrations/20261217182137_reconcile_verified_league_player_aliases.sql", import.meta.url);
+  await db.exec(await readFile(repair, "utf8"));
+  const audit = new URL("../../supabase/migrations/20261217182429_audit_pro_league_match_identity.sql", import.meta.url);
+  await db.exec(await readFile(audit, "utf8"));
+  await db.exec(`
+    insert into pro_league_player_aliases(season_id,club_id,alias_id,canonical_id,evidence_url) values
+      ('${season}','${home}','${alias}','${player}','https://example.com/team'),
+      ('${season}','${home}','${wrongAlias}','${wrongPlayer}','https://example.com/team');
+    insert into match_player_stats(match_id,club_id,player_id,player_external_id,grid,starter,minutes,goals,assists,locked) values
+      ('${first}','${home}','${alias}','10','3:2',true,68,1,1,false),
+      ('${first}','${home}','${player}','20',null,false,null,0,0,false),
+      ('${first}','${home}','${wrongAlias}','40','3:1',true,69,0,0,false),
+      ('${conflict}','${home}','${alias}','10','3:2',true,68,1,1,false),
+      ('${conflict}','${home}','${player}','20',null,false,90,2,0,false),
+      ('${aliasOnly}','${home}','${alias}','10',null,false,12,0,0,false),
+      ('${foreign}','${home}','${alias}','10',null,false,90,1,0,false);
+    insert into match_events(match_id,club_id,player_id,source,provider_player_id) values
+      ('${first}','${home}','${alias}','apifootball','10'),
+      ('${first}','${home}','${alias}','manual',null),
+      ('${first}','${away}','${alias}','apifootball','10');
+    insert into player_season_stats(season_id,competition_id,club_id,player_id,assists,verified_match_assists) values
+      ('${season}','${league}','${home}','${player}',0,1);
+  `);
+}, 15000);
+afterAll(async () => db?.close());
+
+it("répare un doublon confirmé sans perdre les minutes, les événements ou les preuves brutes", async () => {
+  const fix = (id) => db.query("select * from public.normalize_pro_league_match_identity($1)", [id]);
+  await db.exec("set role anon");
+  await expect(fix(first)).rejects.toThrow(/permission denied/);
+  await db.exec("reset role; set role service_role");
+  expect((await fix(first)).rows).toEqual([{ resolved: 1, conflicts: 0 }]);
+  await db.exec("reset role; set role anon");
+  const players = await db.query("select player_id, player_external_id, minutes, goals, assists, grid, starter from match_player_stats where match_id=$1 order by player_external_id", [first]);
+  expect(players.rows).toEqual([
+    { player_id: player, player_external_id: "20", minutes: 68, goals: 1, assists: 1, grid: "3:2", starter: true },
+    { player_id: wrongAlias, player_external_id: "40", minutes: 69, goals: 0, assists: 0, grid: "3:1", starter: true },
+  ]);
+  await db.exec("reset role; set role service_role");
+  const sourceRow = await db.query("select identity_superseded_by from match_player_stats where match_id=$1 and player_external_id='10'", [first]);
+  expect(sourceRow.rows).toEqual([{ identity_superseded_by: player }]);
+  const events = await db.query("select player_id, provider_player_id from match_events where match_id=$1 and club_id=$2 and source='apifootball'", [first, home]);
+  expect(events.rows).toEqual([{ player_id: player, provider_player_id: "10" }]);
+  const unchanged = await db.query("select distinct player_id from match_events where match_id=$1 and (club_id<>$2 or source='manual')", [first, home]);
+  expect(unchanged.rows).toEqual([{ player_id: alias }]);
+  expect((await fix(first)).rows).toEqual([{ resolved: 0, conflicts: 0 }]);
+  expect((await fix(conflict)).rows).toEqual([{ resolved: 0, conflicts: 1 }]);
+  expect((await fix(foreign)).rows).toEqual([{ resolved: 0, conflicts: 0 }]);
+  expect((await fix(aliasOnly)).rows).toEqual([{ resolved: 1, conflicts: 0 }]);
+  const archived = await db.query("select count(*)::integer as count from pro_league_identity_archive where relation='match_player_stats'");
+  expect(archived.rows).toEqual([{ count: 3 }]);
+});
+
+it("archive une nouvelle ligne de saison en double et maintient une passe confirmée", async () => {
+  await db.exec("reset role; set role service_role");
+  const duplicate = await db.query(`
+    insert into player_season_stats(season_id,competition_id,club_id,player_id,assists)
+    values ($1,$2,$3,$4,3) returning identity_superseded_by`, [season, league, home, alias]);
+  expect(duplicate.rows).toEqual([{ identity_superseded_by: player }]);
+  await db.exec("reset role; set role anon");
+  expect((await db.query("select assists from player_season_stats where player_id=$1", [alias])).rows).toEqual([]);
+  await db.exec("reset role; set role service_role");
+  const data = await db.query("select snapshot->>'player_id' as id from pro_league_identity_archive where relation='player_season_stats'");
+  expect(data.rows).toEqual([{ id: alias }]);
+  await db.query("update player_season_stats set assists=0 where player_id=$1", [player]);
+  expect((await db.query("select assists from player_season_stats where player_id=$1", [player])).rows).toEqual([{ assists: 1 }]);
+  await db.query("update player_season_stats set assists=0, locked=true where player_id=$1", [player]);
+  expect((await db.query("select assists from player_season_stats where player_id=$1", [player])).rows).toEqual([{ assists: 0 }]);
+});
+
+it("rattache l’événement dès son import en conservant l’identifiant brut et les événements manuels", async () => {
+  await db.query("insert into match_events(match_id,club_id,player_id,source,provider_player_id,minute) values ($1,$2,$3,'apifootball','10',70)", [first, home, alias]);
+  const events = await db.query("select player_id, provider_player_id, source from match_events where match_id=$1 and (minute=70 or source='manual') order by source", [first]);
+  expect(events.rows).toEqual([
+    { player_id: player, provider_player_id: "10", source: "apifootball" },
+    { player_id: alias, provider_player_id: null, source: "manual" },
+  ]);
+});
+
+it("signale un nouveau conflit de maillot sans fusionner les fiches", async () => {
+  await db.exec(`
+    reset role;
+    insert into match_lineups values
+      ('${unknown}','${home}','apifootball','{"startXI":[{"player":{"id":40,"number":25}}]}');
+    insert into match_player_stats(match_id,club_id,player_id,player_external_id,number,minutes)
+    values ('${unknown}','${home}','${wrongPlayer}','50',25,90);
+    set role service_role;
+  `);
+  const report = await db.query("select * from public.audit_pro_league_match_identity($1)", [unknown]);
+  expect(report.rows).toEqual([{ resolved: 0, conflicts: 1 }]);
+  expect((await db.query("select player_id from match_player_stats where match_id=$1", [unknown])).rows)
+    .toEqual([{ player_id: wrongPlayer }]);
+});
