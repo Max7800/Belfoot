@@ -29,7 +29,11 @@ export async function syncEvents(db, competition, ctx = {}) {
   } else {
     // Le marqueur couvre aussi une réponse provider vide : elle ne sera pas
     // refacturée au prochain passage.
-    const { data: finished, error: finishedError } = await db.from("matches").select("id,external_id,status,events_synced_at").eq("competition_id", competition.id).eq("season_id", season.id).eq("status", "finished").not("external_id", "is", null).order("kickoff", { ascending: false }).limit(500);
+    let finishedQuery = db.from("matches").select("id,external_id,status,events_synced_at,home_score,away_score,ext")
+      .eq("competition_id", competition.id).eq("season_id", season.id).eq("status", "finished")
+      .not("external_id", "is", null).order("kickoff", { ascending: false });
+    if (ctx.onlyMatchId) finishedQuery = finishedQuery.eq("id", ctx.onlyMatchId);
+    const { data: finished, error: finishedError } = await finishedQuery.limit(ctx.onlyMatchId ? 1 : 500);
     if (finishedError) throw finishedError;
     const eligible = (finished || []).filter((match) => !match.events_synced_at);
     pendingBefore = eligible.length;
@@ -42,6 +46,12 @@ export async function syncEvents(db, competition, ctx = {}) {
   let n = 0;
   for (const m of todo) {
     const evs = await provider.fetchEvents({ external_id: m.external_id }, ctx);
+    if (ctx.onlyMatchId && m.status === "finished" && m.home_score != null && m.away_score != null
+      && m.ext?.status_short !== "PEN") {
+      const expectedGoals = Number(m.home_score) + Number(m.away_score);
+      const eventGoals = evs.filter((event) => event.type === "goal" && /^(normal goal|penalty|own goal)$/i.test(event.detail || "")).length;
+      if (eventGoals !== expectedGoals) throw new Error("Les buts des événements ne concordent pas avec le score.");
+    }
     // Correspondances limitées aux équipes et joueurs de CE match (jamais la table
     // entière, tronquée au-delà du plafond Supabase). Les erreurs de lecture remontent.
     const [clubMap, playerMap] = await Promise.all([

@@ -81,4 +81,13 @@ describe("compositions : écritures groupées par match", () => {
     expect(byExternal["6"].player_id).toBeUndefined();
     expect(byExternal["4"]).toMatchObject({ minutes: 45, locked: true }); // verrouillée : intacte
   });
+  it("une composition relue seule conserve les minutes, les buts et la note déjà importés", async () => {
+    const { db } = setup();
+    db.rows("matches")[0].player_stats_synced_at = "2026-10-20T21:00:00Z";
+    db.rows("match_player_stats").push({ id: "kept", match_id: "m-1", competition_id: "comp-1", source: "batchprov",
+      player_external_id: "1", player_id: "p-1", club_id: "nat-be", minutes: 81, goals: 1, assists: 2, rating: 7.9 });
+    await syncLineups(db, competition, { season: "2026-2027" });
+    expect(db.rows("match_player_stats").find(({ id }) => id === "kept"))
+      .toMatchObject({ minutes: 81, goals: 1, assists: 2, rating: 7.9, starter: true });
+  });
 });

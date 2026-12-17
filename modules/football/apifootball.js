@@ -235,6 +235,7 @@ const provider = {
           position: st?.games?.position || null, photo_url: x.player.photo || null,
           age: x.player.age ?? null, birth_date: x.player.birth?.date || null,
           birth_country: x.player.birth?.country || null, birth_place: x.player.birth?.place || null,
+          seasonStatsSnapshot: st || null,
           stats: st ? {
             appearances: st.games?.appearences || 0, lineups: st.games?.lineups || 0, minutes: st.games?.minutes || 0,
             goals: st.goals?.total || 0, assists: st.goals?.assists || 0,

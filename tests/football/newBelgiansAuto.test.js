@@ -21,7 +21,7 @@ const seed = (players) => createFakeSupabase({
   clubs: [{ id: "k-ajax", source: "apifootball", external_id: "194", name: "Ajax", team_type: "first_team", locked: false, ext: {} }],
   players,
   player_team_seasons: [],
-  site_settings: [{ id: 1, data: { football_abroad_follow_state: { leagues: { 88: { fixturesAt: NOW.toISOString() } }, scan: { leagueIndex: 0, page: 1, cycleStartedAt: NOW.toISOString(), cycleCompletedAt: NOW.toISOString() } } } }],
+  site_settings: [{ id: 1, data: { football_abroad_follow_state: { leagues: { 88: { fixturesAt: NOW.toISOString() }, 90: { fixturesAt: NOW.toISOString() } }, scan: { leagueIndex: 0, page: 1, cycleStartedAt: NOW.toISOString(), cycleCompletedAt: NOW.toISOString() } } } }],
 }, { notNull: { clubs: ["name"] } });
 const belgian = (id, external, extra = {}) => ({ id, source: "apifootball", external_id: external, name: `Belge ${external}`, nationality: "Belgium", club_id: "k-ajax", tracked: true, active: true, locked: false, career_synced_at: null, ext: { league_stats: { league_id: 88, season: "2026-2027" } }, ...extra });
 const pass = (db, used = 0) => followBelgiansAbroad(db, { now: NOW, requestLimit: 12, requestTracker: { count: used } });
