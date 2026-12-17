@@ -22,6 +22,7 @@ with target as (
     coalesce(sum(p.goals),0) as sheet_goals
   from match_sides s
   left join public.match_player_stats p on p.match_id=s.id and p.club_id=s.club_id and p.source='apifootball'
+    and p.identity_superseded_by is null
   group by s.club_id,s.id,s.player_stats_synced_at,s.events_synced_at,s.home_score,s.away_score
 ), events_by_match as (
   select e.match_id,
@@ -48,6 +49,7 @@ with target as (
     sum(coalesce(p.minutes,0)) as minutes
   from season_matches m join public.match_player_stats p on p.match_id=m.id
     and p.club_id in (m.home_club_id,m.away_club_id) and p.source='apifootball' and p.player_id is not null
+    and p.identity_superseded_by is null
   group by p.player_id,p.club_id
 ), goal_events as (
   select e.player_id,e.club_id,count(*) as goals
@@ -65,7 +67,7 @@ with target as (
   left join appearances a on a.player_id=st.player_id and a.club_id=st.club_id
   left join goal_events e on e.player_id=st.player_id and e.club_id=st.club_id
   where exists (select 1 from target t where t.id=st.season_id and t.competition_id=st.competition_id)
-    and st.source='apifootball'
+    and st.source='apifootball' and st.identity_superseded_by is null
 )
 select (select jsonb_agg(to_jsonb(cov) order by name) from (select clubs.name,cc.* from club_coverage cc join clubs on clubs.id=cc.club_id) cov) as coverage,
   count(*) as rows_audited,count(*) filter(where locked) as locked,

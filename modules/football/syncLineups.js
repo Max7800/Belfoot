@@ -3,6 +3,7 @@ import { seasonLabel } from "./season";
 import { idMapByExternalIds, selectAllPages } from "./sync";
 import { isLeaseLost } from "@/lib/runLease";
 import { isEuropeanQualifyingPhase, needsEuropeanMatchDetails } from "./europeDetailScope";
+import { auditProLeagueMatchIdentity } from "./proLeagueIdentity";
 
 function coverageFlags(competition) {
   const fixtures = competition.ext?.coverage?.fixtures || {};
@@ -177,6 +178,7 @@ export async function syncLineups(db, competition, ctx = {}) {
   let teams = 0;
   let players = 0;
   let collectiveStats = 0;
+  let identityConflicts = 0;
   for (const match of todo) {
     const fetchLineups = canLineups && (match.status === "live" || !match.lineups_synced_at);
     const fetchStats = canStats && (match.status === "live" || !match.player_stats_synced_at);
@@ -318,6 +320,7 @@ export async function syncLineups(db, competition, ctx = {}) {
       const { error } = await db.from("match_player_stats").upsert(rows, { onConflict: "match_id,source,player_external_id" });
       if (error) throw error;
     }
+    if (playerRows.size) identityConflicts += await auditProLeagueMatchIdentity(db, competition, match.id);
     if (callupRows.size) {
       const { error: callupError } = await db.from("national_match_callups").upsert([...callupRows.values()], { onConflict: "match_id,player_id" });
       if (callupError) throw callupError;
@@ -355,7 +358,7 @@ export async function syncLineups(db, competition, ctx = {}) {
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   }
-  const detail = `${competition.name}: ${todo.length} matchs, ${teams} formations, ${players} joueurs, ${collectiveStats} lignes collectives${relinked ? `, ${relinked} reliés` : ""}${materialized ? `, ${materialized} fiches historiques créées` : ""}`;
+  const detail = `${competition.name}: ${todo.length} matchs, ${teams} formations, ${players} joueurs, ${collectiveStats} lignes collectives${relinked ? `, ${relinked} reliés` : ""}${materialized ? `, ${materialized} fiches historiques créées` : ""}${identityConflicts ? ` · ${identityConflicts} identité(s) à vérifier` : ""}`;
   if (!ctx.drain) return detail;
   const total = Number(ctx.resumeState?.total) || eligible.length;
   const remaining = Math.max(0, eligible.length - todo.length);
