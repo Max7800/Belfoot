@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { updateSiteSettings } from "@/lib/siteSettings";
-import { DEFAULT_EDITORIAL_TABS, EDITORIAL_TOPICS, editorialSettings } from "@/lib/editorialTaxonomy";
+import { DEFAULT_EDITORIAL_TABS, EDITORIAL_TOPICS, editorialSettings, isEditorialDossier } from "@/lib/editorialTaxonomy";
 import { slugify } from "@/lib/slugify";
 import { revalidateHomeNews } from "@/app/admin/revalidateHomeNews";
 
@@ -15,7 +15,8 @@ export default function EditorialSettingsPanel({ value, entries, token, onSaved 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const patch = (key, next) => setForm((current) => ({ ...current, [key]: next }));
-  const items = entries.filter((entry) => entry.published);
+  const items = entries.filter((entry) => entry.published && !entry.deleted_at);
+  const dossiers = items.filter((entry) => isEditorialDossier(entry, form?.rubrics));
   const options = [
     ...EDITORIAL_TOPICS.map(({ id, label }) => ({ label, value: `topic:${id}` })),
     ...(form?.rubrics || []).map(({ id, label }) => ({ label, value: `rubric:${id}` })),
@@ -67,6 +68,13 @@ export default function EditorialSettingsPanel({ value, entries, token, onSaved 
           <option value="">Automatique · publication la plus récente</option>
           {!items.some(({ id }) => id === form.featuredId) && form.featuredId && <option value={form.featuredId}>Publication épinglée devenue indisponible</option>}
           {items.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+        </select>
+      </label>
+      <label className="block space-y-1 text-sm font-bold">Dossier à garder sur l’accueil
+        <select className={`block w-full ${FIELD}`} value={form.dossierId || ""} onChange={(event) => patch("dossierId", event.target.value || null)}>
+          <option value="">Aucun dossier</option>
+          {form.dossierId && !dossiers.some(({ id }) => id === form.dossierId) && <option value={form.dossierId}>Dossier sélectionné indisponible</option>}
+          {dossiers.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
         </select>
       </label>
       <div className="space-y-2">

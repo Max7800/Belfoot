@@ -16,7 +16,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import MatchRow from "@/components/football/MatchRow";
 import LiveScoreRibbon from "@/components/football/LiveScoreRibbon";
-import HomeEditorial from "@/components/HomeEditorial";
+import HomeEditorial, { HomeDossier } from "@/components/HomeEditorial";
 import NationsLeagueStandings from "@/components/football/NationsLeagueStandings";
 import { competitionPath } from "@/lib/competitionRoutes";
 import { useHomeConfig } from "@/lib/homeSections";
@@ -127,10 +127,10 @@ function HeroTitle({ value }) {
 
 function HomeBanner({ hero, players, playerCount, leagueCount }) {
   return (
-    <section data-force-dark="" className="relative mb-5 overflow-hidden rounded-3xl border border-sky-400/15 bg-[linear-gradient(115deg,rgba(5,19,36,.98),rgba(8,28,49,.94),rgba(4,15,29,.98))] px-4 py-5 shadow-[0_30px_90px_-55px_rgba(56,189,248,.7)] sm:px-6 lg:px-7 lg:py-4">
+    <section data-force-dark="" className="relative mb-4 overflow-hidden rounded-3xl border border-sky-400/15 bg-[linear-gradient(115deg,rgba(5,19,36,.98),rgba(8,28,49,.94),rgba(4,15,29,.98))] px-4 py-4 shadow-[0_30px_90px_-55px_rgba(56,189,248,.7)] sm:px-6 lg:px-7 lg:py-3.5">
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-20 [background-image:linear-gradient(rgba(255,255,255,.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.05)_1px,transparent_1px)] [background-size:38px_38px]" />
       {hero.image_url ? (
-        <img src={hero.image_url} className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[62%] object-cover object-right opacity-90 [mask-image:linear-gradient(to_right,transparent,black_45%)] sm:block lg:w-[82%] lg:object-[right_24%] lg:[mask-image:linear-gradient(to_right,transparent_42%,black_62%)]" alt="" />
+        <img src={hero.image_url} className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[62%] object-cover object-right opacity-90 [mask-image:linear-gradient(to_right,transparent,black_45%)] sm:block lg:w-[82%] lg:object-[right_14%] lg:[mask-image:linear-gradient(to_right,transparent_42%,black_62%)]" alt="" />
       ) : (
         <div aria-hidden className="pointer-events-none absolute bottom-0 right-3 hidden h-[90%] w-[46%] sm:block">
           {players.filter(({ player }) => player.photo_url).map(({ player }, index) => (
@@ -141,23 +141,24 @@ function HomeBanner({ hero, players, playerCount, leagueCount }) {
       )}
       <div className="relative z-10 sm:max-w-[64%] lg:max-w-[55%]">
         <p className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.24em] text-sky-300"><Sparkles aria-hidden size={14} />{hero.kicker}</p>
-        <h1 className="mt-2.5 max-w-xl whitespace-pre-line text-[clamp(1.45rem,6.7vw,2.15rem)] font-black uppercase leading-[1.02] lg:mt-2 lg:text-[clamp(1.95rem,3vw,2.5rem)]"><HeroTitle value={hero.title} /></h1>
+        <h1 className="mt-2 max-w-xl whitespace-pre-line text-[clamp(1.45rem,6.2vw,2.05rem)] font-black uppercase leading-[1.02] lg:text-[clamp(1.8rem,2.8vw,2.25rem)]"><HeroTitle value={hero.title} /></h1>
         <p className="mt-2 max-w-xl text-xs leading-5 text-slate-300 lg:mt-1.5 lg:leading-4">{hero.subtitle}</p>
         <div className="mt-3 flex flex-wrap gap-2 lg:mt-2">
           {hero.primary_label && hero.primary_url && <Link href={hero.primary_url} prefetch={false} className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 transition hover:brightness-110 sm:px-4 lg:py-1.5">{hero.primary_label}<ArrowRight aria-hidden size={16} /></Link>}
           {hero.secondary_label && hero.secondary_url && <Link href={hero.secondary_url} prefetch={false} className="inline-flex items-center rounded-xl border border-white/20 bg-white/[0.035] px-3 py-2 text-xs font-bold transition hover:border-sky-300/50 sm:px-4 lg:py-1.5">{hero.secondary_label}</Link>}
         </div>
-        <dl aria-label="Belfoot en chiffres" className="mt-4 grid max-w-md grid-cols-3 divide-x divide-white/10 lg:mt-2 lg:max-w-lg">
-          <div className="flex flex-col pr-3 sm:pr-5"><dt className="text-xs leading-4 text-slate-300">Belges suivis</dt><dd className="order-first text-2xl font-black text-amber-300 lg:text-xl lg:leading-6">{playerCount ?? "—"}</dd></div>
-          <div className="flex flex-col px-3 sm:px-5"><dt className="text-xs leading-4 text-slate-300">Championnats couverts</dt><dd className="order-first text-2xl font-black lg:text-xl lg:leading-6">{leagueCount ?? "—"}</dd></div>
-          <div className="flex flex-col pl-3 sm:pl-5"><dt className="text-xs leading-4 text-slate-300">Passion commune 🇧🇪</dt><dd className="order-first text-2xl font-black lg:text-xl lg:leading-6">1</dd></div>
-        </dl>
+        <div className="min-h-6">
+          {playerCount > 0 && <dl aria-label="Belfoot en chiffres" className="flex flex-wrap gap-x-4 pt-2 text-[11px] leading-4 text-slate-300">
+            <div className="flex gap-1"><dt>Belges suivis</dt><dd className="order-first font-black text-amber-300">{playerCount}</dd></div>
+            {leagueCount > 0 && <div className="flex gap-1"><dt>Championnats couverts</dt><dd className="order-first font-black text-slate-100">{leagueCount}</dd></div>}
+          </dl>}
+        </div>
       </div>
     </section>
   );
 }
 
-export default function HomeClient({ news, newsError, editorialSettings }) {
+export default function HomeClient({ news, dossier, newsError, editorialSettings }) {
   const config = useHomeConfig();
   const [homeLiveNow, setHomeLiveNow] = useState(null);
   const abroadConfig = useBelgiansAbroadConfig();
@@ -517,23 +518,29 @@ export default function HomeClient({ news, newsError, editorialSettings }) {
   };
 
   const liveEnabled = sectionMap.live?.enabled;
+  const showEditorial = sectionMap.news?.enabled || sectionMap.brief?.enabled;
+  const homeDossier = sectionMap.news?.enabled ? dossier : null;
+  const hasAside = liveEnabled || homeDossier;
   const newsFallback = sectionMap.news?.enabled
-    ? <EmptyBlock>{newsError ? "Les actualités sont momentanément indisponibles." : "Les prochains articles apparaîtront ici."}</EmptyBlock>
+    ? <p className="border-t border-line/15 p-4 text-sm text-muted">{newsError ? "Les actualités sont momentanément indisponibles." : "Les prochains articles apparaîtront ici."}</p>
     : null;
   return (
     <div className="relative">
       <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[480px] bg-[radial-gradient(circle_at_70%_0%,rgba(30,64,175,.22),transparent_60%)]" />
       <HomeBanner hero={config.hero} players={view.players.slice(0, 3)}
         playerCount={bannerCounts?.players} leagueCount={bannerCounts?.leagues} />
-      <div className={`grid min-w-0 gap-4 lg:items-start lg:gap-6 ${liveEnabled ? "lg:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]" : ""}`}>
-        {liveEnabled && <aside aria-label="Scores" className="contents lg:order-2 lg:block lg:min-w-0">
-          <div className={`min-w-0 ${homeLiveNow === false ? "order-2" : "order-1"}`}>
-            {competitionsReady ? content.live : sportError ? <Link href="/direct" className="block rounded-xl border border-line/15 bg-surface p-3 text-sm font-bold">Voir le direct</Link> : <div className="h-24 animate-pulse rounded-2xl bg-surface" aria-label="Chargement des matchs" />}
-          </div>
+      <div className={`grid min-w-0 gap-4 lg:items-start lg:gap-6 ${hasAside && showEditorial ? "lg:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]" : ""}`}>
+        {hasAside && <aside aria-label={liveEnabled ? (homeDossier ? "Matchs et dossier" : "Scores") : "Dossier à lire"} className="contents lg:order-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+          {liveEnabled && <div className={`min-w-0 empty:hidden ${homeLiveNow === false ? "order-2" : "order-1"}`}>
+            {competitionsReady ? content.live : sportError ? <Link href="/direct" className="mt-[42px] block rounded-xl border border-line/15 bg-surface p-3 text-sm font-bold">Voir le direct</Link> : <div className="mt-[42px] h-24 animate-pulse rounded-2xl bg-surface" aria-label="Chargement des matchs" />}
+          </div>}
+          {homeDossier && <div className="order-3 min-w-0">
+            <HomeDossier entry={homeDossier} settings={editorialSettings} />
+          </div>}
         </aside>}
-        <div className={`min-w-0 lg:order-1 ${homeLiveNow === false ? "order-1" : "order-2"}`}>
+        {showEditorial && <div className={`min-w-0 lg:order-1 ${homeLiveNow === false ? "order-1" : "order-2"}`}>
           <HomeEditorial settings={editorialSettings} entries={news} showNews={sectionMap.news?.enabled} showBrief={sectionMap.brief?.enabled} error={newsError} fallback={newsFallback} />
-        </div>
+        </div>}
       </div>
 
       <div className="mt-8 space-y-9">{config.sections.filter((section) => section.enabled && !["live", "news", "brief"].includes(section.key)).map((section) => {
