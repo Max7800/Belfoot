@@ -61,6 +61,7 @@ export async function syncEvents(db, competition, ctx = {}) {
     const rows = evs.map((e) => ({
       minute: e.minute, type: e.type,
       player_id: playerMap[e.player_ext] || null, club_id: clubMap[e.team_ext] || null,
+      provider_player_id: e.player_ext || null, provider_assist_id: e.assist_ext || null,
       player_name: e.player_name || null, assist_name: e.assist_name || null, detail: e.detail || null,
     }));
     const { error: replaceError } = await db.rpc("replace_provider_match_events", {
