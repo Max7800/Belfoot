@@ -2,6 +2,9 @@ import HomeClient from "./HomeClient";
 import { supabase } from "@/lib/supabaseClient";
 import { compareNewsPublication, editorialSettings, HOME_FEED_LENGTH, homeEditorialSelection } from "@/lib/editorialTaxonomy";
 import { readEditorialSettings } from "@/lib/editorialSettings";
+import StructuredData from "@/components/StructuredData";
+import siteConfig from "@/config/site";
+import { absoluteUrl } from "@/lib/siteUrl";
 
 export const revalidate = 300;
 export const metadata = { alternates: { canonical: "/" } };
@@ -33,5 +36,8 @@ export default async function HomePage() {
   const defaults = { news: [], error: false, settings: editorialSettings() };
   const result = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY === "placeholder" ? defaults
     : await readHomeNews(readEditorialSettings().catch(() => defaults.settings)).catch(() => ({ ...defaults, error: true }));
-  return <HomeClient news={result.news} newsError={result.error} editorialSettings={result.settings} />;
+  return <>
+    <StructuredData value={{ "@context": "https://schema.org", "@type": "WebSite", name: siteConfig.name, url: absoluteUrl("/"), inLanguage: siteConfig.locale }} />
+    <HomeClient news={result.news} newsError={result.error} editorialSettings={result.settings} />
+  </>;
 }

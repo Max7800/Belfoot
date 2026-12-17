@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import CompetitionBannerPreload from "@/components/football/CompetitionBannerPreload";
+import StructuredData from "@/components/StructuredData";
 import siteConfig from "@/config/site";
 import { absoluteUrl, siteOrigin } from "@/lib/siteUrl";
 import { clubMetadata, competitionMetadata, matchMetadata, playerMetadata } from "@/lib/pageMetadata";
 import { loadClubMetadata, loadCompetitionIdentity, loadCompetitionMetadata, loadMatchMetadata, loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
 import { sectionMetadata } from "@/lib/seo";
+import { newsSeo } from "@/lib/newsSeo";
 import robots from "@/app/robots";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 
@@ -124,9 +126,42 @@ describe("branchement des layouts", () => {
     }
   });
   it("sections : sectionMetadata (sans canonique) ; pages légales sans « · Belfoot » en double", () => {
-    for (const dir of ["competitions", "diables-rouges", "belges-a-l-etranger", "classement", "direct", "onze", "forum", "recherche", "proposer", "matchs"]) {
+    for (const dir of ["competitions", "diables-rouges", "belges-a-l-etranger", "classement", "direct", "onze", "forum", "matchs"]) {
       expect(read(`app/${dir}/layout.js`), dir).toContain("export const metadata = sectionMetadata({");
     }
+    for (const dir of ["recherche", "proposer"]) expect(read(`app/${dir}/layout.js`)).toContain("robots: { index: false, follow: false }");
     for (const file of ["app/cgu/page.js", "app/confidentialite/page.js", "app/mentions-legales/page.js"]) expect(read(file)).not.toContain(" · Belfoot\"");
+  });
+});
+
+describe("articles, partage et données structurées", () => {
+  const entry = {
+    slug: "édition #1", title: "Le Fil Belfoot #1", excerpt: "Les dernières actus", cover_url: "/editorial/le-fil-belfoot.webp",
+    published_at: "2026-12-17T17:37:00Z", updated_at: "2026-12-17T17:42:00Z", seo: { title: "Le Fil Belfoot SEO" },
+  };
+  it("associe la même URL canonique au partage, à la carte X et à l’article structuré", () => {
+    const { url, metadata, structured } = newsSeo(entry);
+    expect(url).toBe(absoluteUrl("/actus/%C3%A9dition%20%231"));
+    expect(metadata.alternates.canonical).toBe(url);
+    expect(metadata.openGraph).toMatchObject({ type: "article", url, title: "Le Fil Belfoot SEO", publishedTime: "2026-12-17T17:37:00.000Z" });
+    expect(metadata.twitter).toMatchObject({ card: "summary_large_image", images: [absoluteUrl(entry.cover_url)] });
+    expect(structured).toMatchObject({ "@type": "NewsArticle", mainEntityOfPage: url, headline: entry.title, datePublished: "2026-12-17T17:37:00.000Z", dateModified: "2026-12-17T17:42:00.000Z", publisher: { name: "Belfoot" } });
+    expect(structured).not.toHaveProperty("author");
+  });
+
+  it("conserve une date sans heure pour les anciens articles et écarte les métadonnées invalides", () => {
+    const { structured, metadata } = newsSeo({ ...entry, cover_url: "//exemple.invalid/image", published_at: "2026-12-17", updated_at: "2026-12-16" });
+    expect(structured.datePublished).toBe("2026-12-17");
+    expect(structured.dateModified).toBeUndefined();
+    expect(structured.image).toBeUndefined();
+    expect(metadata.twitter.card).toBe("summary");
+  });
+
+  it("échappe les caractères HTML dans le JSON-LD sans altérer la valeur lue", () => {
+    const { structured } = newsSeo({ ...entry, title: "Un titre </script> & la suite" });
+    const html = renderToString(createElement(StructuredData, { value: structured }));
+    const body = html.match(/<script type="application\/ld\+json">(.*)<\/script>/)?.[1];
+    expect(body).toContain("\\u003c/script>");
+    expect(JSON.parse(body)).toEqual(JSON.parse(JSON.stringify(structured)));
   });
 });

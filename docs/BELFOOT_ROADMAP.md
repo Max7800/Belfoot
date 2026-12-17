@@ -3,6 +3,7 @@
 ## 1. Fiabiliser les données en priorité
 
 1. **Pro League.** Le [contrôle du 17 décembre 2026](../diagnostics/pro_league_player_stats.sql) couvre 539 fiches publiques. Les buts concordent entre les cumuls, les feuilles et les événements. Les passes décisives concordent entre les cumuls et les feuilles. Il reste un écart d’apparitions à vérifier, pour Máté Krisztián Kovács (7 au cumul, 2 sur les feuilles). Les imports conservent les cumuls bruts et les identifiants des événements. La réconciliation conserve les faits vérifiés après réimport et compte les remplacements confirmés, même si la durée de jeu n’est pas renseignée. Les identifiants de Koren, Reumers, Hurtevent, Rousseau et Alliet ont été rapprochés pour leur club et leur saison. La fiche de Jordi Makiese reprend le nom officiel et son entrée contre Beveren. Les nouvelles feuilles signalent les [identifiants fournisseur en conflit](../diagnostics/pro_league_player_identity.sql). Vérifier les attributions restantes sur les feuilles officielles en distinguant les deux Kovács, dont les dates de naissance diffèrent.
+   - **Bassette.** Le cumul conservé avant correction indiquait 8 buts en 13 matchs. Les feuilles et les événements valident 9 buts en 14 matchs, désormais affichés. L'archive conserve le cumul importé du 14 décembre. La réponse brute de cet ancien appel est indisponible.
 2. **Synchronisations.** La validation d'une feuille individuelle API-Football exige des minutes positives pour onze joueurs distincts de chaque équipe. Une réponse incomplète préserve les chiffres déjà acquis et les autres données du match peuvent être importées. Les reprises des feuilles incomplètes sont espacées d'une journée, ou d'une semaine pour les matchs datant de plus de sept jours. Vérifier les classements et les fiches avant et après correction. Utiliser les traitements existants dans leurs budgets.
 3. **Belges à l'étranger.** Vérifier les matchs de championnat, de coupes nationales et d'Europe, en commençant par Noah Fernandez et PSV–Vitesse en KNVB Beker. Contrôler les 16 feuilles remises en file, puis étendre les coupes par pays selon la couverture vérifiée du fournisseur. Surveiller la fraîcheur et les trous de couverture. Vérifier qu'« En forme » et « Dernières performances » se mettent à jour ensemble et que chaque carte mène au bon match.
 4. **Challenger Pro League.** La reprise du 17 décembre 2026 a validé 9 des 11 feuilles individuelles d’août et rattaché 279 performances aux joueurs. Le contrôle des minutes couvre 96 des 98 matchs terminés. Lierse–Patro Eisden et Seraing–Lierse restent en attente de données du fournisseur. Le premier relevé plus strict des titulaires et des identités recensait 91 feuilles d'équipe complètes sur 196. Refaire ce contrôle avant de corriger les cumuls, puis l’étendre aux championnats des Belges suivis.
@@ -10,15 +11,17 @@
 
 ## 2. Migrer vers le domaine Belfoot
 
-Vérifier le domaine, les redirections, les liens canoniques et les retours d'authentification Supabase.
+En attente du domaine définitif. Vérifier alors son rattachement, les redirections, les liens canoniques et les retours d'authentification Supabase.
 
 ## 3. Consolider le référencement et les performances
 
-Vérifier sitemaps, métadonnées, données structurées, cache et indexation après raccordement du domaine.
+Le sitemap recense les articles et les rubriques alimentées, ainsi que les pages publiques de matchs et de classements. Les dates de modification proviennent du contenu lorsqu'elles sont disponibles. Le sitemap reste en cache une heure et ses lectures sont bornées dans le temps. Les articles publiés fournissent les données structurées `NewsArticle`, une carte de partage et l'URL canonique utilisée par les boutons de partage. Après raccordement, revérifier les URL sur le domaine définitif, ouvrir l'indexation et soumettre le sitemap.
 
 ## 4. Structurer la rédaction et l'accueil
 
-Préserver la visibilité des dossiers de fond, revoir la place des brèves et des directs, compléter Getty Embed et tester le partage sur X. Vérifier les bannières et la hiérarchie du Noyau sur PC et mobile.
+- **Accueil.** Le carrousel, le fil d'actualité et l'article épinglé à la une sont en ligne. L'épinglage permet de garder *Génération 2009* en tête. Revoir la visibilité durable des dossiers, la place des brèves Flash, Officiel et Rumeur, et l'équilibre avec les directs sur ordinateur et mobile.
+- **Médias.** Le cadrage des couvertures est réglable. Intégrer Getty Embed dans le corps des articles, puis vérifier un article comportant plusieurs photos sur ordinateur et mobile. Vérifier l'aperçu affiché par X après partage.
+- **Le Noyau.** La fenêtre d'édition élargie, l'aperçu, la mise en forme et l'édition des titres sont livrés. Améliorer la lisibilité et la hiérarchie des espaces de discussion.
 
 ## 5. Préparer le lancement public
 
