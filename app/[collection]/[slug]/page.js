@@ -13,6 +13,9 @@ import { articlePath } from "@/lib/editorialTaxonomy";
 import { readEditorialSettings } from "@/lib/editorialSettings";
 import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
 import NewsArticle from "@/components/NewsArticle";
+import StructuredData from "@/components/StructuredData";
+import ArticleShare from "@/components/ArticleShare";
+import { newsSeo } from "@/lib/newsSeo";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +36,9 @@ export async function generateMetadata({ params }) {
   const c = collectionByRoute("/" + collection);
   if (!c) return {};
   const e = await loadRouteEntry(c.key, slug);
-  return buildMetadata({ title: e?.seo?.title || e?.title || c.label, description: e?.seo?.description || e?.excerpt, image: e?.cover_url, path: c.key === "news" ? articlePath(e?.slug || slug) : `${c.route}/${slug}` });
+  if (!e?.published) return buildMetadata({ title: c.label });
+  if (c.key === "news") return newsSeo(e).metadata;
+  return buildMetadata({ title: e.seo?.title || e.title || c.label, description: e.seo?.description || e.excerpt, image: e.cover_url, path: `${c.route}/${slug}` });
 }
 
 export default async function EntryDetail({ params }) {
@@ -48,9 +53,14 @@ export default async function EntryDetail({ params }) {
   if (!e || !e.published) notFound();
   if (c.key === "news") {
     const settings = await readEditorialSettings().catch(() => null);
+    const { url, structured } = newsSeo(e);
     return <ArticleEditBoundary entry={e} rubrics={settings?.rubrics}>
       <NewsArticle entry={e} html={sanitizeRichHtml(e.body)} rubrics={settings?.rubrics}>
-        <div className="mt-5"><DiscussButton refType="article" refId={e.id} title={`Discussion : ${e.title}`} label="Discuter de cet article" /></div>
+        <StructuredData value={structured} />
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <ArticleShare title={e.title} url={url} />
+          <DiscussButton refType="article" refId={e.id} title={`Discussion : ${e.title}`} label="Discuter de cet article" />
+        </div>
       </NewsArticle>
     </ArticleEditBoundary>;
   }

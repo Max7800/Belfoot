@@ -1,46 +1,54 @@
-import { supabase } from "@/lib/supabaseClient";
+import { publicCollections } from "@/config/collections";
 import { competitionPath } from "@/lib/competitionRoutes";
 import { absoluteUrl } from "@/lib/siteUrl";
 import { readAll } from "@/lib/readAll";
-import { articlePath } from "@/lib/editorialTaxonomy";
+import { articlePath, editorialSettings, newsArchivePath, newsRubric } from "@/lib/editorialTaxonomy";
+import { publicServerClient, safeRead } from "@/lib/publicServerClient";
+import { visibleForumTopics } from "@/lib/forum";
 
-// Renouvellement à la demande : un article publié apparaît sans redéploiement.
 export const revalidate = 3600;
 
-// Adresses absolues depuis la source unique (lib/siteUrl.js).
-const abs = (p) => absoluteUrl(p);
+function sitemapEntry(path, updatedAt) {
+  const timestamp = Date.parse(updatedAt);
+  return { url: absoluteUrl(path), ...(Number.isFinite(timestamp) && { lastModified: new Date(timestamp) }) };
+}
 
-// Sitemap dynamique : se remplit tout seul avec le contenu publié + les entités.
-// Tolérant : si une table manque ou est vide, on garde au moins les routes statiques.
 export default async function sitemap() {
-  const now = new Date();
-  const staticRoutes = ["/", "/actus", "/mercato", "/scouting", "/competitions", "/diables-rouges", "/belges-a-l-etranger", "/onze", "/forum", "/proposer", "/direct", "/recherche", "/cgu", "/confidentialite", "/mentions-legales"]
-    .map((p) => ({ url: abs(p), lastModified: now }));
-  const dynamic = [];
+  const routes = new Map(publicCollections().map(({ key, route }) => [key, route]));
+  const urls = ["/", ...routes.values(), "/competitions", "/classement", "/matchs", "/diables-rouges", "/diables-rouges/matchs",
+    "/diables-rouges/selection", "/belges-a-l-etranger", "/espoirs-belges", "/onze", "/forum", "/direct", "/cgu", "/confidentialite", "/mentions-legales"]
+    .map((path) => sitemapEntry(path));
+  const db = publicServerClient();
+  if (!db) return urls;
 
-  const routeByCollection = { news: "/actus", mercato: "/mercato", scouting: "/scouting" };
-  try {
-    const { data } = await readAll(() => supabase.from("entries").select("collection,slug,updated_at").in("collection", ["news", "mercato", "scouting"]).eq("published", true).is("deleted_at", null));
-    for (const e of data || []) { const r = routeByCollection[e.collection]; if (r && e.slug) dynamic.push({ url: abs(e.collection === "news" ? articlePath(e.slug) : `${r}/${e.slug}`), lastModified: e.updated_at ? new Date(e.updated_at) : now }); }
-  } catch { /* ignore */ }
-  try {
-    const { data } = await readAll(() => supabase.from("competitions").select("*").eq("public_visible", true));
-    for (const c of data || []) { const p = competitionPath(c); if (p) dynamic.push({ url: abs(p), lastModified: now }); }
-  } catch { /* ignore */ }
-  try {
-    const { data } = await readAll(() => supabase.from("clubs").select("id"));
-    for (const c of data || []) dynamic.push({ url: abs(`/clubs/${c.id}`), lastModified: now });
-  } catch { /* ignore */ }
-  try {
-    const { data } = await readAll(() => supabase.from("players").select("id").eq("active", true));
-    for (const p of data || []) dynamic.push({ url: abs(`/players/${p.id}`), lastModified: now });
-  } catch { /* ignore */ }
-  try {
-    const { data } = await readAll(() => supabase.from("forum_topics").select("id,last_activity"));
-    for (const t of data || []) dynamic.push({ url: abs(`/forum/${t.id}`), lastModified: t.last_activity ? new Date(t.last_activity) : now });
-  } catch { /* ignore */ }
+  // Un même délai pour toutes les pages Supabase de la génération horaire.
+  const signal = AbortSignal.timeout(8000);
+  const readRows = (query) => safeRead(async () => (await readAll(() => query().abortSignal(signal))).data, []);
+  const [entries, competitions, clubs, players, topics, settings] = await Promise.all([
+    readRows(() => db.from("entries").select("collection,slug,title,category,rubric:data->>rubric,updated_at,published_at")
+      .in("collection", [...routes.keys()]).eq("published", true).is("deleted_at", null)),
+    readRows(() => db.from("competitions").select("id,slug,name").eq("public_visible", true)),
+    readRows(() => db.from("clubs").select("id")),
+    readRows(() => db.from("players").select("id").eq("active", true)),
+    readRows(() => visibleForumTopics("id,last_activity", db)),
+    safeRead(async () => (await db.from("site_settings").select("editorial:data->editorial").eq("id", 1).maybeSingle().abortSignal(signal)).data),
+  ]);
 
-  const urls = [...new Map([...staticRoutes, ...dynamic].map((entry) => [entry.url, entry])).values()];
-  if (urls.length > 50000) throw new Error("Sitemap trop volumineux : répartir les URL sur plusieurs sitemaps.");
-  return urls;
+  const { rubrics } = editorialSettings(settings?.editorial);
+  for (const entry of entries) {
+    if (!entry.slug) continue;
+    const news = entry.collection === "news";
+    const path = news ? articlePath(entry.slug) : `${routes.get(entry.collection)}/${encodeURIComponent(entry.slug)}`;
+    urls.push(sitemapEntry(path, entry.updated_at || entry.published_at));
+    const rubric = news && newsRubric({ ...entry, data: { rubric: entry.rubric } }, rubrics);
+    if (rubric) urls.push(sitemapEntry(newsArchivePath("rubrique", rubric.id)));
+  }
+  for (const competition of competitions) urls.push(sitemapEntry(competitionPath(competition)));
+  for (const club of clubs) urls.push(sitemapEntry(`/clubs/${club.id}`));
+  for (const player of players) urls.push(sitemapEntry(`/players/${player.id}`));
+  for (const topic of topics) urls.push(sitemapEntry(`/forum/${topic.id}`, topic.last_activity));
+
+  const distinct = [...new Map(urls.map((entry) => [entry.url, entry])).values()];
+  if (distinct.length > 50000) throw new Error("Sitemap trop volumineux : répartir les URL sur plusieurs sitemaps.");
+  return distinct;
 }
