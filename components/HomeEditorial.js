@@ -5,8 +5,10 @@ import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react
 import { useEffect, useRef, useState } from "react";
 import { newsFeedTitle, newsPublication } from "@/lib/newsEditorial";
 import { articlePath, editorialSettings, HOME_FEED_LENGTH, homeEditorialSelection, newsRubric } from "@/lib/editorialTaxonomy";
+import { safeImageUrl } from "@/lib/articleMedia";
 import HomeCarouselCover from "@/components/HomeCarouselCover";
 import HomeNewsFeed from "@/components/HomeNewsFeed";
+import HomePanelHeading from "@/components/HomePanelHeading";
 
 function PublicationTime({ item, className }) {
   const date = newsPublication(item.published_at);
@@ -51,17 +53,15 @@ function NewsCarousel({ entries, settings, fallback }) {
   }
 
   return <section aria-labelledby="home-lead" className="min-w-0">
-    <div className="mb-2.5 flex items-center justify-between gap-2">
-      <h2 id="home-lead" className="shrink-0 text-xl font-black tracking-tight sm:text-2xl">À la une</h2>
-      <Link href="/actus" prefetch={false} className="flex shrink-0 items-center gap-1 text-xs font-bold text-muted hover:text-content">Toutes les actus <ArrowRight aria-hidden size={14} /></Link>
-    </div>
-    <div role="group" aria-label="Filtrer la une" className="mb-2 flex min-w-0 gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]">
+    <HomePanelHeading id="home-lead" title="À la une" href="/actus" action="Toutes les actus" />
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-line/15 bg-surface">
+      <div role="group" aria-label="Filtrer la une" className="flex min-w-0 gap-1 overflow-x-auto px-2 py-2 [scrollbar-width:thin] sm:px-3">
         {tabs.map((item) => <button key={item.id} type="button" aria-pressed={tab.id === item.id}
           onClick={() => { setSelected(item.id); setIndex(0); setPaused(true); }}
           className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-bold xl:px-2 focus-visible:outline focus-visible:outline-accent ${tab.id === item.id ? "border-slate-100 bg-slate-100 text-slate-900" : "border-line/15 text-muted hover:text-content"}`}>{item.label}</button>)}
-    </div>
+      </div>
     {lead ? <div aria-roledescription="carrousel" role="group" aria-label="Articles à la une"
-      className="overflow-hidden rounded-2xl border border-white/10 bg-[#132820] text-white transition focus-within:border-amber-300/50 hover:border-amber-300/30"
+      className="overflow-hidden border-t border-line/15 bg-[#132820] text-white"
       onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)} onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
@@ -109,7 +109,26 @@ function NewsCarousel({ entries, settings, fallback }) {
           {paused ? <Play aria-hidden size={14} /> : <Pause aria-hidden size={14} />}
         </button>}
       </div>}
-    </div> : entries.length ? <p className="rounded-xl border border-line/15 p-4 text-sm text-muted">Aucune publication pour cet onglet.</p> : fallback}
+    </div> : entries.length ? <p className="border-t border-line/15 p-4 text-sm text-muted">Aucune publication pour cet onglet.</p> : fallback}
+    </div>
+  </section>;
+}
+
+export function HomeDossier({ entry, settings }) {
+  const rubric = newsRubric(entry, settings.rubrics);
+  const cover = safeImageUrl(entry.cover_url) || rubric?.coverUrl;
+  return <section aria-labelledby="home-dossier">
+    <h2 id="home-dossier" className="mb-2.5 text-lg font-black tracking-tight">Dossier</h2>
+    <Link href={articlePath(entry.slug)} prefetch={false}
+      className="group block overflow-hidden rounded-2xl border border-amber-500/25 bg-surface transition hover:border-amber-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+      {cover && <img src={cover} loading="lazy" decoding="async" alt="" className="aspect-[5/2] w-full bg-black/10 object-contain" />}
+      <div className="p-3 sm:p-4">
+        {rubric && <p className="text-[11px] font-bold text-muted">{rubric.label}</p>}
+        <h3 className="mt-0.5 text-base font-black leading-snug">{entry.title}</h3>
+        {entry.excerpt && <p className="mt-1.5 line-clamp-2 text-sm leading-5 text-muted">{entry.excerpt}</p>}
+        <span className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-content group-hover:underline">Lire le dossier <ArrowRight aria-hidden size={14} /></span>
+      </div>
+    </Link>
   </section>;
 }
 

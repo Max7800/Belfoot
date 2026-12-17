@@ -19,7 +19,7 @@ Le sitemap recense les articles et les rubriques alimentées, ainsi que les page
 
 ## 4. Structurer la rédaction et l'accueil
 
-- **Accueil.** Le carrousel, le fil d'actualité et l'article épinglé à la une sont en ligne. L'épinglage permet de garder *Génération 2009* en tête. Revoir la visibilité durable des dossiers, la place des brèves Flash, Officiel et Rumeur, et l'équilibre avec les directs sur ordinateur et mobile.
+- **Accueil.** La une et les matchs du jour commencent au même niveau sur ordinateur. Le carrousel permet d'épingler un article. Le fil reste chronologique. Un dossier choisi dans les réglages éditoriaux dispose de sa propre place en dessous des scores, indépendamment des nouvelles publications. Reste à définir la place des brèves Flash, Officiel et Rumeur.
 - **Médias.** Le cadrage des couvertures de la une est réglable. Les cartes d’Actualités affichent les bannières entières au format 2,5:1 et utilisent la couverture de leur rubrique si elle est renseignée. Intégrer Getty Embed dans le corps des articles, puis vérifier un article comportant plusieurs photos sur ordinateur et mobile. Vérifier l'aperçu affiché par X après partage.
 - **Le Noyau.** La fenêtre d'édition élargie, l'aperçu, la mise en forme et l'édition des titres sont livrés. Améliorer la lisibilité et la hiérarchie des espaces de discussion.
 

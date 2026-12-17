@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowRight, Radio } from "lucide-react";
+import { Radio } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isMatchFinished, isMatchLive } from "@/lib/matchStatus";
 import { supabase } from "@/lib/supabaseClient";
@@ -9,6 +8,7 @@ import { dayWindow, homeDefaultDay, localDayKey, matchesByDay, ribbonViewLabel }
 import { orderLiveMatches } from "@/lib/liveMatchPriority";
 import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
 import { ScoreRow } from "./ScoreLine";
+import HomePanelHeading from "@/components/HomePanelHeading";
 
 // Bloc « Scores en direct » de l'accueil, refait le 30/10/2026 dans l'esprit de la
 // page Direct (avant : une grande carte vedette, une grille de 4 cartes et « +4
@@ -98,19 +98,15 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
     ? results ? "Résultats" : today.some(isMatchFinished) ? "Aujourd’hui" : "Programme"
     : view ? ribbonViewLabel(view, now) : null;
 
-  return <section data-force-dark={live ? "" : undefined} className={`min-w-0 overflow-hidden rounded-2xl border text-content ${live ? "border-red-400/55 bg-[#181421]" : "border-line/15 bg-surface"}`}
+  const action = config.action && config.action !== "Voir tout le direct" ? config.action : <><span className="lg:hidden">Tout voir</span><span className="hidden lg:inline">Tous les matchs</span></>;
+  return <section aria-labelledby="home-live">
+    <HomePanelHeading id="home-live" title={heading} href="/direct" action={action} />
+    <div data-force-dark={live ? "" : undefined} className={`min-w-0 overflow-hidden rounded-2xl border text-content ${live ? "border-red-400/55 bg-[#181421]" : "border-line/15 bg-surface"}`}
     style={live ? { backgroundColor: config.background_color, borderColor: config.border_color } : undefined}>
-    <div className="flex items-center gap-2.5 border-b border-line/15 px-3 py-2.5">
+    {label && <div className="flex min-h-[42px] items-center gap-2 border-b border-line/15 px-3">
       <Radio aria-hidden size={16} className={liveCount ? "shrink-0 text-red-400" : "shrink-0 text-muted"} />
-      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-        <h2 className="text-sm font-black">{heading}</h2>
-        {label && <span className={`text-[10px] font-bold ${live ? "text-red-300" : "text-muted"}`}>{label}</span>}
-      </div>
-      <Link href="/direct" prefetch={false} className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-muted hover:text-content">
-        {config.action && config.action !== "Voir tout le direct" ? config.action : <><span className="lg:hidden">Tout voir</span><span className="hidden lg:inline">Tous les matchs</span></>}
-        <ArrowRight aria-hidden size={13} />
-      </Link>
-    </div>
+      <span className={`text-xs font-bold ${live ? "text-red-300" : "text-muted"}`}>{label}</span>
+    </div>}
     {loading ? <div className="h-20 animate-pulse bg-white/5" />
       : shown.length ? <div className="p-2.5">
         {competitionIds.length > 1 && <div role="group" aria-label="Filtrer les matchs par compétition" className="mb-1.5 flex gap-1.5 overflow-x-auto pb-1.5 lg:flex-wrap lg:overflow-visible">
@@ -123,5 +119,6 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
         </ul>
       </div>
         : <p className="p-3 text-xs text-muted">Aucun match programmé pour le moment.</p>}
+    </div>
   </section>;
 }

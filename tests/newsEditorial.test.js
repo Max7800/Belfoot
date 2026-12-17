@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { articlePath, compareNewsPublication, editorialSettings, homeEditorialSelection, legacyNewsSlugPrefix, newsRubric, newsType } from "@/lib/editorialTaxonomy";
+import { articlePath, compareNewsPublication, editorialSettings, homeDossierSelection, homeEditorialSelection, legacyNewsSlugPrefix, newsRubric, newsType } from "@/lib/editorialTaxonomy";
 import { newsArticleUpdate, newsFeedTitle, newsPublication, newsPublishedAt, newsTags, newsTimeInBrussels } from "@/lib/newsEditorial";
 
 describe("articles sur l’accueil", () => {
@@ -22,6 +22,18 @@ describe("articles sur l’accueil", () => {
     expect(homeEditorialSelection(sorted, settings, "topic:pro-league")).toEqual([pro]);
     expect(homeEditorialSelection(sorted, settings, "rubric:cafe-belfoot")).toEqual([cafe]);
     expect(sorted).toEqual([cafe, pro, europe]);
+  });
+
+  it("conserve le dossier choisi après de nouvelles publications, indépendamment de l’article épinglé", () => {
+    const dossier = { id: "00000000-0000-4000-8000-000000000001", data: { contentType: "feature" } };
+    const pinned = { ...europe, id: "00000000-0000-4000-8000-000000000002" };
+    const settings = editorialSettings({ featuredId: pinned.id, dossierId: dossier.id });
+    const publications = [cafe, pro, pinned, europe, dossier];
+    expect(homeDossierSelection(publications, settings)).toBe(dossier);
+    expect(homeEditorialSelection(publications, settings)).toEqual([pinned, cafe, pro, europe]);
+    expect(homeDossierSelection(publications.slice(0, -1), settings)).toBeNull();
+    expect(homeDossierSelection(publications, { ...settings, dossierId: pinned.id })).toBeNull();
+    expect(editorialSettings({ dossierId: "invalide" }).dossierId).toBeNull();
   });
 
   it("garde les archives d'une rubrique renommée et encode les anciens slugs", () => {
