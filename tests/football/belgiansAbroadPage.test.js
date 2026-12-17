@@ -28,7 +28,7 @@ describe("page Belges à l'étranger", () => {
     expect(page).toContain("selectLeague(league.filter, league.unknownLeague ? league.country : null)");
   });
   it("dernières performances : matchs en club où le joueur est entré en jeu", () => {
-    expect(form).toContain('Number(row.performance.minutes) > 0 && data.clubs[row.performance.club_id]?.team_type !== "national"');
+    expect(form).toContain('Number(performance.minutes) > 0 && data.clubs[performance.club_id]?.team_type !== "national"');
   });
   it("championnat cohérent avec le club actuel", () => {
     expect(form).toContain("clubLeagues, club });");

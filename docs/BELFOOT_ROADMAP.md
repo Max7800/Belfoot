@@ -1,0 +1,25 @@
+# Roadmap Belfoot
+
+## 1. Fiabiliser les données en priorité
+
+1. **Pro League.** Comparer les fiches de saison, les feuilles et les événements. Conserver la réponse du cumul API-Football lors des synchronisations pour distinguer un retard du fournisseur d'une erreur d'import. Vérifier les écarts restants dans les deux sens, notamment les minutes, les entrées en jeu à zéro minute, les passeurs et les joueurs dont un événement n'est pas rattaché à leur fiche. Réconcilier à la baisse uniquement après validation d'une couverture exhaustive et d'une identité fiable.
+2. **Synchronisations.** Reprendre par match et par type de données après un échec. Contrôler les feuilles vides, les marqueurs trompeurs et les statistiques déjà acquises lors d'une reprise partielle. Vérifier les classements et les fiches avant et après correction. Utiliser les traitements existants dans leurs budgets.
+3. **Belges à l'étranger.** Vérifier les matchs de championnat, de coupes nationales et d'Europe, en commençant par Noah Fernandez et PSV–Vitesse en KNVB Beker. Étendre les coupes par pays selon la couverture vérifiée du fournisseur. Surveiller la fraîcheur et les trous de couverture. Vérifier qu'« En forme » et « Dernières performances » se mettent à jour ensemble et que chaque carte mène au bon match.
+4. **Challenger Pro League.** Qualifier les feuilles et événements manquants avant tout rattrapage des cumuls. Étendre ensuite le même contrôle aux championnats des Belges suivis.
+5. Terminer la stabilisation des automatisations belges, UEFA et FIFA, puis contrôler la consommation Vercel et API.
+
+## 2. Migrer vers le domaine Belfoot
+
+Vérifier le domaine, les redirections, les liens canoniques et les retours d'authentification Supabase.
+
+## 3. Consolider le référencement et les performances
+
+Vérifier sitemaps, métadonnées, données structurées, cache et indexation après raccordement du domaine.
+
+## 4. Structurer la rédaction et l'accueil
+
+Préserver la visibilité des dossiers de fond, revoir la place des brèves et des directs, compléter Getty Embed et tester le partage sur X. Vérifier les bannières et la hiérarchie du Noyau sur PC et mobile.
+
+## 5. Préparer le lancement public
+
+Vérifier les inscriptions, les pages légales, le parcours sur mobile et PC, puis suivre les retours, la consommation et les erreurs.

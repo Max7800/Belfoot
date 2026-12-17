@@ -41,6 +41,8 @@ export async function syncSquads(db, competition, ctx = {}) {
   const now = nowDate.toISOString();
   const currentSeasonStart = nowDate.getUTCMonth() >= 6 ? nowDate.getUTCFullYear() : nowDate.getUTCFullYear() - 1;
   const currentSeason = Number(season) === currentSeasonStart;
+  const verifyLeague = currentSeason && seasonRow && competition.provider === "apifootball"
+    && String(competition.external_id) === JPL_HISTORY_TARGET.externalId;
   let n = 0;
   let nationalTeamsSkipped = 0;
   // « Synchroniser ce club » : un seul club de la compétition (football.club-sync).
@@ -105,6 +107,7 @@ export async function syncSquads(db, competition, ctx = {}) {
         ...(seasonPlayer || {}),
         ...player,
         stats: seasonPlayer?.stats || null,
+        seasonStatsSnapshot: seasonPlayer?.seasonStatsSnapshot || null,
         nationality: seasonPlayer?.nationality || player.nationality || null,
         birth_date: seasonPlayer?.birth_date || player.birth_date || null,
         birth_country: seasonPlayer?.birth_country || player.birth_country || null,
@@ -116,6 +119,12 @@ export async function syncSquads(db, competition, ctx = {}) {
       ? await db.from("players").select("id,locked,club_id,external_id,nationality,country,competition,ext").eq("source", competition.provider).in("external_id", externalIds)
       : { data: [], error: null };
     if (existingRowsError) throw existingRowsError;
+    const { data: existingSeasonStats, error: existingSeasonStatsError } = verifyLeague
+      ? await db.from("player_season_stats").select("player_id,ext,locked").eq("club_id", club.id)
+        .eq("competition_id", competition.id).eq("season", season)
+      : { data: [] };
+    if (existingSeasonStatsError) throw existingSeasonStatsError;
+    const seasonRowByPlayer = new Map((existingSeasonStats || []).map((row) => [row.player_id, row]));
     const existingByExternalId = new Map((existingRows || []).map((player) => [String(player.external_id), player]));
 
     if (authoritativeCurrentSquad && !nationalTeam) {
@@ -154,9 +163,14 @@ export async function syncSquads(db, competition, ctx = {}) {
         pid = ins?.id;
       }
       if (pid) await Promise.all([
-        p.stats ? (async () => {
+        p.stats && !seasonRowByPlayer.get(pid)?.locked ? (async () => {
           await clearUnassignedPlayerStats(db, { playerId: pid, competitionId: competition.id, season });
-          const { error } = await db.from("player_season_stats").upsert({ player_id: pid, club_id: club.id, season_id: seasonRow?.id || null, competition_id: competition.id, season, ...p.stats, source: competition.provider, external_id: p.external_id, synced_at: now }, { onConflict: "player_id,club_id,competition_id,season" });
+          const snapshot = verifyLeague && p.seasonStatsSnapshot ? {
+            ext: { ...(seasonRowByPlayer.get(pid)?.ext || {}), provider_season_snapshot: {
+              endpoint: "/players", synced_at: now, statistics: p.seasonStatsSnapshot,
+            } },
+          } : {};
+          const { error } = await db.from("player_season_stats").upsert({ player_id: pid, club_id: club.id, season_id: seasonRow?.id || null, competition_id: competition.id, season, ...p.stats, ...snapshot, source: competition.provider, external_id: p.external_id, synced_at: now }, { onConflict: "player_id,club_id,competition_id,season" });
           if (error) throw new Error(`${competition.name}: stats ${p.name}: ${error.message}`);
         })() : Promise.resolve(),
         nationalTeam ? Promise.resolve() : upsertPlayerMembership(db, {
@@ -179,7 +193,7 @@ export async function syncSquads(db, competition, ctx = {}) {
     processedClubs++;
   }
   const complete = endClubIndex >= orderedClubs.length;
-  if (complete && currentSeason && seasonRow && competition.provider === "apifootball" && String(competition.external_id) === JPL_HISTORY_TARGET.externalId) {
+  if (complete && verifyLeague) {
     const { error } = await db.rpc("reconcile_pro_league_season_stats", { target_season_id: seasonRow.id });
     if (error) throw new Error(`${competition.name}: réconciliation des statistiques : ${error.message}`);
   }

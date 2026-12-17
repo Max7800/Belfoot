@@ -68,14 +68,15 @@ export async function syncLineups(db, competition, ctx = {}) {
     providerTimeoutMs: Number(ctx.providerTimeoutMs) || 20000,
     providerAttempts: Number(ctx.providerAttempts) || 1,
   };
-  const { data: candidateRows, error: matchesError } = await db.from("matches")
+  let candidateQuery = db.from("matches")
     .select("id,external_id,competition_id,status,kickoff,phase,home_club_id,away_club_id,lineups_synced_at,player_stats_synced_at,team_stats_synced_at")
     .eq("competition_id", competition.id)
     .eq("season_id", season.id)
     .in("status", ctx.drain ? ["finished"] : ["finished", "live"])
     .not("external_id", "is", null)
-    .order("kickoff", { ascending: false })
-    .limit(500);
+    .order("kickoff", { ascending: false });
+  if (ctx.onlyMatchId) candidateQuery = candidateQuery.eq("id", ctx.onlyMatchId);
+  const { data: candidateRows, error: matchesError } = await candidateQuery.limit(ctx.onlyMatchId ? 1 : 500);
   if (matchesError) throw matchesError;
 
   let candidates = candidateRows || [];
@@ -199,6 +200,9 @@ export async function syncLineups(db, competition, ctx = {}) {
       idMapByExternalIds(db, "clubs", competition.provider, [...lineups, ...stats, ...teamStats].map((row) => row.team_ext)),
       idMapByExternalIds(db, "players", competition.provider, matchPlayerExternalIds),
     ]);
+    const statsClubs = new Set(stats.filter((row) => row.player_ext && Number(row.minutes) > 0)
+      .map((row) => clubMap[row.team_ext]).filter(Boolean));
+    const statsAvailable = !ctx.onlyMatchId || (statsClubs.has(match.home_club_id) && statsClubs.has(match.away_club_id));
     const { data: lockedLineups, error: lockedLineupsError } = await db.from("match_lineups").select("club_id").eq("match_id", match.id).eq("locked", true);
     if (lockedLineupsError) throw lockedLineupsError;
     const lockedClubIds = new Set((lockedLineups || []).map((row) => row.club_id));
@@ -225,7 +229,13 @@ export async function syncLineups(db, competition, ctx = {}) {
     }
 
     const merged = new Map();
-    for (const row of lineups.flatMap((team) => team.players || [])) merged.set(`${row.team_ext}:${row.player_ext}`, row);
+    const statKeys = new Set(stats.map((row) => `${row.team_ext}:${row.player_ext}`));
+    const lineupKeys = new Set();
+    for (const row of lineups.flatMap((team) => team.players || [])) {
+      const key = `${row.team_ext}:${row.player_ext}`;
+      lineupKeys.add(key);
+      merged.set(key, row);
+    }
     for (const row of stats) {
       const key = `${row.team_ext}:${row.player_ext}`;
       const lineup = merged.get(key);
@@ -240,6 +250,9 @@ export async function syncLineups(db, competition, ctx = {}) {
     const callupRows = new Map();
     for (const row of merged.values()) {
       if (!row.player_ext || lockedPlayerIds.has(row.player_ext)) continue;
+      const key = `${row.team_ext}:${row.player_ext}`;
+      const hasStats = statKeys.has(key);
+      const hasLineup = lineupKeys.has(key);
       const clubId = clubMap[row.team_ext] || null;
       const playerId = matchPlayerMap[row.player_ext] || playerMap[row.player_ext] || null;
       const payload = {
@@ -253,25 +266,30 @@ export async function syncLineups(db, competition, ctx = {}) {
         player_name: row.player_name || null,
         number: row.number ?? null,
         position: row.position || null,
-        grid: row.grid || null,
-        starter: !!row.starter,
-        substitute: row.substitute ?? !row.starter,
-        captain: !!row.captain,
-        minutes: row.minutes ?? null,
-        rating: row.rating ?? null,
-        goals: row.goals || 0,
-        assists: row.assists || 0,
-        saves: row.saves || 0,
-        goals_conceded: row.goals_conceded ?? null,
-        yellow: row.yellow || 0,
-        red: row.red || 0,
+        ...(hasLineup || !match.lineups_synced_at ? {
+          grid: row.grid || null,
+          starter: !!row.starter,
+          substitute: row.substitute ?? !row.starter,
+        } : {}),
+        ...(hasStats ? {
+          captain: !!row.captain,
+          minutes: row.minutes ?? null,
+          rating: row.rating ?? null,
+          goals: row.goals || 0,
+          assists: row.assists || 0,
+          saves: row.saves || 0,
+          goals_conceded: row.goals_conceded ?? null,
+          yellow: row.yellow || 0,
+          red: row.red || 0,
+          ext: row.ext || {},
+        } : {}),
         source: competition.provider,
         synced_at: now,
-        ext: row.ext || {},
       };
       playerRows.set(row.player_ext, payload);
-      if (clubId && playerId && nationalTeamIds.has(clubId) && !lockedCallupPlayerIds.has(playerId)) {
-        const callupStatus = payload.starter ? "started" : (Number(payload.minutes) > 0 ? "played" : "bench");
+      if (clubId && playerId && nationalTeamIds.has(clubId) && !lockedCallupPlayerIds.has(playerId)
+        && ((hasLineup && (!match.player_stats_synced_at || hasStats)) || !match.lineups_synced_at)) {
+        const callupStatus = row.starter ? "started" : (Number(row.minutes) > 0 ? "played" : "bench");
         callupRows.set(playerId, {
           match_id: match.id,
           national_team_id: clubId,
@@ -281,7 +299,7 @@ export async function syncLineups(db, competition, ctx = {}) {
           position: payload.position,
           source: competition.provider,
           external_id: payload.player_external_id,
-          ext: payload.ext,
+          ext: row.ext || {},
           synced_at: now,
           updated_at: now,
         });
@@ -292,7 +310,7 @@ export async function syncLineups(db, competition, ctx = {}) {
     // ligne y serait écrite à null et effacerait un lien club/joueur déjà résolu.
     const shapes = new Map();
     for (const payload of playerRows.values()) {
-      const shape = `${"club_id" in payload}:${"player_id" in payload}`;
+      const shape = Object.keys(payload).join(",");
       if (!shapes.has(shape)) shapes.set(shape, []);
       shapes.get(shape).push(payload);
     }
@@ -323,11 +341,16 @@ export async function syncLineups(db, competition, ctx = {}) {
     }
     if (match.status === "finished") {
       const syncState = {};
-      if (fetchLineups && lineupResult.status === "fulfilled") syncState.lineups_synced_at = now;
-      if (fetchStats && playerResult.status === "fulfilled") syncState.player_stats_synced_at = now;
+      if (fetchLineups && lineupResult.status === "fulfilled" && (!ctx.onlyMatchId || lineups.length > 0)) syncState.lineups_synced_at = now;
+      if (fetchStats && playerResult.status === "fulfilled" && statsAvailable) syncState.player_stats_synced_at = now;
       if (fetchTeamStats && teamResult.status === "fulfilled") syncState.team_stats_synced_at = now;
-      const { error: syncStateError } = await db.from("matches").update(syncState).eq("id", match.id);
-      if (syncStateError) throw syncStateError;
+      if (Object.keys(syncState).length) {
+        const { error: syncStateError } = await db.from("matches").update(syncState).eq("id", match.id);
+        if (syncStateError) throw syncStateError;
+      }
+      if (ctx.onlyMatchId && fetchStats && playerResult.status === "fulfilled" && !syncState.player_stats_synced_at) {
+        throw new Error("Performances joueurs incomplètes pour les deux équipes.");
+      }
     }
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;

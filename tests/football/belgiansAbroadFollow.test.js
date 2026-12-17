@@ -28,14 +28,15 @@ describe("suivi des Belges à l'étranger : cadence", () => {
       { id: "p4", club_id: null, ext: { league_stats: stats() } },
       { id: "p5", club_id: "k-ajax", ext: {} },
     ], { "k-ajax": { external_id: "194" }, "k-az": { external_id: "201" }, "k-mls": { external_id: "1600" } });
-    expect(targets.map((target) => [target.id, [...target.clubs], target.calendar])).toEqual([["88", ["194", "201"], false], ["253", ["1600"], true]]);
-    expect(dueLeague(targets, {}, NOW.getTime()).id).toBe("88");
-    expect(dueLeague(targets, { 88: { fixturesAt: new Date(NOW - 2 * H).toISOString() } }, NOW.getTime()).id).toBe("253");
-    expect(dueLeague(targets, { 88: { fixturesAt: new Date(NOW - 25 * H).toISOString() }, 253: { fixturesAt: new Date(NOW - 30 * H).toISOString() } }, NOW.getTime()).id).toBe("253"); // deux dus : le plus ancien
-    expect(dueLeague(targets, { 88: { fixturesAt: new Date(NOW - 2 * H).toISOString() }, 253: { fixturesAt: new Date(NOW - 19 * H).toISOString() } }, NOW.getTime())).toBeNull();
-    // Programme en échec : retenté après 2 h (au lieu de 20 h).
-    expect(dueLeague(targets, { 88: { fixturesAt: new Date(NOW - 2 * H).toISOString(), error: "API" }, 253: { fixturesAt: new Date(NOW - 19 * H).toISOString() } }, NOW.getTime()).id).toBe("88");
-    expect(dueLeague(targets, { 88: { fixturesAt: new Date(NOW - H).toISOString(), error: "API" }, 253: { fixturesAt: new Date(NOW - 19 * H).toISOString() } }, NOW.getTime())).toBeNull();
+    expect(targets.map((target) => [target.id, [...target.clubs], target.calendar])).toEqual([["88", ["194", "201"], false], ["253", ["1600"], true], ["90", ["194", "201"], undefined]]);
+    expect(dueLeague(targets, {}, NOW.getTime()).id).toBe("90");
+    const recentlyRead = (hours) => ({ fixturesAt: new Date(NOW - hours * H).toISOString() });
+    const cupsUpToDate = { 90: recentlyRead(1) };
+    expect(dueLeague(targets, { ...cupsUpToDate, 88: recentlyRead(2) }, NOW.getTime()).id).toBe("253");
+    expect(dueLeague(targets, { ...cupsUpToDate, 88: recentlyRead(25), 253: recentlyRead(30) }, NOW.getTime()).id).toBe("253");
+    expect(dueLeague(targets, { ...cupsUpToDate, 88: recentlyRead(2), 253: recentlyRead(19) }, NOW.getTime())).toBeNull();
+    expect(dueLeague(targets, { ...cupsUpToDate, 88: { ...recentlyRead(2), error: "API" }, 253: recentlyRead(19) }, NOW.getTime()).id).toBe("88");
+    expect(dueLeague(targets, { ...cupsUpToDate, 88: { ...recentlyRead(1), error: "API" }, 253: recentlyRead(19) }, NOW.getTime())).toBeNull();
   });
 });
 
@@ -46,18 +47,32 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     key: "apifootball",
     async fetchMatches(competition, ctx) { calls.push(`fixtures:${competition.external_id}:${ctx.season}`); return [fixture("4999", "194", "201", "finished", "2026-10-01T18:00:00Z"), fixture("5004", "194", "201", "scheduled", "2026-11-20T18:00:00Z"), fixture("5001", "194", "197", "finished", "2026-10-27T18:00:00Z"), fixture("5002", "197", "201", "finished", "2026-10-27T16:00:00Z"), fixture("5003", "205", "194", "scheduled", "2026-11-01T14:30:00Z")]; },
     async fetchMatchLineups(match) { calls.push(`lineups:${match.external_id}`); return []; },
-    async fetchMatchPlayerStats(match) { calls.push(`players:${match.external_id}`); return [{ team_ext: "194", player_ext: "1", player_name: "Belge", minutes: 90, rating: 7.6, goals: 1, starter: true, substitute: false }]; },
+    async fetchMatchPlayerStats(match) { calls.push(`players:${match.external_id}`); return [
+        { team_ext: "194", player_ext: "1", player_name: "Belge", minutes: 90, rating: 7.6, goals: 1, starter: true, substitute: false },
+        { team_ext: "197", player_ext: "2", player_name: "Adversaire", minutes: 90, starter: true },
+      ]; },
     async fetchMatchTeamStats(match) { calls.push(`team:${match.external_id}`); return []; },
-    async fetchEvents(match) { calls.push(`events:${match.external_id}`); return []; },
+    async fetchEvents(match) {
+      calls.push(`events:${match.external_id}`);
+      return [24, 48, 68].map((minute) => ({ minute, type: "goal", detail: "Normal Goal", team_ext: "194", player_ext: "1" }));
+    },
     async fetchLeaguePlayersPage() { calls.push("scan"); return { players: [], pages: 1 }; },
     ...overrides,
   });
-  const seed = () => createFakeSupabase({
+  const seed = () => {
+    const db = createFakeSupabase({
     clubs: [{ id: "k-ajax", source: "apifootball", external_id: "194", name: "Ajax", team_type: "first_team", locked: false, ext: {} }],
     players: [{ id: "p-1", source: "apifootball", external_id: "1", name: "Belge", nationality: "Belgium", club_id: "k-ajax", tracked: true, active: true, locked: false, ext: { league_stats: stats() } }],
-    site_settings: [{ id: 1, data: {} }],
+    site_settings: [{ id: 1, data: { football_abroad_follow_state: { leagues: { 90: { fixturesAt: NOW.toISOString() } } } } }],
   // clubs.name est NOT NULL en base : une insertion sans nom échoue comme en production (28/10/2026).
-  }, { notNull: { clubs: ["name"] } });
+    }, { notNull: { clubs: ["name"] }, rpc: {
+      replace_provider_match_events({ target_match_id, target_synced_at, mark_complete }) {
+        if (mark_complete) db.rows("matches").find(({ id }) => id === target_match_id).events_synced_at = target_synced_at;
+        return { data: 1, error: null };
+      },
+    } });
+    return db;
+  };
   beforeEach(() => { calls = []; register(); });
 
   it("programme du championnat, matchs des clubs de Belges seulement, compétition masquée, feuille du match terminé", async () => {
@@ -68,12 +83,24 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     expect(competition).toMatchObject({ external_id: "88", name: "Eredivisie", public_visible: false, competition_scope: "etranger", ext: { country: "Netherlands", imported_for: "belgians-abroad" } });
     expect(db.rows("matches").map((match) => match.external_id).sort()).toEqual(["5001", "5003"]); // ni PSV – AZ, ni les matchs hors fenêtre (1er oct., 20 nov.)
     expect(db.rows("matches").find((match) => match.external_id === "5001")).toMatchObject({ competition_id: competition.id, status: "finished", home_club_id: "k-ajax" });
-    expect(db.rows("match_player_stats")).toEqual([expect.objectContaining({ player_id: "p-1", minutes: 90, rating: 7.6, goals: 1 })]);
+    expect(db.rows("match_player_stats")).toContainEqual(expect.objectContaining({ player_id: "p-1", minutes: 90, rating: 7.6, goals: 1 }));
     const state = db.rows("site_settings")[0].data.football_abroad_follow_state;
     expect(state.leagues["88"]).toMatchObject({ fixturesAt: NOW.toISOString(), matches: 2, competitionId: competition.id });
     expect(state.scan).toMatchObject({ cycleCompletedAt: NOW.toISOString() }); // le pipeline manuel vient de tourner
     expect(result.detail).toMatch(/Eredivisie : 2 match\(s\) de Belges · 1 feuille\(s\) de match/);
   });
+  it("importe une coupe nationale et attribue sa prestation au joueur suivi", async () => {
+    const db = seed();
+    db.rows("site_settings")[0].data.football_abroad_follow_state.leagues = {};
+    db.rows("competitions").push({ id: "cup", external_id: "90", provider: "apifootball", name: "KNVB Beker", public_visible: false, competition_type: "league", competition_scope: "belgique" });
+    await followBelgiansAbroad(db, { now: NOW });
+    expect(calls[0]).toBe("fixtures:90:2026");
+    expect(db.rows("competitions")[0]).toMatchObject({ id: "cup", competition_type: "cup", competition_scope: "etranger" });
+    const match = db.rows("matches").find((row) => row.external_id === "5001");
+    expect(match).toMatchObject({ competition_id: "cup", player_stats_synced_at: expect.any(String), events_synced_at: expect.any(String) });
+    expect(db.rows("match_player_stats")).toContainEqual(expect.objectContaining({ match_id: match.id, player_id: "p-1", minutes: 90 }));
+  });
+
   it("clubs du programme insérés avec nom et logo ; club existant jamais renommé", async () => {
     register({ async fetchMatches(competition, ctx) { calls.push(`fixtures:${competition.external_id}:${ctx.season}`); return [fixture("5001", "194", "197", "finished", "2026-10-27T18:00:00Z", { home_name: "AFC Ajax", away_logo: "https://media/197.png" })]; } });
     const db = seed();
@@ -89,14 +116,27 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     calls = [];
     const result = await followBelgiansAbroad(db, { now: new Date(NOW.getTime() + H) });
     expect(calls).toEqual([]);
-    expect(result.detail).toMatch(/1 championnat\(s\) suivi\(s\), rien à faire/);
+    expect(result.detail).toMatch(/2 compétition\(s\) suivie\(s\), rien à faire/);
   });
-  it("feuille en échec deux fois : écartée ensuite (plus d'appels sur ce match)", async () => {
-    register({ async fetchMatchPlayerStats(match) { calls.push(`players:${match.external_id}`); throw new Error("API indisponible"); } });
+  it("reprend une feuille vide après temporisation et conserve les événements déjà reçus", async () => {
+    let empty = true;
+    register({ async fetchMatchPlayerStats(match) {
+      calls.push(`players:${match.external_id}`);
+      return empty ? [] : [{ team_ext: "194", player_ext: "1", minutes: 90 }, { team_ext: "197", player_ext: "2", minutes: 90 }];
+    } });
     const db = seed();
-    for (let run = 0; run < 3; run++) await followBelgiansAbroad(db, { now: new Date(NOW.getTime() + run * H) });
+    await followBelgiansAbroad(db, { now: NOW });
+    const match = db.rows("matches").find((row) => row.external_id === "5001");
+    expect(match.player_stats_synced_at).toBeUndefined();
+    expect(match.events_synced_at).toBeTruthy();
+    await followBelgiansAbroad(db, { now: new Date(NOW.getTime() + H) });
+    expect(calls.filter((call) => call === "players:5001")).toHaveLength(1);
+    empty = false;
+    await followBelgiansAbroad(db, { now: new Date(NOW.getTime() + 2 * H) });
     expect(calls.filter((call) => call === "players:5001")).toHaveLength(2);
-    expect(db.rows("site_settings")[0].data.football_abroad_follow_state.failures).toEqual({ [db.rows("matches").find((match) => match.external_id === "5001").id]: 2 });
+    expect(calls.filter((call) => call === "events:5001")).toHaveLength(1);
+    expect(match.player_stats_synced_at).toBeTruthy();
+    expect(db.rows("site_settings")[0].data.football_abroad_follow_state.failures).toEqual({});
   });
   it("échéance dépassée : aucun appel lancé", async () => {
     const db = seed();
@@ -125,7 +165,7 @@ describe("suivi des Belges : programme refusé par l'API", () => {
     const db = createFakeSupabase({
       clubs: [{ id: "k-ajax", source: "apifootball", external_id: "194", name: "Ajax", locked: false, ext: {} }],
       players: [{ id: "p-1", source: "apifootball", external_id: "1", name: "Belge", nationality: "Belgium", club_id: "k-ajax", tracked: true, active: true, locked: false, ext: { league_stats: stats() } }],
-      site_settings: [{ id: 1, data: { football_abroad_follow_state: { scan: { leagueIndex: 2, page: 1, cycleStartedAt: "2026-10-27T00:00:00Z", cycleCompletedAt: null } } } }],
+      site_settings: [{ id: 1, data: { football_abroad_follow_state: { leagues: { 90: { fixturesAt: NOW.toISOString() } }, scan: { leagueIndex: 2, page: 1, cycleStartedAt: "2026-10-27T00:00:00Z", cycleCompletedAt: null } } } }],
     });
     const result = await followBelgiansAbroad(db, { now: NOW, leagues: [{ id: "88", name: "Eredivisie", country: "Netherlands" }, { id: "1", name: "A", country: "X" }, { id: "2", name: "B", country: "Y" }] });
     expect(calls).toEqual(["window", "scan"]); // le balayage continue malgré l'échec
