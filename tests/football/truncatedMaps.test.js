@@ -64,7 +64,9 @@ describe("syncCompetition au-delà de 1 000 clubs", () => {
 
 describe("syncEvents au-delà de 1 000 joueurs", () => {
   it("relie l'événement au bon joueur et au bon club", async () => {
-    register({ async fetchEvents() { return [{ minute: 12, type: "goal", team_ext: "1150", player_ext: "1450", player_name: "Joueur 1450" }]; } });
+    register({ async fetchEvents() {
+      return [{ minute: 12, type: "goal", team_ext: "1150", player_ext: "1450", player_name: "Joueur 1450", assist_ext: "2000" }];
+    } });
     const db = createFakeSupabase({
       clubs: manyClubs(1200),
       players: manyPlayers(1500),
@@ -74,7 +76,9 @@ describe("syncEvents au-delà de 1 000 joueurs", () => {
     await syncEvents(db, { ...COMPETITION }, CTX);
 
     const call = db.rpcCalls.find((entry) => entry.name === "replace_provider_match_events");
-    expect(call.args.event_rows[0]).toMatchObject({ player_id: playerId(1450), club_id: clubId(1150) });
+    expect(call.args.event_rows[0]).toMatchObject({
+      player_id: playerId(1450), club_id: clubId(1150), provider_player_id: "1450", provider_assist_id: "2000",
+    });
   });
 });
 

@@ -509,14 +509,14 @@ provider.fetchEvents = async function (match, ctx = {}) {
     if (e.type === "Goal") {
       events.push({ minute, type: "goal", team_ext, detail: e.detail || null,
         player_ext: e.player?.id ? String(e.player.id) : null, player_name: e.player?.name || null,
-        assist_name: e.assist?.name || null });
+        assist_ext: e.assist?.id ? String(e.assist.id) : null, assist_name: e.assist?.name || null });
     } else if (e.type === "Card") {
       events.push({ minute, type: /red/i.test(e.detail || "") ? "red" : "yellow", team_ext, detail: e.detail || null,
         player_ext: e.player?.id ? String(e.player.id) : null, player_name: e.player?.name || null });
     } else if (e.type === "subst") {
       events.push({ minute, type: "sub", team_ext, detail: null,
         player_ext: e.player?.id ? String(e.player.id) : null, player_name: e.player?.name || null,
-        assist_name: e.assist?.name || null });   // player = sortant, assist = entrant
+        assist_ext: e.assist?.id ? String(e.assist.id) : null, assist_name: e.assist?.name || null });   // player = sortant, assist = entrant
     }
   }
   return events;

@@ -23,12 +23,16 @@ beforeAll(async () => {
       source text default 'apifootball', external_id text default gen_random_uuid()::text);
     create table match_player_stats(match_id uuid, club_id uuid, player_id uuid,
       source text, player_external_id text, player_name text, starter boolean, minutes integer, goals integer);
-    create table match_events(match_id uuid, club_id uuid, player_id uuid, source text, player_name text, type text, detail text);
+    create table match_events(match_id uuid, club_id uuid, player_id uuid, source text, player_name text, type text, detail text,
+      id uuid primary key default gen_random_uuid(), minute integer, assist_name text);
+    create table match_lineups(match_id uuid, club_id uuid, source text, ext jsonb);
     create table player_season_stats(id uuid primary key, player_id uuid, club_id uuid,
       season_id uuid, competition_id uuid, source text, appearances integer, goals integer,
       assists integer, locked boolean, synced_at timestamptz, ext jsonb not null default '{}'::jsonb);
     grant select on competitions,seasons,players,matches,match_player_stats,match_events,player_season_stats to service_role;
-    grant update on player_season_stats to service_role;
+    grant select on match_lineups to service_role;
+    grant update on player_season_stats,matches to service_role;
+    grant insert,update,delete on match_events to service_role;
     insert into competitions values ('${league}','apifootball','144'), ('${otherLeague}','apifootball','145');
     insert into seasons values ('${season}','${league}'), ('${otherSeason}','${otherLeague}');
     insert into players values ('${player}','apifootball','20'), ('${teammate}','apifootball','21'), ('${manual}','apifootball','22');
@@ -58,6 +62,8 @@ beforeAll(async () => {
   `);
   const migration = new URL("../../supabase/migrations/20261217162111_verified_pro_league_season_stats.sql", import.meta.url);
   await db.exec(await readFile(migration, "utf8"));
+  const eventMigration = new URL("../../supabase/migrations/20261217165810_preserve_match_event_player_ids.sql", import.meta.url);
+  await db.exec(await readFile(eventMigration, "utf8"));
 }, 15000);
 afterAll(async () => { await db?.close(); });
 
@@ -81,4 +87,34 @@ it("corrige seulement les minima confirmés et protège une nouvelle synchronisa
   expect(await stat(line)).toMatchObject({ appearances: 4, goals: 3 });
   await db.query("update player_season_stats set club_id=$2, appearances=0, goals=0 where id=$1", [line, away]);
   expect(await stat(line)).toMatchObject({ appearances: 0, goals: 0 });
+});
+
+it("conserve les identifiants fournisseur et relie les anciens buts avec preuve par club et match", async () => {
+  await db.exec(`
+    reset role;
+    insert into match_lineups values
+      ('${first}','${home}','apifootball',
+        '{"startXI":[{"player":{"id":20,"name":"Nom du fournisseur"}},{"player":{"id":20,"name":"Homonyme"}}],
+          "substitutes":[{"player":{"id":21,"name":"Homonyme"}}]}');
+    set role service_role;
+  `);
+  const events = [
+    { minute: 10, type: "goal", detail: "Normal Goal", club_id: home, player_name: "Nom du fournisseur" },
+    { minute: 15, type: "goal", detail: "Normal Goal", club_id: home, player_name: "Homonyme" },
+    { minute: 30, type: "goal", detail: "Normal Goal", club_id: home, provider_player_id: "21", provider_assist_id: "20" },
+    { minute: 40, type: "goal", detail: "Normal Goal", club_id: away, player_name: "Nom du fournisseur" },
+  ];
+  await db.query("select public.replace_provider_match_events($1, 'apifootball', $2::jsonb)", [first, JSON.stringify(events)]);
+  await db.query("select public.replace_provider_match_events($1, 'apifootball', $2::jsonb)", [foreign, JSON.stringify(events.slice(2, 3))]);
+  await db.query("select public.reconcile_pro_league_season_stats($1)", [season]);
+  const linked = await db.query(
+    "select minute, player_id, provider_player_id, provider_assist_id from match_events where match_id=$1 order by minute", [first]
+  );
+  expect(linked.rows).toEqual([
+    { minute: 10, player_id: player, provider_player_id: "20", provider_assist_id: null },
+    { minute: 15, player_id: null, provider_player_id: null, provider_assist_id: null },
+    { minute: 30, player_id: teammate, provider_player_id: "21", provider_assist_id: "20" },
+    { minute: 40, player_id: null, provider_player_id: null, provider_assist_id: null },
+  ]);
+  expect((await db.query("select player_id from match_events where match_id=$1", [foreign])).rows).toEqual([{ player_id: null }]);
 });
