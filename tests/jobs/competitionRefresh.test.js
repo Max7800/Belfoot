@@ -409,6 +409,20 @@ describe("cron competition-refresh — détails après match", () => {
     const saved = state.db.rows("site_settings")[0].data.football_match_details_state["c-144"];
     expect(saved).toMatchObject({ attemptAt: new Date(NOW).toISOString(), doneAt: null });
   });
+  it("diffère une feuille fournisseur sans retarder les nouveaux matchs terminés", async () => {
+    const retryAfter = new Date(NOW + 24 * H).toISOString();
+    state.detailResults["football.lineups"] = { complete: false, meta: { retryAfter } };
+    state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan, matches: [finished("m1", "s-pro", "c-144", 5)] });
+    await tick();
+    expect(detailRuns()).toEqual([["football.lineups", "c-144"], ["football.events", "c-144"]]);
+    expect(state.db.rows("site_settings")[0].data.football_match_details_state["c-144"]).toMatchObject({ retryAfter, cycleFinishedIds: ["m1"] });
+    state.runs = [];
+    await tick();
+    expect(detailRuns()).toEqual([]);
+    await state.db.from("matches").insert(finished("m2", "s-pro", "c-144", 1));
+    await tick();
+    expect(detailRuns()).toEqual([["football.lineups", "c-144"], ["football.events", "c-144"]]);
+  });
   it("erreur : notée, pas de boucle sur la même compétition dans le passage", async () => {
     vi.stubEnv("APIFOOTBALL_KEY", "secret-fictif-api");
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});

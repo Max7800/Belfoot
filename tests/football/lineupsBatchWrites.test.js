@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { registerProvider } from "@/modules/football/providers";
 import { syncLineups } from "@/modules/football/syncLineups";
+import { completePlayerStats } from "@/modules/football/matchDetailRequests";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 // 28/10/2026 : les compositions prenaient 11 à 23 s par match (une écriture par
@@ -89,5 +90,62 @@ describe("compositions : écritures groupées par match", () => {
     await syncLineups(db, competition, { season: "2026-2027" });
     expect(db.rows("match_player_stats").find(({ id }) => id === "kept"))
       .toMatchObject({ minutes: 81, goals: 1, assists: 2, rating: 7.9, starter: true });
+  });
+});
+
+describe("feuilles individuelles API-Football après match", () => {
+  const teamSheet = (team, firstId) => Array.from({ length: 11 }, (_, i) => player(team, String(firstId + i)));
+  const homeSheet = teamSheet("10", 1);
+  const awaySheet = teamSheet("20", 21);
+  const complete = [...homeSheet, ...awaySheet];
+  const clubs = { "10": "home", "20": "away" };
+  const teams = { home_club_id: "home", away_club_id: "away" };
+
+  it("exige onze joueurs différents avec des minutes par club parmi les participants", () => {
+    expect(completePlayerStats(complete, clubs, teams, 11)).toBe(true);
+    expect(completePlayerStats([...homeSheet, ...teamSheet("30", 21)], { ...clubs, "30": "third" }, teams, 11)).toBe(false);
+    expect(completePlayerStats([...homeSheet, ...awaySheet.slice(1), awaySheet[1]], clubs, teams, 11)).toBe(false);
+    expect(completePlayerStats([...homeSheet, ...teamSheet("20", 1)], clubs, teams, 11)).toBe(false);
+    expect(completePlayerStats([...homeSheet, ...awaySheet.slice(1), { ...awaySheet[0], minutes: 0 }], clubs, teams, 11)).toBe(false);
+  });
+
+  it.each([{ response: "vide", incomplete: [] }, { response: "une seule équipe", incomplete: homeSheet }])("réponse $response : préserve les chiffres, traite le match suivant et retente la feuille", async ({ incomplete }) => {
+    vi.useFakeTimers();
+    const now = new Date("2026-12-17T17:00:00Z");
+    vi.setSystemTime(now);
+    try {
+      let repaired = false;
+      const request = vi.fn(async (match) => match.external_id === "700" && !repaired ? incomplete : complete);
+      registerProvider({ key: "apifootball", fetchMatchPlayerStats: request });
+      const clubLeague = { id: "comp-1", name: "Challenger Pro League", provider: "apifootball", external_id: "145" };
+      const fixture = { ...teams, competition_id: "comp-1", season_id: "s-1", status: "finished", kickoff: "2026-12-16T18:00:00Z" };
+      const db = createFakeSupabase({
+        clubs: [{ id: "home", source: "apifootball", external_id: "10" }, { id: "away", source: "apifootball", external_id: "20" }],
+        seasons: [{ id: "s-1", competition_id: "comp-1", label: "2026-2027" }],
+        matches: [
+          { ...fixture, id: "incomplete", external_id: "700" },
+          { ...fixture, id: "ready", external_id: "701", kickoff: "2026-12-15T18:00:00Z" },
+          { ...fixture, id: "forfeit", external_id: "702", provider_status: "WO" },
+        ],
+        match_player_stats: [{ id: "kept", match_id: "incomplete", player_external_id: "1", source: "apifootball", minutes: 80, goals: 2 }],
+      });
+      const ctx = { season: "2026-2027", drain: true };
+      const retryAfter = "2026-12-18T17:00:00.000Z";
+      expect(await syncLineups(db, clubLeague, ctx)).toMatchObject({ complete: false });
+      expect(db.rows("match_player_stats").filter((row) => row.match_id === "incomplete")).toEqual([
+        expect.objectContaining({ id: "kept", minutes: 80, goals: 2 }),
+      ]);
+      expect(db.rows("matches").find((match) => match.id === "incomplete")).toMatchObject({ player_stats_retry_at: retryAfter });
+      expect(db.rows("matches").find((match) => match.id === "incomplete").player_stats_synced_at).toBeUndefined();
+      expect(await syncLineups(db, clubLeague, ctx)).toMatchObject({ complete: false, meta: { retryAfter } });
+      expect(db.rows("matches").find((match) => match.id === "ready")).toMatchObject({ player_stats_synced_at: now.toISOString() });
+      await syncLineups(db, clubLeague, ctx);
+      expect(request.mock.calls.map(([match]) => match.external_id)).toEqual(["700", "701"]);
+      repaired = true;
+      vi.setSystemTime(new Date(retryAfter));
+      expect(await syncLineups(db, clubLeague, ctx)).toMatchObject({ complete: true });
+      expect(request.mock.calls.map(([match]) => match.external_id)).toEqual(["700", "701", "700"]);
+      expect(db.rows("matches").find((match) => match.id === "incomplete")).toMatchObject({ player_stats_synced_at: retryAfter, player_stats_retry_at: null });
+    } finally { vi.useRealTimers(); }
   });
 });
