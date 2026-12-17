@@ -6,8 +6,9 @@ import { Radio, RefreshCw } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { isMatchLive } from "@/lib/matchStatus";
 import { dayStrip, dayWindow, defaultDay, matchesByDay } from "@/lib/liveDays";
+import { orderLiveMatches } from "@/lib/liveMatchPriority";
 import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
-import { ScoreRow, isBelgiumTeam } from "./ScoreLine";
+import { ScoreRow } from "./ScoreLine";
 
 // Scores en direct : barre de jours J-5 à J+7 (lib/liveDays.js), lignes de score
 // compactes regroupées par compétition, Belgique et clubs de Belges en tête.
@@ -53,7 +54,7 @@ export default function LiveMatchCenter({ competitions = [] }) {
     setFollowedClubs(new Set((trackedResult.data || []).map((player) => player.club_id).filter(Boolean)));
     const clubIds = [...new Set(nextMatches.flatMap((match) => [match.home_club_id, match.away_club_id]).filter(Boolean))];
     if (clubIds.length) {
-      const clubResult = await supabase.from("clubs").select("id,name,logo_url,team_type,national_followed,national_category").in("id", clubIds);
+      const clubResult = await supabase.from("clubs").select("id,name,logo_url,team_type,national_followed,national_category,country:ext->>country").in("id", clubIds);
       setClubs(Object.fromEntries((clubResult.data || []).map((club) => [club.id, club])));
     } else setClubs({});
     await loadEvents(nextMatches.filter(isMatchLive).map((match) => match.id));
@@ -87,26 +88,14 @@ export default function LiveMatchCenter({ competitions = [] }) {
   // Jour choisi visible dans la barre (mobile : la barre défile).
   useEffect(() => { stripRef.current?.querySelector("[aria-pressed='true']")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [view]);
 
-  // Mis en avant : la Belgique, et les clubs de Belges suivis hors des compétitions
-  // belges (en Pro League, chaque match a des Belges : le repère n'y voudrait rien dire).
-  // Camp suivi d'un match (« home », « away » ou null) : la Belgique, sinon le club
-  // d'un Belge suivi hors des compétitions belges. Sert à la mise en avant.
-  const followedSide = useCallback((match) => {
-    if (isBelgiumTeam(clubs[match.home_club_id])) return "home";
-    if (isBelgiumTeam(clubs[match.away_club_id])) return "away";
-    if (competitionMap[match.competition_id]?.competition_scope === "belgique") return null;
-    if (followedClubs.has(match.home_club_id)) return "home";
-    if (followedClubs.has(match.away_club_id)) return "away";
-    return null;
-  }, [clubs, followedClubs, competitionMap]);
-  const highlighted = useCallback((match) => Boolean(followedSide(match)), [followedSide]);
-  const shown = (view === "live" ? live : byDay[view] || []).filter((match) => !belgiansOnly || highlighted(match));
-  // Compétitions : celles avec la Belgique ou des Belges d'abord, puis l'ordre du site.
-  const groups = Object.values(shown.reduce((all, match) => {
-    const key = match.competition_id || "other";
-    (all[key] ||= { competition: competitionMap[key] || {}, matches: [] }).matches.push(match);
+  const shown = orderLiveMatches(view === "live" ? live : byDay[view] || [], competitionMap, clubs, followedClubs)
+    .filter(({ highlighted }) => !belgiansOnly || highlighted);
+  const groups = Object.values(shown.reduce((all, row) => {
+    const key = row.match.competition_id || "other";
+    (all[key] ||= { competition: competitionMap[key] || {}, matches: [] }).matches.push(row);
     return all;
-  }, {})).sort((a, b) => Number(b.matches.some(highlighted)) - Number(a.matches.some(highlighted)) || (a.competition.position ?? 999) - (b.competition.position ?? 999));
+  }, {})).sort((a, b) => Number(b.matches[0].belgianClubMatch) - Number(a.matches[0].belgianClubMatch)
+    || Number(b.matches[0].highlighted) - Number(a.matches[0].highlighted) || (a.competition.position ?? 999) - (b.competition.position ?? 999));
   const viewDay = days.find((day) => day.key === view);
   const chip = (active) => `flex shrink-0 flex-col items-center rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active ? "border-accent/60 bg-accent/10 text-content" : "border-line/10 text-muted hover:text-content"}`;
 
@@ -131,7 +120,7 @@ export default function LiveMatchCenter({ competitions = [] }) {
       {loading ? <div className="space-y-2">{[0, 1, 2, 3].map((item) => <div key={item} className="h-10 animate-pulse rounded-xl bg-surface2" />)}</div>
         : groups.length ? <div className="grid items-start gap-4 lg:grid-cols-2">{groups.map(({ competition, matches: groupMatches }) => <section key={competition.id || "other"} className="overflow-hidden rounded-2xl border border-line/10 bg-bg/30">
           <header className="flex items-center gap-2 border-b border-line/10 px-3 py-2">{competition.logo_url && <img src={competition.logo_url} alt="" loading="lazy" className="h-5 w-5 object-contain" />}<h3 className="min-w-0 flex-1 truncate text-sm font-black">{competition.name || "Autres matchs"}</h3><span className="text-[10px] text-muted">{groupMatches.length} match{groupMatches.length > 1 ? "s" : ""}</span></header>
-          <div className="divide-y divide-line/10">{[...groupMatches].sort((a, b) => Number(highlighted(b)) - Number(highlighted(a)) || new Date(a.kickoff || 0) - new Date(b.kickoff || 0)).map((match) => <ScoreRow key={match.id} match={match} clubs={clubs} highlighted={highlighted(match)} latestEvent={latestEvents[match.id]} />)}</div>
+          <div className="divide-y divide-line/10">{groupMatches.map(({ match, highlighted, belgianClubMatch }) => <ScoreRow key={match.id} match={match} clubs={clubs} highlighted={highlighted} belgianClubMatch={belgianClubMatch} latestEvent={latestEvents[match.id]} />)}</div>
         </section>)}</div>
           : <div className="py-8 text-center"><Radio className="mx-auto h-7 w-7 text-muted/50" /><p className="mt-2 text-sm font-semibold">{belgiansOnly ? "Aucun match de la Belgique ou de Belges ce jour-là" : view === "live" ? "Aucun match en direct" : "Aucun match ce jour-là"}</p><p className="mt-1 text-xs text-muted">Choisis un autre jour dans la barre ci-dessus.</p></div>}
     </div>

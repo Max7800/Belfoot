@@ -46,6 +46,11 @@ describe("accueil : branchements", () => {
     expect(ribbon).not.toContain("CompactScore");
     expect(ribbon).not.toContain("followedSide={followedSide(match)}");
   });
+  it("remonte les clubs belges avant de limiter les matchs visibles", () => {
+    expect(ribbon).toContain("orderLiveMatches(filtered, competitionMap, clubs, followed).slice(0, maxMatches)");
+    expect(ribbon).toContain("country:ext->>country");
+    expect(ribbon).toContain("belgianClubMatch={belgianClubMatch}");
+  });
   it("faits en temps réel : rechargement seulement pour un match affiché", () => {
     expect(ribbon).toContain("if (loadedIds.current.has(payload.new?.match_id || payload.old?.match_id)) refresh.schedule();");
   });
