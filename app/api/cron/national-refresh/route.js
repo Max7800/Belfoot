@@ -1,10 +1,13 @@
 import { runJob } from "@/lib/jobs";
+import { revalidatePath } from "next/cache";
 import { assertImportTargetAllowed } from "@/lib/importPlan";
 import { JOB_CATALOG } from "@/lib/jobCatalog";
 import { getAdmin } from "@/lib/supabaseAdmin";
 import { COMPETITION_COLLISION } from "@/modules/football/sync";
 import { monitorRbfaSelections } from "@/modules/football/rbfaMonitor";
 import { syncFifaRanking } from "@/modules/football/fifaRankingSync";
+import { syncUefaCountryRanking } from "@/modules/football/uefaCountryRankingSync";
+import { UEFA_RANKING_PATH } from "@/lib/uefaCountryRanking";
 import { syncFifaTournamentSquad } from "@/modules/football/fifaTournamentSquads";
 import { syncU21Draw } from "@/modules/football/uefaDrawSync";
 import { syncFifaU17Fixtures } from "@/modules/football/fifaU17FixturesSync";
@@ -152,6 +155,12 @@ export async function GET(request) {
       .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
     const fifaRankingPromise = syncFifaRanking(db, settings?.data || {}, { now })
       .catch(() => ({ ok: false, error: "Synchronisation du classement indisponible" }));
+    const uefaRankingPromise = syncUefaCountryRanking(db, settings.data, { now })
+      .then((result) => {
+        if (result.changed) revalidatePath(UEFA_RANKING_PATH);
+        return result;
+      })
+      .catch(() => ({ ok: false, error: "Synchronisation du coefficient UEFA indisponible" }));
 
     const fifaSquadPromise = syncFifaTournamentSquad(db, settings?.data || {}, { now })
       .catch(() => ({ ok: false, error: "Liste FIFA indisponible" }));
@@ -210,17 +219,17 @@ export async function GET(request) {
     // Direct : active le live_enabled des compétitions INTERNATIONALES avec un match de
     // sélection suivie proche, et le désactive sur celles sans match proche (ménage après
     // rassemblement). On ne touche qu'aux compétitions de sélections, jamais aux clubs.
-    const [liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional] = await Promise.all([
-      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy, settings?.data || {}), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise, uefaEditionsPromise, fifaEditionsPromise, fifaCalendarPromise, provisionalPromise,
+    const [liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional, uefaRanking] = await Promise.all([
+      syncSelectionLiveFlags(db, teamIds, teamIn, now, strategy, settings?.data || {}), rbfaMonitorPromise, fifaRankingPromise, fifaSquadPromise, u21DrawPromise, fifaU17FixturesPromise, uefaYouthDrawsPromise, uefaCalendarPromise, uefaEditionsPromise, fifaEditionsPromise, fifaCalendarPromise, provisionalPromise, uefaRankingPromise,
     ]);
 
     const attempted = results.filter((result) => !result.skipped);
     return Response.json({
-      ok: attempted.every((result) => result.ok) && [rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional].every((result) => result?.ok !== false),
+      ok: attempted.every((result) => result.ok) && [rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional, uefaRanking].every((result) => result?.ok !== false),
       season, window: { from, to },
       followed: teams.length, due: due.length, heldAfterCollision, refreshed: attempted.filter((result) => result.ok).length,
       skipped: results.filter((result) => result.skipped).length,
-      estimatedCalls: used, liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional, results,
+      estimatedCalls: used, liveToggle, rbfaMonitor, fifaRanking, fifaSquad, u21Draw, fifaU17Fixtures, uefaYouthDraws, uefaCalendar, uefaEditions, fifaEditions, fifaCalendar, uefaProvisional, uefaRanking, results,
     }, { status: attempted.length === 0 || attempted.some((result) => result.ok) ? 200 : 500 });
   } catch (error) {
     return Response.json({ ok: false, error: String(error?.message || error).slice(0, 500) }, { status: 500 });

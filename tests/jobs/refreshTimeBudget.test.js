@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({ db: null, runs: [], durationMs: 15000, failOn:
 vi.mock("@/lib/supabaseAdmin", () => ({ getAdmin: () => state.db }));
 vi.mock("@/modules/football/rbfaMonitor", () => ({ monitorRbfaSelections: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaRankingSync", () => ({ syncFifaRanking: async () => ({ skipped: true }) }));
+vi.mock("@/modules/football/uefaCountryRankingSync", () => ({ syncUefaCountryRanking: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaTournamentSquads", () => ({ syncFifaTournamentSquad: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaEditionDiscovery", () => ({ syncFifaEditionDiscovery: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaOfficialCalendarSync", () => ({ syncFifaOfficialCalendar: async () => ({ skipped: true }) }));
@@ -100,7 +101,7 @@ describe("national-refresh — sélection non autorisée par le plan", () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(state.runs.map((r) => r.teamExternalId)).toEqual(["8183"]);
-    expect(body).toMatchObject({ ok: true, refreshed: 1, skipped: 1 });
+    expect(body).toMatchObject({ ok: true, refreshed: 1, skipped: 1, uefaRanking: { skipped: true } });
     expect(body.results.find((r) => r.team === "Belgium W")).toMatchObject({ skipped: true });
   });
 
