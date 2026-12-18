@@ -32,27 +32,26 @@ function RankingTable({ snapshot }) {
     <p className="mb-2 text-xs text-muted md:hidden">Fais défiler le tableau pour voir toutes les saisons.</p>
     <div className="overflow-x-auto rounded-2xl border border-line/15 bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
       tabIndex={0} role="region" aria-labelledby="uefa-table-title">
-      <table className="w-full min-w-[790px] border-separate border-spacing-0 text-sm">
+      <table className="w-full min-w-[790px] table-fixed border-separate border-spacing-0 text-sm">
         <caption className="sr-only">Classement des associations UEFA et coefficient par saison</caption>
         <thead className={titles}>
           <tr>
-            <th scope="col" className="sticky left-0 z-10 w-12 min-w-12 bg-surface2 px-2 py-3 text-center" aria-label="Rang">#</th>
-            <th scope="col" className="sticky left-12 z-10 min-w-32 bg-surface2 px-2 py-3 text-left">Association</th>
-            <th scope="col" className={`${cell} font-black text-content`}>Total</th>
-            <th scope="col" className={cell}>{season}</th>
+            <th scope="col" className="sticky left-0 z-10 w-12 bg-surface2 px-2 py-3 text-center md:static" aria-label="Rang">#</th>
+            <th scope="col" className="sticky left-12 z-10 w-36 bg-surface2 px-2.5 py-3 text-left md:static md:w-44">Association</th>
+            <th scope="col" className={`${cell} w-20 font-black text-content`}>Total</th>
+            <th scope="col" className={`${cell} w-[5.25rem]`}>{season}</th>
             {otherSeasons.map((label) => <th key={label} scope="col" className={cell}>{label}</th>)}
-            <th scope="col" className={cell}>Clubs en lice</th>
+            <th scope="col" className={`${cell} w-24`}>Clubs en lice</th>
           </tr>
         </thead>
         <tbody>
           {snapshot.entries.map((entry) => {
             const belgian = entry.code === "BE";
-            const rowTone = belgian ? "bg-amber-400/10 font-bold" : entry.rank % 2 === 0 ? "bg-surface2/50" : "bg-surface";
-            const fixed = belgian ? "bg-surface2 text-accent" : "bg-surface";
+            const rowTone = belgian ? "font-bold [background-color:color-mix(in_srgb,rgb(var(--surface)),#fbbf24_18%)]" : entry.rank % 2 === 0 ? "bg-surface2" : "bg-surface";
             return <tr key={entry.code} id={belgian ? "belgique" : undefined} className={`${rowTone} scroll-mt-24`}>
-              <td className={`sticky left-0 z-10 w-12 border-t border-line/10 py-2.5 text-center tabular-nums ${fixed}`}>{entry.rank}</td>
-              <th scope="row" className={`sticky left-12 z-10 min-w-32 border-t border-line/10 px-2.5 py-2.5 text-left font-semibold ${fixed}`}>
-                <span className="inline-flex items-center gap-2"><span aria-hidden>{uefaCountryFlag(entry.code)}</span>{uefaCountryName(entry.code)}</span>
+              <td className="sticky left-0 z-10 border-t border-line/10 bg-inherit py-2.5 text-center tabular-nums md:static">{entry.rank}</td>
+              <th scope="row" className="sticky left-12 z-10 border-t border-line/10 bg-inherit px-2.5 py-2.5 text-left font-semibold md:static">
+                <span className="inline-flex items-center gap-2 break-words"><span aria-hidden>{uefaCountryFlag(entry.code)}</span>{uefaCountryName(entry.code)}</span>
               </th>
               <td className={`${cell} border-t border-line/10 font-black text-content`}>{formatUefaPoints(entry.total)}</td>
               {[...entry.points].reverse().map((points, index) => <td key={snapshot.seasons[4 - index]} className={`${cell} border-t border-line/10 ${index ? "text-muted" : ""}`}>{formatUefaPoints(points)}</td>)}
