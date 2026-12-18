@@ -5,6 +5,7 @@ import { readAll } from "@/lib/readAll";
 import { articlePath, editorialSettings, newsArchivePath, newsRubric } from "@/lib/editorialTaxonomy";
 import { publicServerClient, safeRead } from "@/lib/publicServerClient";
 import { visibleForumTopics } from "@/lib/forum";
+import { UEFA_RANKING_PATH } from "@/lib/uefaCountryRanking";
 
 export const revalidate = 3600;
 
@@ -15,7 +16,7 @@ function sitemapEntry(path, updatedAt) {
 
 export default async function sitemap() {
   const routes = new Map(publicCollections().map(({ key, route }) => [key, route]));
-  const urls = ["/", ...routes.values(), "/competitions", "/classement", "/matchs", "/diables-rouges", "/diables-rouges/matchs",
+  const urls = ["/", ...routes.values(), "/competitions", UEFA_RANKING_PATH, "/classement", "/matchs", "/diables-rouges", "/diables-rouges/matchs",
     "/diables-rouges/selection", "/belges-a-l-etranger", "/espoirs-belges", "/onze", "/forum", "/direct", "/cgu", "/confidentialite", "/mentions-legales"]
     .map((path) => sitemapEntry(path));
   const db = publicServerClient();

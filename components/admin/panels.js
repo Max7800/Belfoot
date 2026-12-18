@@ -18,6 +18,7 @@ import { normalizeNationalTeamsConfig } from "@/lib/nationalTeams";
 import { normalizeProposeConfig } from "@/lib/propose";
 import { normalizeRankings } from "@/lib/rankings";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
+import { UEFA_RANKING_STATE } from "@/lib/uefaCountryRanking";
 import { invalidateTilesCache, TILE_SCOPES } from "@/lib/tiles";
 import { COMPETITION_SCOPES, groupCompetitionsByScope } from "@/lib/competitionScopes";
 import { healthItems, historyRows, resumableRuns, syncSections } from "@/lib/adminSync";
@@ -786,9 +787,16 @@ export function RankingsPanel() {
   const [status, setStatus] = useState("idle");
   const [autoFifa, setAutoFifa] = useState(true);
   const [autoState, setAutoState] = useState(null);
+  const [uefaState, setUefaState] = useState(null);
   useEffect(() => {
     supabase.from("site_settings").select("data").eq("id", 1).maybeSingle()
-      .then(({ data }) => { setCfg(normalizeRankings(data?.data?.rankings)); setAutoFifa(data?.data?.football_fifa_rankings_enabled !== false); setAutoState(data?.data?.football_fifa_rankings_auto || null); });
+      .then(({ data }) => {
+        const settings = data?.data;
+        setCfg(normalizeRankings(settings?.rankings));
+        setAutoFifa(settings?.football_fifa_rankings_enabled !== false);
+        setAutoState(settings?.football_fifa_rankings_auto || null);
+        setUefaState(settings?.[UEFA_RANKING_STATE] || null);
+      });
   }, []);
   const box = "rounded border border-line/10 bg-surface2 px-2 py-1.5 text-sm text-content";
   const setFifa = (i, patch) => setCfg((c) => ({ ...c, fifa: c.fifa.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
@@ -804,7 +812,7 @@ export function RankingsPanel() {
   return (
     <div>
       <h2 className="mb-2 text-lg font-bold">Classements Belgique</h2>
-      <p className="mb-4 text-xs text-muted">Le classement FIFA est vérifié au plus une fois par jour auprès de la FIFA. Le tableau manuel reste disponible ; le coefficient UEFA est saisi ici.</p>
+      <p className="mb-4 text-xs text-muted">Le classement FIFA est vérifié au plus une fois par jour auprès de la FIFA.</p>
       <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={autoFifa} onChange={(e) => setAutoFifa(e.target.checked)} />Utiliser le classement FIFA automatique lorsqu'il est disponible</label>
       <p className="mb-4 text-xs text-muted">{autoState?.checkedAt ? `Dernière vérification réussie : ${new Date(autoState.checkedAt).toLocaleString("fr-BE")}.` : "Aucun classement automatique reçu."}{autoState?.error ? " Dernière tentative en erreur ; le dernier classement valide est conservé." : ""} Lorsque le mode automatique est actif et disponible, les données manuelles restent enregistrées mais ne sont pas affichées.</p>
 
@@ -829,6 +837,9 @@ export function RankingsPanel() {
 
       <div className="mb-4">
         <div className="mb-2 text-xs font-semibold text-muted">Coefficient UEFA — Belgique</div>
+        <p className="mb-2 text-xs text-muted">Le classement est vérifié chaque matin. Les champs ci-dessous servent si aucun classement automatique n’est disponible.</p>
+        {uefaState?.checkedAt && <p className="mb-2 text-xs text-muted">Dernière vérification réussie le {new Date(uefaState.checkedAt).toLocaleString("fr-BE", { timeZone: "Europe/Brussels" })}.</p>}
+        {uefaState?.error && <p className="mb-2 text-xs text-amber-300">Dernière tentative en échec. {uefaState.error}</p>}
         <div className="flex flex-wrap gap-2">
           <label className="text-xs text-muted">Rang pays<input value={cfg.uefa.rank} onChange={(e) => setUefa("rank", e.target.value)} className={`mt-1 w-20 ${box}`} /></label>
           <label className="text-xs text-muted">Points<input value={cfg.uefa.points} onChange={(e) => setUefa("points", e.target.value)} className={`mt-1 w-24 ${box}`} /></label>
