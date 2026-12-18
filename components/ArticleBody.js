@@ -1,15 +1,28 @@
-import parse from "html-react-parser";
+import { domToReact, htmlToDOM } from "html-react-parser";
 import ArticleMedia from "./ArticleMedia";
 import { readArticleMediaAttributes } from "@/lib/articleMedia";
+import { addArticleAnchors } from "@/lib/articleHeadings";
 
 // Le rendu public et l'aperçu reçoivent le HTML assaini sur le serveur.
-export default function ArticleBody({ html }) {
+export default function ArticleBody({ html, dossier }) {
   if (!html) return null;
-  return <div className="rich article-body">
-    {parse(html, { replace: (node) => {
-      if (node.name !== "figure") return undefined;
-      const media = readArticleMediaAttributes(node.attribs);
-      return media ? <ArticleMedia media={media} /> : undefined;
-    } })}
-  </div>;
+  const nodes = htmlToDOM(html);
+  const headings = dossier ? addArticleAnchors(nodes) : [];
+  return <>
+    {headings.length > 0 && <details className="mb-2 text-sm text-muted">
+      <summary className="w-fit cursor-pointer py-1 font-semibold hover:text-content">Sommaire</summary>
+      <nav aria-label="Sommaire du dossier" className="mt-1 border-l border-line/25 pl-3">
+        <ul className="space-y-1">
+          {headings.map(({ id, title }) => <li key={id}><a href={`#${id}`} className="block w-fit py-1 hover:text-content hover:underline">{title}</a></li>)}
+        </ul>
+      </nav>
+    </details>}
+    <div className="rich article-body">
+      {domToReact(nodes, { replace: (node) => {
+        if (node.name !== "figure") return undefined;
+        const media = readArticleMediaAttributes(node.attribs);
+        return media ? <ArticleMedia media={media} /> : undefined;
+      } })}
+    </div>
+  </>;
 }

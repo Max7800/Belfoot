@@ -61,8 +61,12 @@ export default function ConfidentialitePage() {
         <h2 className="mb-1 font-bold text-content">Cookies et stockage local</h2>
         <p>
           Belfoot n&apos;utilise que des cookies/stockage strictement nécessaires au fonctionnement (session
-          d&apos;authentification) et conserve votre préférence de thème dans votre navigateur. <strong>Aucun cookie
-          publicitaire ni traceur tiers</strong> n&apos;est utilisé.
+          d&apos;authentification) et conserve votre préférence de thème dans votre navigateur.
+        </p>
+        <p>
+          Certains articles intègrent des médias de YouTube, X, Instagram ou Getty Images. Lorsque vous choisissez
+          d&apos;afficher un média externe, votre navigateur se connecte au fournisseur, qui peut recevoir votre adresse IP
+          et utiliser des cookies selon sa propre politique.
         </p>
       </section>
 

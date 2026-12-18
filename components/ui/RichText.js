@@ -7,7 +7,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import { useEffect, useRef, useState } from "react";
 import { Bold, Italic, Heading2, Heading3, List, ListOrdered, Link as LinkIcon, Undo, Redo, Quote, ImagePlus, Upload, AlignLeft, AlignCenter, AlignRight, AlignJustify } from "lucide-react";
 import { uploadImage } from "@/lib/media";
-import { normalizeArticleMedia } from "@/lib/articleMedia";
+import { articleMediaFromInput } from "@/lib/articleMedia";
 import { ArticleMediaExtension } from "./ArticleMediaExtension";
 
 // Éditeur riche du moteur : rendu automatique de tout champ `type: "richtext"`.
@@ -26,7 +26,7 @@ export default function RichText({ value, onChange, uploadScope = "admin", edito
       attributes: { class: "rich min-h-[160px] focus:outline-none", role: "textbox", "aria-multiline": "true", "aria-label": "Corps de l’article" },
       handlePaste(view, event) {
         if (!editorial) return false;
-        const media = normalizeArticleMedia({ url: event.clipboardData?.getData("text/plain") });
+        const media = articleMediaFromInput(event.clipboardData?.getData("text/plain"));
         if (!media) return false;
         view.dispatch(view.state.tr.replaceSelectionWith(view.state.schema.nodes.articleMedia.create(media)).scrollIntoView());
         return true;
@@ -52,8 +52,8 @@ export default function RichText({ value, onChange, uploadScope = "admin", edito
     url ? editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run() : editor.chain().focus().extendMarkRange("link").unsetLink().run();
   };
   function insertMedia(url, kind) {
-    const media = normalizeArticleMedia({ url, kind });
-    if (!media) { setMediaError("Utilise un lien HTTPS YouTube, X, Instagram ou une adresse d’image."); return; }
+    const media = articleMediaFromInput(url, kind);
+    if (!media) { setMediaError("Colle un lien HTTPS YouTube, X, Instagram, une adresse d’image ou le code d’intégration fourni par Getty Images."); return; }
     editor.chain().focus().insertContent({ type: "articleMedia", attrs: media }).run();
     setMediaUrl("");
     setMediaError("");
@@ -102,8 +102,8 @@ export default function RichText({ value, onChange, uploadScope = "admin", edito
         <Btn label="Rétablir" on={() => editor.chain().focus().redo().run()}><Redo className="h-4 w-4" /></Btn>
       </div>
       {editorial && <div className="flex flex-wrap items-center gap-2 border-b border-line/10 px-2 py-2">
-        <input aria-label="Lien YouTube, X, Instagram ou image" value={mediaUrl} onChange={(event) => setMediaUrl(event.target.value)} placeholder="Coller un lien YouTube, X, Instagram ou image" className="min-w-[14rem] flex-1 rounded border border-line/15 bg-bg px-2 py-1.5 text-sm"
-          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); insertMedia(mediaUrl); } }} />
+        <textarea rows={1} aria-label="Lien du média ou code Getty Images" value={mediaUrl} onChange={(event) => setMediaUrl(event.target.value)} placeholder="Lien du média ou code Getty Images" className="min-w-[14rem] flex-1 rounded border border-line/15 bg-bg px-2 py-1.5 text-sm"
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); insertMedia(mediaUrl); } }} />
         <button type="button" onClick={() => insertMedia(mediaUrl)} className="rounded border border-accent/35 px-3 py-1.5 text-sm font-bold">Insérer le média</button>
         {mediaError && <p role="alert" className="w-full text-xs text-red-400">{mediaError}</p>}
       </div>}
