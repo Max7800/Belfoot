@@ -232,3 +232,91 @@ it("protège les buts et passes vérifiés lors du réimport et réinitialise la
   expect((await db.query("select goals, assists, verified_goals, verified_assists from match_player_stats where match_id=$1 and player_id=$2", [aliasOnly, unrelated])).rows)
     .toEqual([{ goals: 0, assists: 0, verified_goals: 0, verified_assists: 0 }]);
 });
+
+it("corrige seulement les attributions vérifiées de deux personnes distinctes et résiste au réimport", async () => {
+  await db.exec("reset role");
+  const patch = new URL("../../supabase/migrations/20261218220447_scoped_provider_misattribution.sql", import.meta.url);
+  await db.exec(await readFile(patch, "utf8"));
+  const scoped = key(90);
+  const outside = key(91);
+  await db.exec(`
+    insert into matches(id,season_id,competition_id,home_club_id,away_club_id,source,external_id) values
+      ('${scoped}','${season}','${league}','${home}','${away}','apifootball','verified-fixture'),
+      ('${outside}','${season}','${league}','${home}','${away}','apifootball','unverified-fixture');
+    update pro_league_player_aliases set misattributed_fixture_ids=array['verified-fixture']
+      where alias_id='${wrongAlias}' and canonical_id='${wrongPlayer}';
+    insert into match_lineups(match_id,club_id,source,ext) values
+      ('${scoped}','${home}','apifootball','{"startXI":[{"player":{"id":40,"number":7}}]}'),
+      ('${outside}','${home}','apifootball','{"startXI":[{"player":{"id":40,"number":7}}]}');
+    insert into match_player_stats(match_id,club_id,player_id,player_external_id,number,grid,starter,minutes,goals,assists,synced_at) values
+      ('${scoped}','${home}','${wrongAlias}','40',7,'3:2',true,null,0,0,'2026-12-01'),
+      ('${scoped}','${home}','${wrongPlayer}','50',7,null,false,45,0,0,'2026-12-01'),
+      ('${outside}','${home}','${wrongAlias}','40',7,null,false,null,0,0,'2026-12-01'),
+      ('${outside}','${home}','${wrongPlayer}','50',7,null,true,90,0,0,'2026-12-01');
+    set role service_role;
+  `);
+  const result = await db.query("select * from public.audit_pro_league_match_identity($1)", [scoped]);
+  expect(result.rows).toEqual([{ resolved: 1, conflicts: 0 }]);
+  const publicRows = async () => {
+    await db.exec("reset role; set role anon");
+    const result = await db.query("select player_id,minutes,starter,grid from match_player_stats where match_id=$1", [scoped]);
+    await db.exec("reset role; set role service_role");
+    return result.rows;
+  };
+  expect(await publicRows()).toEqual([{ player_id: wrongPlayer, minutes: 45, starter: true, grid: "3:2" }]);
+  const unrelated = await db.query("select * from public.audit_pro_league_match_identity($1)", [outside]);
+  expect(unrelated.rows).toEqual([{ resolved: 0, conflicts: 1 }]);
+  await db.query("update match_player_stats set starter=true,grid='3:2',synced_at='2026-12-18' where match_id=$1 and player_id=$2", [scoped, wrongAlias]);
+  expect((await db.query("select * from public.audit_pro_league_match_identity($1)", [scoped])).rows).toEqual([{ resolved: 1, conflicts: 0 }]);
+  expect(await publicRows()).toEqual([{ player_id: wrongPlayer, minutes: 45, starter: true, grid: "3:2" }]);
+  await db.query("insert into match_events(match_id,club_id,player_id,source,provider_player_id) values ($1,$2,$3,'apifootball','40'),($4,$2,$3,'apifootball','40')", [scoped,home,wrongAlias,outside]);
+  expect((await db.query("select player_id,provider_player_id from match_events where match_id=$1", [scoped])).rows).toEqual([{ player_id: wrongPlayer, provider_player_id: "40" }]);
+  expect((await db.query("select player_id,provider_player_id from match_events where match_id=$1", [outside])).rows).toEqual([{ player_id: wrongAlias, provider_player_id: "40" }]);
+  // New positive statistics for a distinct person are never overwritten.
+  await db.query("update match_player_stats set minutes=20,synced_at='2026-12-19' where match_id=$1 and player_id=$2", [scoped,wrongAlias]);
+  expect((await db.query("select * from public.normalize_pro_league_match_identity($1)", [scoped])).rows).toEqual([{ resolved: 0, conflicts: 1 }]);
+  // Distinct birth dates and historical player rows remain unchanged.
+  expect((await db.query("select external_id,birth_date::text from players where id in ($1,$2) order by external_id",[wrongAlias,wrongPlayer])).rows)
+    .toEqual([{ external_id:"40",birth_date:"2001-01-01"},{ external_id:"50",birth_date:"2003-01-01"}]);
+});
+
+it("archive uniquement le cumul erroné, sans toucher aux autres clubs ni à une apparition réelle", async () => {
+  const misattributed = key(92);
+  const canonical = key(93);
+  await db.exec(`
+    reset role;
+    insert into players values
+      ('${misattributed}','apifootball','60','2000-01-01'),
+      ('${canonical}','apifootball','70','2002-01-01');
+    insert into pro_league_player_aliases(season_id,club_id,alias_id,canonical_id,evidence_url,misattributed_fixture_ids) values
+      ('${season}','${home}','${misattributed}','${canonical}','https://example.com/team',array['verified-fixture']);
+    insert into player_season_stats(season_id,competition_id,club_id,player_id,appearances) values
+      ('${season}','${league}','${home}','${canonical}',9),
+      ('${season}','${league}','${home}','${misattributed}',7),
+      ('${season}','${league}','${away}','${misattributed}',5);
+    set role service_role;
+  `);
+  const query = "select club_id,player_id,appearances from player_season_stats where player_id in ($1,$2) order by club_id,player_id";
+  const publicRows = async () => {
+    await db.exec("reset role; set role anon");
+    const result = await db.query(query,[misattributed,canonical]);
+    await db.exec("reset role; set role service_role");
+    return result.rows;
+  };
+  expect(await publicRows()).toEqual([
+    {club_id:home,player_id:canonical,appearances:9},
+    {club_id:away,player_id:misattributed,appearances:5}
+  ]);
+  await db.query("update player_season_stats set appearances=8 where club_id=$1 and player_id=$2",[home,misattributed]);
+  expect(await publicRows()).toEqual([
+    {club_id:home,player_id:canonical,appearances:9},
+    {club_id:away,player_id:misattributed,appearances:5}
+  ]);
+  await db.query("insert into match_player_stats(match_id,club_id,player_id,player_external_id,minutes) values ($1,$2,$3,'60',30)",[first,home,misattributed]);
+  await db.query("update player_season_stats set appearances=1 where club_id=$1 and player_id=$2",[home,misattributed]);
+  expect(await publicRows()).toEqual([
+    {club_id:home,player_id:misattributed,appearances:1},
+    {club_id:home,player_id:canonical,appearances:9},
+    {club_id:away,player_id:misattributed,appearances:5}
+  ]);
+});
