@@ -837,7 +837,7 @@ export function RankingsPanel() {
 
       <div className="mb-4">
         <div className="mb-2 text-xs font-semibold text-muted">Coefficient UEFA — Belgique</div>
-        <p className="mb-2 text-xs text-muted">Le classement est vérifié chaque matin. Les champs ci-dessous servent si aucun classement automatique n’est disponible.</p>
+        <p className="mb-2 text-xs text-muted">Le classement est vérifié à 23 h 55, heure belge, les mardis, mercredis et jeudis où une coupe européenne se joue. Les champs ci-dessous servent si aucun classement automatique n’est disponible.</p>
         {uefaState?.checkedAt && <p className="mb-2 text-xs text-muted">Dernière vérification réussie le {new Date(uefaState.checkedAt).toLocaleString("fr-BE", { timeZone: "Europe/Brussels" })}.</p>}
         {uefaState?.error && <p className="mb-2 text-xs text-amber-300">Dernière tentative en échec. {uefaState.error}</p>}
         <div className="flex flex-wrap gap-2">

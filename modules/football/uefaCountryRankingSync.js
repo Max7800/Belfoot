@@ -88,8 +88,8 @@ async function readHtml(response) {
 export async function syncUefaCountryRanking(db, settings, { now = new Date(), fetcher = fetch } = {}) {
   const previous = settings?.[UEFA_RANKING_STATE] || {};
   const attemptedAt = now.toISOString();
-  // Le passage horaire existant suffit. Un contrôle après les matchs européens, le matin.
-  if (now.getUTCHours() < 5 || day(previous.attemptedAt) === day(attemptedAt)) return { skipped: true };
+  // Le cron cible 23 h 55 à Bruxelles, le même jour calendaire en UTC.
+  if (day(previous.attemptedAt) === day(attemptedAt)) return { skipped: true };
   const year = currentRankingYear(now);
   let incoming;
   let failure;

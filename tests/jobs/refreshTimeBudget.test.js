@@ -4,11 +4,14 @@ import { REFRESH_TIME_BUDGET_MS } from "@/lib/competitionRefresh";
 
 // Vraie route du cron, faux Supabase ; runJob simule la durée réelle d'une
 // synchro (10 à 20 s) en avançant l'horloge simulée.
-const state = vi.hoisted(() => ({ db: null, runs: [], durationMs: 15000, failOn: null, savesDuringRun: [] }));
+const state = vi.hoisted(() => ({ db: null, runs: [], durationMs: 15000, failOn: null, savesDuringRun: [], uefaChecks: 0 }));
 vi.mock("@/lib/supabaseAdmin", () => ({ getAdmin: () => state.db }));
 vi.mock("@/modules/football/rbfaMonitor", () => ({ monitorRbfaSelections: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaRankingSync", () => ({ syncFifaRanking: async () => ({ skipped: true }) }));
-vi.mock("@/modules/football/uefaCountryRankingSync", () => ({ syncUefaCountryRanking: async () => ({ skipped: true }) }));
+vi.mock("@/modules/football/uefaCountryRankingSync", () => ({ syncUefaCountryRanking: async () => {
+  state.uefaChecks += 1;
+  return { skipped: true };
+} }));
 vi.mock("@/modules/football/fifaTournamentSquads", () => ({ syncFifaTournamentSquad: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaEditionDiscovery", () => ({ syncFifaEditionDiscovery: async () => ({ skipped: true }) }));
 vi.mock("@/modules/football/fifaOfficialCalendarSync", () => ({ syncFifaOfficialCalendar: async () => ({ skipped: true }) }));
@@ -42,7 +45,7 @@ const refreshState = () => state.db.rows("site_settings")[0].data.football_compe
 
 beforeAll(() => { process.env.CRON_SECRET = SECRET; vi.useFakeTimers({ toFake: ["Date"] }); });
 afterAll(() => { delete process.env.CRON_SECRET; vi.useRealTimers(); });
-beforeEach(() => { vi.setSystemTime(NOW); state.runs = []; state.durationMs = 15000; state.failOn = null; state.savesDuringRun = []; });
+beforeEach(() => { vi.setSystemTime(NOW); state.runs = []; state.durationMs = 15000; state.failOn = null; state.savesDuringRun = []; state.uefaChecks = 0; });
 
 describe("competition-refresh — budget de temps (coupure à 60 s)", () => {
   it("aucune nouvelle synchro au-delà du budget : les suivantes sont reportées, pas perdues", async () => {
@@ -99,6 +102,7 @@ describe("national-refresh — sélection non autorisée par le plan", () => {
     const body = await call(nationalRoute, "/api/cron/national-refresh?pass=uefa-coefficient");
     expect(body).toEqual({ skipped: true });
     expect(state.runs).toEqual([]);
+    expect(state.uefaChecks).toBe(1);
   });
 
   it("Red Flames non autorisées : écartées sans job ni appel, cron en 200 (plus d'échec à chaque passage)", async () => {
@@ -108,7 +112,8 @@ describe("national-refresh — sélection non autorisée par le plan", () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(state.runs.map((r) => r.teamExternalId)).toEqual(["8183"]);
-    expect(body).toMatchObject({ ok: true, refreshed: 1, skipped: 1, uefaRanking: { skipped: true } });
+    expect(body).toMatchObject({ ok: true, refreshed: 1, skipped: 1 });
+    expect(state.uefaChecks).toBe(0);
     expect(body.results.find((r) => r.team === "Belgium W")).toMatchObject({ skipped: true });
   });
 
