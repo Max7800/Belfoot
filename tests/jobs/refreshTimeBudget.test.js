@@ -94,6 +94,13 @@ describe("national-refresh — sélection non autorisée par le plan", () => {
   ];
   const natPlan = { version: 4, seasons: [{ label: "2026-2027", enabled: true }], competitions: {}, nationalTeams: { 1777: { enabled: false, seasons: {} }, 8183: { enabled: true, seasons: { "2026-2027": { enabled: true, scope: "complete" } } } } };
 
+  it("vérifie le coefficient seul sans lancer l’import des sélections", async () => {
+    state.db = createFakeSupabase({ clubs: teams, site_settings: [{ id: 1, data: { football_import_plan: natPlan } }] });
+    const body = await call(nationalRoute, "/api/cron/national-refresh?pass=uefa-coefficient");
+    expect(body).toEqual({ skipped: true });
+    expect(state.runs).toEqual([]);
+  });
+
   it("Red Flames non autorisées : écartées sans job ni appel, cron en 200 (plus d'échec à chaque passage)", async () => {
     state.durationMs = 1000;
     state.db = createFakeSupabase({ clubs: teams, site_settings: [{ id: 1, data: { football_import_plan: natPlan } }] });

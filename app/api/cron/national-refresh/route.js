@@ -58,11 +58,22 @@ function clamp(value, min, max, fallback) {
   return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
 }
 
+async function refreshUefaRanking(db, settings, now) {
+  try {
+    const result = await syncUefaCountryRanking(db, settings, { now });
+    if (result.changed) revalidatePath(UEFA_RANKING_PATH);
+    return result;
+  } catch {
+    return { ok: false, error: "Synchronisation du coefficient UEFA indisponible" };
+  }
+}
+
 export async function GET(request) {
   if (!authorized(request)) return new Response("Unauthorized", { status: 401 });
   const db = getAdmin();
   const now = new Date();
-  const dryRun = new URL(request.url).searchParams.get("dryRun") === "1";
+  const params = new URL(request.url).searchParams;
+  const dryRun = params.get("dryRun") === "1";
 
   try {
     const { data: settings, error: settingsError } = await db.from("site_settings").select("data").eq("id", 1).maybeSingle();
@@ -70,6 +81,11 @@ export async function GET(request) {
     // considéré comme absent et son direct pourrait être désactivé à tort.
     if (settingsError) throw settingsError;
     if (!settings?.data || typeof settings.data !== "object" || Array.isArray(settings.data)) throw new Error("Réglages du site indisponibles");
+    // Permet de vérifier le coefficient seul sans lancer les imports des sélections.
+    if (params.get("pass") === "uefa-coefficient") {
+      const result = dryRun ? { ok: true, dryRun: true } : await refreshUefaRanking(db, settings.data, now);
+      return Response.json(result, { status: result.ok === false ? 503 : 200 });
+    }
     const strategy = { ...DEFAULTS, ...(settings?.data?.football_national_refresh || {}) };
     const windowBefore = clamp(strategy.window_before_hours, 6, 168, DEFAULTS.window_before_hours);
     const windowAfter = clamp(strategy.window_after_hours, 1, 24, DEFAULTS.window_after_hours);
@@ -155,12 +171,7 @@ export async function GET(request) {
       .catch((error) => ({ ok: false, error: String(error?.message || error).slice(0, 200) }));
     const fifaRankingPromise = syncFifaRanking(db, settings?.data || {}, { now })
       .catch(() => ({ ok: false, error: "Synchronisation du classement indisponible" }));
-    const uefaRankingPromise = syncUefaCountryRanking(db, settings.data, { now })
-      .then((result) => {
-        if (result.changed) revalidatePath(UEFA_RANKING_PATH);
-        return result;
-      })
-      .catch(() => ({ ok: false, error: "Synchronisation du coefficient UEFA indisponible" }));
+    const uefaRankingPromise = refreshUefaRanking(db, settings.data, now);
 
     const fifaSquadPromise = syncFifaTournamentSquad(db, settings?.data || {}, { now })
       .catch(() => ({ ok: false, error: "Liste FIFA indisponible" }));
