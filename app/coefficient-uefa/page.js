@@ -2,9 +2,10 @@ import Link from "next/link";
 import { ArrowDown, ArrowLeft, ArrowUpRight, Trophy } from "lucide-react";
 import { publicServerClient, safeRead } from "@/lib/publicServerClient";
 import { buildMetadata } from "@/lib/seo";
+import AssociationFlag from "@/components/football/AssociationFlag";
 import {
   UEFA_RANKING_PATH, UEFA_RANKING_STATE, formatUefaPoints,
-  uefaBelgiumEntry, uefaCountryFlag, uefaCountryName, uefaCountryRankingSource,
+  uefaBelgiumEntry, uefaCountryName, uefaCountryRankingSource,
 } from "@/lib/uefaCountryRanking";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
 
@@ -51,7 +52,7 @@ function RankingTable({ snapshot }) {
             return <tr key={entry.code} id={belgian ? "belgique" : undefined} className={`${rowTone} scroll-mt-24`}>
               <td className="sticky left-0 z-10 border-t border-line/10 bg-inherit py-2.5 text-center tabular-nums md:static">{entry.rank}</td>
               <th scope="row" className="sticky left-12 z-10 border-t border-line/10 bg-inherit px-2.5 py-2.5 text-left font-semibold md:static">
-                <span className="inline-flex items-center gap-2 break-words"><span aria-hidden>{uefaCountryFlag(entry.code)}</span>{uefaCountryName(entry.code)}</span>
+                <span className="inline-flex items-center gap-2 break-words"><AssociationFlag code={entry.code} className="h-3 w-4 sm:h-3.5 sm:w-5" />{uefaCountryName(entry.code)}</span>
               </th>
               <td className={`${cell} border-t border-line/10 font-black text-content`}>{formatUefaPoints(entry.total)}</td>
               {[...entry.points].reverse().map((points, index) => <td key={snapshot.seasons[4 - index]} className={`${cell} border-t border-line/10 ${index ? "text-muted" : ""}`}>{formatUefaPoints(points)}</td>)}
@@ -87,7 +88,7 @@ export default async function UefaCoefficientPage() {
         <p className="mt-2 max-w-xl text-sm leading-6 text-muted">Les résultats des clubs européens sur cinq saisons déterminent le nombre de places attribuées à chaque association.</p>
       </div>
       {(rank || points) && <div className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4 sm:min-w-56">
-        <p className="font-bold text-content"><span aria-hidden>🇧🇪 </span>Belgique</p>
+        <p className="flex items-center gap-2 font-bold text-content"><AssociationFlag code="BE" className="h-3.5 w-5" />Belgique</p>
         <dl className="mt-2 flex gap-5">
           {rank && <div><dt className="text-xs text-muted">Rang</dt><dd className="text-2xl font-black">{rank}<sup className="text-sm">{String(rank) === "1" ? "er" : "e"}</sup></dd></div>}
           {points && <div><dt className="text-xs text-muted">Points sur cinq saisons</dt><dd className="text-2xl font-black tabular-nums text-accent">{points}</dd></div>}
