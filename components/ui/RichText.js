@@ -4,11 +4,20 @@ import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import TextAlign from "@tiptap/extension-text-align";
+import { TableKit } from "@tiptap/extension-table";
+import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model";
 import { useEffect, useRef, useState } from "react";
-import { Bold, Italic, Heading2, Heading3, List, ListOrdered, Link as LinkIcon, Undo, Redo, Quote, ImagePlus, Upload, AlignLeft, AlignCenter, AlignRight, AlignJustify } from "lucide-react";
+import { Bold, Italic, Heading2, Heading3, List, ListOrdered, Link as LinkIcon, Undo, Redo, Quote, ImagePlus, Upload, AlignLeft, AlignCenter, AlignRight, AlignJustify, Table2 } from "lucide-react";
 import { uploadImage } from "@/lib/media";
 import { articleMediaFromInput } from "@/lib/articleMedia";
+import { articleMarkdownTableHtml } from "@/lib/articleTablePaste";
 import { ArticleMediaExtension } from "./ArticleMediaExtension";
+
+function Btn({ on, active, label, children }) {
+  return <button type="button" aria-label={label} title={label} aria-pressed={active || false}
+    onMouseDown={(event) => event.preventDefault()} onClick={on}
+    className={`rounded px-2 py-1 ${active ? "bg-accent text-white" : "text-muted hover:text-content"}`}>{children}</button>;
+}
 
 // Éditeur riche du moteur : rendu automatique de tout champ `type: "richtext"`.
 export default function RichText({ value, onChange, uploadScope = "admin", editorial = false }) {
@@ -18,15 +27,29 @@ export default function RichText({ value, onChange, uploadScope = "admin", edito
   const [mediaError, setMediaError] = useState("");
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [StarterKit.configure({ link: false, heading: { levels: [2, 3, 4] } }), Link.configure({ openOnClick: false }), Image.configure({ allowBase64: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), ...(editorial ? [ArticleMediaExtension] : [])],
+    extensions: [StarterKit.configure({ link: false, heading: { levels: [2, 3, 4] } }), Link.configure({ openOnClick: false }), Image.configure({ allowBase64: false }), TextAlign.configure({ types: ["heading", "paragraph"] }), ...(editorial ? [ArticleMediaExtension, TableKit.configure({ table: { renderWrapper: true } })] : [])],
     shouldRerenderOnTransaction: true,
     content: value || "",
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
     editorProps: {
       attributes: { class: "rich min-h-[160px] focus:outline-none", role: "textbox", "aria-multiline": "true", "aria-label": "Corps de l’article" },
-      handlePaste(view, event) {
+      handlePaste(view, event, slice) {
         if (!editorial) return false;
-        const media = articleMediaFromInput(event.clipboardData?.getData("text/plain"));
+        let nativeTable = false;
+        slice.content.descendants((node) => {
+          if (node.type.name === "table" || node.type.name === "tableCell" || node.type.name === "tableHeader") nativeTable = true;
+          return !nativeTable;
+        });
+        if (nativeTable) return false;
+        const text = event.clipboardData?.getData("text/plain");
+        const tableHtml = articleMarkdownTableHtml(text);
+        if (tableHtml) {
+          const parsed = new DOMParser().parseFromString(tableHtml, "text/html");
+          const tableSlice = ProseMirrorDOMParser.fromSchema(view.state.schema).parseSlice(parsed.body, { context: view.state.selection.$from });
+          view.dispatch(view.state.tr.replaceSelection(tableSlice).setMeta("paste", true).setMeta("uiEvent", "paste").scrollIntoView());
+          return true;
+        }
+        const media = articleMediaFromInput(text);
         if (!media) return false;
         view.dispatch(view.state.tr.replaceSelectionWith(view.state.schema.nodes.articleMedia.create(media)).scrollIntoView());
         return true;
@@ -41,9 +64,6 @@ export default function RichText({ value, onChange, uploadScope = "admin", edito
 
   if (!editor) return null;
 
-  const Btn = ({ on, active, label, children }) => (
-    <button type="button" aria-label={label} title={label} aria-pressed={active || false} onClick={on} className={`rounded px-2 py-1 ${active ? "bg-accent text-white" : "text-muted hover:text-content"}`}>{children}</button>
-  );
   const setLink = () => {
     if (editor.state.selection.empty && !editor.isActive("link")) { alert("Sélectionne d'abord le texte qui doit devenir un lien."); return; }
     const url = prompt("Adresse du lien (https://… ou chemin Belfoot) :", editor.getAttributes("link").href || "");
@@ -97,10 +117,18 @@ export default function RichText({ value, onChange, uploadScope = "admin", edito
         <Btn label="Insérer une image par URL" on={addImage}><ImagePlus className="h-4 w-4" /></Btn>
         <Btn label={uploading ? "Envoi en cours" : "Ajouter une image depuis l’appareil"} on={() => { if (!uploading) imageInput.current?.click(); }}><Upload className="h-4 w-4" /></Btn>
         <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={uploadInlineImage} />
+        {editorial && <Btn label="Insérer un tableau" on={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table2 className="h-4 w-4" /></Btn>}
         <span className="mx-1 h-4 w-px bg-line/20" />
         <Btn label="Annuler" on={() => editor.chain().focus().undo().run()}><Undo className="h-4 w-4" /></Btn>
         <Btn label="Rétablir" on={() => editor.chain().focus().redo().run()}><Redo className="h-4 w-4" /></Btn>
       </div>
+      {editorial && editor.isActive("table") && <div role="group" aria-label="Modifier le tableau" className="flex flex-wrap gap-1 border-b border-line/10 px-2 py-1.5">
+        <Btn label="Ajouter une ligne en dessous" on={() => editor.chain().focus().addRowAfter().run()}>+ Ligne</Btn>
+        <Btn label="Supprimer la ligne" on={() => editor.chain().focus().deleteRow().run()}>− Ligne</Btn>
+        <Btn label="Ajouter une colonne à droite" on={() => editor.chain().focus().addColumnAfter().run()}>+ Colonne</Btn>
+        <Btn label="Supprimer la colonne" on={() => editor.chain().focus().deleteColumn().run()}>− Colonne</Btn>
+        <Btn label="Supprimer le tableau" on={() => editor.chain().focus().deleteTable().run()}>Retirer le tableau</Btn>
+      </div>}
       {editorial && <div className="flex flex-wrap items-center gap-2 border-b border-line/10 px-2 py-2">
         <textarea rows={1} aria-label="Lien du média ou code Getty Images" value={mediaUrl} onChange={(event) => setMediaUrl(event.target.value)} placeholder="Lien du média ou code Getty Images" className="min-w-[14rem] flex-1 rounded border border-line/15 bg-bg px-2 py-1.5 text-sm"
           onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); insertMedia(mediaUrl); } }} />

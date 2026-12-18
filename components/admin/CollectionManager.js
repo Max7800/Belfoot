@@ -30,8 +30,14 @@ export default function CollectionManager({ collectionKey }) {
   const [items, setItems] = useState([]);
   const [editing, setEditing] = useState(null);
   const [status, setStatus] = useState("idle");
+  const [saveError, setSaveError] = useState("");
+  const [draftsOnly, setDraftsOnly] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
   const [editorial, setEditorial] = useState(undefined);
   const rubrics = editorialSettings(editorial).rubrics;
+  const news = collectionKey === "news";
+  const wasPublished = items.some(({ id, published }) => id === editing?.id && published);
+  const visibleItems = news && draftsOnly ? items.filter(({ published }) => !published) : items;
 
   useEffect(() => {
     if (collectionKey !== "news") return;
@@ -62,23 +68,42 @@ export default function CollectionManager({ collectionKey }) {
     if (!refreshed) alert("Le rafraîchissement de l’accueil a échoué. Le cache se mettra à jour automatiquement.");
   }
 
-  async function save() {
+  function openEditor(entry) {
+    setStatus("idle");
+    setSaveError("");
+    setDraftSaved(false);
+    setEditing(entry);
+  }
+
+  async function save(publish = editing.published) {
+    setSaveError("");
     setStatus("saving");
-    let row = { ...editing };
-    for (const [k, f] of fields) {
-      if (f.type === "slug" && !getVal(row, k)) row = setVal(row, k, slugify(getVal(row, f.from || "title") || ""));
-    }
-    const wasPublished = items.find(({ id }) => id === row.id)?.published;
-    if (collectionKey === "news" && row.published && !wasPublished) {
-      row.published_at = newsPublishedAt(row.published_at);
+    let row = { ...editing, ...(news ? { published: Boolean(publish) } : {}) };
+    if (news && !wasPublished && !row.published) {
+      // Une adresse est réservée à la publication, sauf si elle est renseignée à la main.
+      row.slug = editing.slug?.trim() || null;
+    } else {
+      for (const [k, f] of fields) {
+        if (f.type === "slug" && !getVal(row, k)) row = setVal(row, k, slugify(getVal(row, f.from || "title") || ""));
+      }
     }
     try {
-      const saved = await (collectionKey === "news" ? saveNewsEntryChecked(row) : saveEntry(row));
-      if (collectionKey === "news" && (saved.published || wasPublished)) await refreshHome();
-      setStatus("saved"); setEditing(null); load();
+      if (news && row.published) {
+        if (!row.title?.trim() || !row.slug?.trim()) throw new Error("Renseigne un titre et une adresse pour publier l’article.");
+        if (!wasPublished) row.published_at = newsPublishedAt(row.published_at);
+      }
+      const saved = await (news ? saveNewsEntryChecked(row) : saveEntry(row));
+      setItems((current) => current.some(({ id }) => id === saved.id)
+        ? current.map((item) => item.id === saved.id ? saved : item) : [saved, ...current]);
+      if (news && (saved.published || wasPublished)) await refreshHome();
+      setDraftSaved(news && !saved.published);
+      setStatus("saved");
+      setEditing(null);
+      load();
+    } catch (e) {
+      setStatus("error");
+      setSaveError(e.message || "Enregistrement impossible.");
     }
-    catch (e) { setStatus("error"); alert(e.message); }
-    setTimeout(() => setStatus("idle"), 2000);
   }
   async function remove(it) {
     if (!confirm("Supprimer cette entrée ?")) return;
@@ -95,7 +120,7 @@ export default function CollectionManager({ collectionKey }) {
         <div className="truncate font-semibold">{it.title || "(sans titre)"}</div>
         <div className="text-xs text-muted">{it.published ? "Publié" : "Brouillon"}{it.category ? ` · ${it.category}` : ""}</div>
       </div>
-      {(!editorialOnly || (!it.published && (role === "reviewer" || it.created_by === session?.user?.id))) && <button onClick={() => setEditing({ ...it, images: it.images || [], data: it.data || {}, seo: it.seo || {} })} className="text-sm text-muted hover:text-content">Éditer</button>}
+      {(!editorialOnly || (!it.published && (role === "reviewer" || it.created_by === session?.user?.id))) && <button onClick={() => openEditor({ ...it, images: it.images || [], data: it.data || {}, seo: it.seo || {} })} className="text-sm text-muted hover:text-content">{news && !it.published ? "Reprendre" : "Éditer"}</button>}
       {isAdmin && <button onClick={() => remove(it)} className="text-sm text-red-400">Suppr.</button>}
     </div>
   );
@@ -103,16 +128,23 @@ export default function CollectionManager({ collectionKey }) {
   if (editing) {
     return (
       <div>
-        <div className="mb-4 flex items-center justify-between">
+        <div className={`mb-4 flex flex-wrap items-center justify-between gap-2 ${news ? "sticky top-14 z-20 bg-bg py-2 lg:top-0" : ""}`}>
           <h2 className="text-lg font-bold">{editing.id ? "Modifier" : "Nouveau"} — {col.labelSingular || col.label}</h2>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <SaveStatus status={status} />
-            <button onClick={() => setEditing(null)} className="text-sm text-muted">Annuler</button>
-            <button onClick={save} disabled={status === "saving"} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Enregistrer</button>
+            <button onClick={() => setEditing(null)} disabled={status === "saving"} className="text-sm text-muted">Annuler</button>
+            {news && !wasPublished ? <>
+              <button onClick={() => save(false)} disabled={status === "saving"} className="rounded border border-accent/50 px-3 py-1 text-sm font-bold text-content">Enregistrer le brouillon</button>
+              {isAdmin && <button onClick={() => save(true)} disabled={status === "saving"} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Publier</button>}
+            </> : <button onClick={() => save()} disabled={status === "saving"} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Enregistrer</button>}
           </div>
         </div>
-        <div className="space-y-4">
-          {fields.filter(([key]) => !editorialOnly || !["published", "published_at"].includes(key)).map(([key, field]) => {
+        {saveError && <p role="alert" className="mb-3 text-sm text-red-400">{saveError}</p>}
+        <div className="space-y-4" inert={status === "saving"}>
+          {fields.filter(([key]) => {
+            if (news && key === "published") return isAdmin && wasPublished;
+            return key !== "published_at" || !editorialOnly;
+          }).map(([key, field]) => {
             if (collectionKey === "news" && key === "category") {
               return <ArticleHomeTopic key={key} value={editing.category} onChange={(value) => setEditing((entry) => setVal(entry, key, value))} />;
             }
@@ -143,15 +175,19 @@ export default function CollectionManager({ collectionKey }) {
           <button onClick={() => fileRef.current?.click()} className="rounded border border-line/20 px-2 py-1 text-xs text-muted hover:text-content">Import</button>
           <input ref={fileRef} type="file" accept="application/json" onChange={doImport} className="hidden" />
           </>}
-          {(isAdmin || role === "writer") && <button onClick={() => setEditing({ collection: col.key, images: [], data: {}, seo: {}, published: false, position: 0 })} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ Nouveau</button>}
+          {(isAdmin || role === "writer") && <button onClick={() => openEditor({ collection: col.key, images: [], data: {}, seo: {}, published: false, position: 0 })} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ Nouveau</button>}
         </div>
       </div>
       {collectionKey === "news" && isAdmin && editorial !== undefined && <EditorialSettingsPanel value={editorial} entries={items} token={session?.access_token} onSaved={setEditorial} />}
+      {news && <div className="mb-2 flex flex-wrap items-center gap-3">
+        <button type="button" aria-pressed={draftsOnly} onClick={() => setDraftsOnly(!draftsOnly)} className={`rounded border px-3 py-1 text-sm font-bold ${draftsOnly ? "border-accent/50 text-content" : "border-line/20 text-muted"}`}>Brouillons</button>
+        {draftSaved && <p role="status" className="text-sm text-muted">Brouillon enregistré.</p>}
+      </div>}
       <div className="divide-y divide-line/10 rounded-xl border border-line/10">
         {col.ordered
           ? <SortableList items={items} getId={(it) => it.id} onReorder={(next) => { setItems(next); reorderEntries(next.map((x) => x.id)); }}>{(it) => <Row it={it} />}</SortableList>
-          : items.map((it) => <Row key={it.id} it={it} />)}
-        {items.length === 0 && <div className="p-4 text-sm text-muted">Aucune entrée pour l'instant.</div>}
+          : visibleItems.map((it) => <Row key={it.id} it={it} />)}
+        {visibleItems.length === 0 && <div className="p-4 text-sm text-muted">{news && draftsOnly ? "Aucun brouillon." : "Aucune entrée pour l’instant."}</div>}
       </div>
     </div>
   );
