@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_RUBRICS, NEWS_TYPES, newsRubric, newsType } from "@/lib/editorialTaxonomy";
+import { BRIEF_LABELS, DEFAULT_RUBRICS, NEWS_TYPES, newsBriefLabel, newsRubric, newsType } from "@/lib/editorialTaxonomy";
 import { mediaFocal, safeImageUrl } from "@/lib/articleMedia";
 import HomeCarouselCover from "@/components/HomeCarouselCover";
 import CategoryField from "@/components/ui/CategoryField";
@@ -33,6 +33,7 @@ function Focal({ title, value, onChange, image, fit, onFitChange }) {
 
 export function ArticleClassificationFields({ entry, onChange, onCoverChange, rubrics = DEFAULT_RUBRICS }) {
   const rubric = newsRubric(entry, rubrics);
+  const type = newsType(entry, rubric);
   function chooseRubric(id) {
     const selected = rubrics.find((option) => option.id === id);
     onChange("rubric", id);
@@ -41,7 +42,7 @@ export function ArticleClassificationFields({ entry, onChange, onCoverChange, ru
   }
   return <div className="grid gap-2 sm:grid-cols-2">
       <label className="text-xs font-bold text-muted">Type de contenu
-        <select className={FIELD} value={newsType(entry, rubric).value} onChange={(event) => onChange("contentType", event.target.value)}>
+        <select className={FIELD} value={type.value} onChange={(event) => onChange("contentType", event.target.value)}>
           {NEWS_TYPES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
@@ -52,6 +53,12 @@ export function ArticleClassificationFields({ entry, onChange, onCoverChange, ru
         </select>
         {rubric?.cadence && <span className="mt-1 block font-normal">{rubric.cadence}</span>}
       </label>
+      {type.value === "brief" && <label className="text-xs font-bold text-muted">Pastille de la brève
+        <select className={FIELD} value={newsBriefLabel(entry, type)?.value || ""} onChange={(event) => onChange("briefLabel", event.target.value)}>
+          <option value="">Aucune</option>
+          {BRIEF_LABELS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>}
     </div>;
 }
 

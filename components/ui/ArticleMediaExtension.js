@@ -3,7 +3,7 @@
 import { Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import ArticleMedia from "@/components/ArticleMedia";
-import { articleMediaAttributes, normalizeArticleMedia, readArticleMediaAttributes } from "@/lib/articleMedia";
+import { articleMediaAttributes, articleMediaFromInput, normalizeArticleMedia, readArticleMediaAttributes } from "@/lib/articleMedia";
 
 const FIELDS = [
   ["url", "Lien du média"], ["caption", "Légende"], ["credit", "Crédit"],
@@ -31,10 +31,17 @@ function EditableMedia({ node, getPos, editor, updateAttributes, deleteNode }) {
     <div className="grid gap-2 sm:grid-cols-2">
       {FIELDS.filter(([key]) => key !== "alt" || node.attrs.kind === "image").map(([key, label]) => <label key={key} className="text-xs font-semibold text-muted">
         {label}<input className="mt-1 block w-full rounded border border-line/20 bg-surface px-2 py-1.5 text-sm text-content" value={node.attrs[key] || ""}
+          onPaste={(event) => {
+            if (key !== "url") return;
+            const replacement = articleMediaFromInput(event.clipboardData.getData("text/plain"));
+            if (!replacement || replacement.kind !== "getty") return;
+            event.preventDefault();
+            updateAttributes({ url: replacement.url, kind: replacement.kind, width: replacement.width || "", height: replacement.height || "" });
+          }}
           onChange={(event) => {
             const value = event.target.value;
             const updated = key === "url" ? normalizeArticleMedia({ url: value }) : null;
-            updateAttributes({ [key]: value, ...(updated ? { kind: updated.kind } : {}) });
+            updateAttributes({ [key]: value, ...(updated ? { kind: updated.kind, width: "", height: "" } : {}) });
           }} />
       </label>)}
       <label className="text-xs font-semibold text-muted">Taille
@@ -62,7 +69,7 @@ export const ArticleMediaExtension = Node.create({
   atom: true,
   draggable: true,
   addAttributes() {
-    return Object.fromEntries(Object.entries({ url: "", kind: "", caption: "", credit: "", source: "", alt: "", size: "full", align: "center" })
+    return Object.fromEntries(Object.entries({ url: "", kind: "", caption: "", credit: "", source: "", alt: "", size: "full", align: "center", width: "", height: "" })
       .map(([name, value]) => [name, { default: value, rendered: false }]));
   },
   parseHTML() {
