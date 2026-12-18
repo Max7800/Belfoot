@@ -8,6 +8,14 @@ export default function ArticleBody({ html, dossier }) {
   if (!html) return null;
   const nodes = htmlToDOM(html);
   const headings = dossier ? addArticleAnchors(nodes) : [];
+  const options = { replace: (node) => {
+    if (node.name === "table") return <div className="article-table" role="region" tabIndex={0} aria-label="Tableau de l’article">
+      <table>{domToReact(node.children, options)}</table>
+    </div>;
+    if (node.name !== "figure") return undefined;
+    const media = readArticleMediaAttributes(node.attribs);
+    return media ? <ArticleMedia media={media} /> : undefined;
+  } };
   return <>
     {headings.length > 0 && <details className="mb-2 text-sm text-muted">
       <summary className="w-fit cursor-pointer py-1 font-semibold hover:text-content">Sommaire</summary>
@@ -18,11 +26,7 @@ export default function ArticleBody({ html, dossier }) {
       </nav>
     </details>}
     <div className="rich article-body">
-      {domToReact(nodes, { replace: (node) => {
-        if (node.name !== "figure") return undefined;
-        const media = readArticleMediaAttributes(node.attribs);
-        return media ? <ArticleMedia media={media} /> : undefined;
-      } })}
+      {domToReact(nodes, options)}
     </div>
   </>;
 }
