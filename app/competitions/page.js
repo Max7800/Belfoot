@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useRankings } from "@/lib/rankings";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
 import { UEFA_RANKING_PATH } from "@/lib/uefaCountryRanking";
+import AssociationFlag from "@/components/football/AssociationFlag";
 import { formatCompetitionName, getCompetitionType, isEuropeanClubCompetition } from "@/lib/competitionType";
 import { competitionPath } from "@/lib/competitionRoutes";
 import { matchesInternationalFilter, sortInternationalCompetitions } from "@/lib/internationalCompetitionCategory";
@@ -153,7 +154,7 @@ function CompetitionsContent() {
 
       {portal === "national" && (
         <Link href={UEFA_RANKING_PATH} prefetch={false} className="group mb-6 flex items-center gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-3 transition hover:border-amber-400/60 hover:bg-amber-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:gap-4 sm:p-4">
-          <div aria-hidden className="text-2xl sm:text-3xl">🇧🇪</div>
+          <AssociationFlag code="BE" className="h-5 w-7 sm:h-6 sm:w-8" />
           <div className="min-w-0 flex-1">
             <div className="text-xs font-black uppercase tracking-wider text-amber-300">Coefficient UEFA — Belgique</div>
             <div className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-muted group-hover:text-content sm:text-sm">Voir le classement <ArrowRight aria-hidden size={14} /></div>
