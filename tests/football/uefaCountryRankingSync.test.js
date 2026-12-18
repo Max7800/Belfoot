@@ -21,7 +21,7 @@ function ranking(countries = nations) {
   return `<table><tr><th>#</th><th></th><th>country</th><th>22/23</th><th>23/24</th><th>24/25</th><th>25/26</th><th>26/27</th><th>ranking</th><th>teams</th></tr>${rows.join("")}</table>`;
 }
 
-const now = new Date("2026-12-18T07:00:00Z");
+const now = new Date("2026-12-17T22:55:00Z");
 const lastModified = "Thu, 17 Dec 2026 22:10:25 GMT";
 const feed = (body = ranking(), date = lastModified) => vi.fn(async () => new Response(body, { headers: { "last-modified": date } }));
 
@@ -44,13 +44,12 @@ describe("coefficient UEFA automatique des associations", () => {
     expect(() => parseUefaCountryRanking(ranking().replace("<td>67.675</td>", "<td>1.125</td>"), 2027)).toThrow(/Cumul/);
   });
 
-  it("utilise le passage du matin et laisse intacte la saisie manuelle", async () => {
+  it("importe une seule fois par journée de coupe et laisse intacte la saisie manuelle", async () => {
     const fetcher = feed();
-    expect(await syncUefaCountryRanking(null, state.current, { now: new Date("2026-12-18T04:00:00Z"), fetcher })).toEqual({ skipped: true });
     expect(await syncUefaCountryRanking(null, state.current, { now, fetcher })).toMatchObject({ ok: true, changed: true, associations: 55 });
     expect(state.current.rankings.uefa.points).toBe("67,675");
     expect(state.current[UEFA_RANKING_STATE].sourceUpdatedAt).toBe("2026-12-17T22:10:25.000Z");
-    expect(await syncUefaCountryRanking(null, state.current, { now: new Date("2026-12-18T12:00:00Z"), fetcher })).toEqual({ skipped: true });
+    expect(await syncUefaCountryRanking(null, state.current, { now: new Date("2026-12-17T22:56:00Z"), fetcher })).toEqual({ skipped: true });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
