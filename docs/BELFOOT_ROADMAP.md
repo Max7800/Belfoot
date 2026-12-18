@@ -1,5 +1,16 @@
 # Roadmap Belfoot
 
+## Cycle du 18 décembre 2026
+
+| Ordre | Travail | Vérification de fin de chantier |
+| --- | --- | --- |
+| 1 | Terminer le contrôle des feuilles et des cumuls. Commencer par les 16 feuilles remises en file, les deux matchs de Challenger Pro League en attente et les attributions restantes en Pro League. | Chaque écart est rattaché à une feuille, une identité, un périmètre ou une donnée fournisseur manquante. Les corrections vérifiées résistent à une nouvelle synchronisation. |
+| 2 | Définir les règles de rapprochement pour les Belges à l’étranger. Commencer par le PSV de Noah Fernandez en championnat, en coupe et en Europe. | Les minutes et apparitions sont vérifiables par club, compétition et saison. Quand un total est partiel, la couverture et la fraîcheur sont lisibles. Chaque note garde sa source. |
+| 3 | Tester un sommaire de dossier sur *Génération 2009*. | Les liens emmènent aux bons intertitres sur ordinateur et mobile, y compris au clavier et après rechargement. |
+| 4 | Repenser ensemble « Belges à l’étranger » et « Espoirs & Relève » à partir des données fiabilisées. | L’annuaire, les performances récentes et le suivi de la progression ont chacun un parcours clair. Leurs chiffres viennent des mêmes règles de calcul. |
+
+Les cinq phases restent le cadre du projet. Les travaux qui dépendent du domaine reprennent à son raccordement. Les diagnostics et les essais utilisent les synchronisations et les budgets existants.
+
 ## 1. Fiabiliser les données en priorité
 
 1. **Pro League.** Le [contrôle du 17 décembre 2026](../diagnostics/pro_league_player_stats.sql) couvre 539 fiches publiques. Les buts concordent entre les cumuls, les feuilles et les événements. Les passes décisives concordent entre les cumuls et les feuilles. Il reste un écart d’apparitions à vérifier, pour Máté Krisztián Kovács (7 au cumul, 2 sur les feuilles). Les imports conservent les cumuls bruts et les identifiants des événements. La réconciliation conserve les faits vérifiés après réimport et compte les remplacements confirmés, même si la durée de jeu n’est pas renseignée. Les identifiants de Koren, Reumers, Hurtevent, Rousseau et Alliet ont été rapprochés pour leur club et leur saison. La fiche de Jordi Makiese reprend le nom officiel et son entrée contre Beveren. Les nouvelles feuilles signalent les [identifiants fournisseur en conflit](../diagnostics/pro_league_player_identity.sql). Vérifier les attributions restantes sur les feuilles officielles en distinguant les deux Kovács, dont les dates de naissance diffèrent.
@@ -10,6 +21,12 @@
 4. **Challenger Pro League.** La reprise du 17 décembre 2026 a validé 9 des 11 feuilles individuelles d’août et rattaché 279 performances aux joueurs. Le [contrôle du 18 décembre](../diagnostics/challenger_pro_league_coverage.sql) couvre 96 des 98 matchs terminés pour les minutes. Les deux feuilles manquantes sont Lierse–Patro Eisden et Seraing–Lierse. Avec le contrôle des titulaires et des identités, 109 feuilles d’équipe sur 196 sont complètes, soit 47 matchs avec les deux équipes complètes. Réconcilier seulement les périmètres vérifiés, puis étendre le contrôle aux championnats des Belges suivis.
 5. **Directs.** Les clubs belges apparaissent en premier dans les coupes d’Europe sur la page Directs et dans le bloc de l’accueil. Terminer la stabilisation des automatisations belges, UEFA et FIFA, puis contrôler la consommation Vercel et API.
 6. **Coefficient UEFA.** La tuile belge ouvre le classement des associations sur cinq saisons. La vérification du relevé de Bert Kassies est planifiée à 23 h 55, heure belge, les mardis, mercredis et jeudis avec un match de C1, C3 ou C4 au calendrier. Le cron dédié suspend les appels entre deux journées. Un relevé invalide laisse le dernier classement validé en ligne.
+
+### Notes et rapprochement des sources
+
+- **Cas de départ.** Pour PSV–Vitesse le 16 décembre, l’écart entre les notes varie au sein du même onze. Noah Fernandez passe de 6,9 chez API-Football à 7,9 chez FotMob, Ryan Flamingo est à 8,6 chez les deux et Yarek Gasiorowski passe de 7,0 à 6,2. FotMob indique utiliser un algorithme propre alimenté par plus de 300 points de données. Le détail des pondérations appliquées sur ce match reste inconnu. [Feuille FotMob](https://www.fotmob.com/en-GB/matches/vitesse-vs-psv-eindhoven/2d7c13) · [Méthode décrite par FotMob](https://www.fotmob.com/ko/topnews/27924-fotmob-joins-soccer-aid-unicefas-official-live-score-partner) · [Documentation API-Football](https://www.api-football.com/news/post/how-to-get-started-with-api-football-the-complete-beginners-guide)
+- **Vérifier sur plusieurs matchs.** Comparer des feuilles définitives qui correspondent au même joueur et au même match. Regarder les écarts selon le poste, le temps joué et la compétition. Relever les données sous-jacentes disponibles et vérifier la signification de chaque champ avant tout rapprochement. Les écarts de minutes se contrôlent avec les feuilles officielles et les remplacements.
+- **Règle d’affichage proposée.** Garder la note API-Football attribuée à sa source et distinguer une note absente d’un zéro. Si un deuxième flux devient accessible avec les droits nécessaires, afficher ses notes séparément et mesurer les écarts de façon régulière avant d’envisager un indicateur Belfoot. Réserver les regroupements aux données comparables, avec déduplication et couverture explicite. L’accès automatisé et la réutilisation des données FotMob nécessitent son accord écrit selon ses conditions. [Conditions de FotMob](https://www.fotmob.com/tos.txt)
 
 ## 2. Migrer vers le domaine Belfoot
 
@@ -22,6 +39,7 @@ Le sitemap recense les articles et les rubriques alimentées, ainsi que les page
 ## 4. Structurer la rédaction et l'accueil
 
 - **Accueil.** La une et les matchs du jour commencent au même niveau sur ordinateur. Le carrousel permet d'épingler un article. Le fil reste chronologique. Un dossier choisi dans les réglages éditoriaux dispose de sa propre place en dessous des scores, indépendamment des nouvelles publications. Reste à définir la place des brèves Flash, Officiel et Rumeur.
+- **Navigation dans les dossiers.** Premier essai avec un sommaire après le chapeau, généré à partir des intertitres H2 déjà saisis. Commencer par les dossiers qui ont au moins trois intertitres. Sur ordinateur, afficher les liens directement. Sur mobile, proposer un bloc repliable « Dans ce dossier ». Générer des ancres uniques même pour deux titres identiques et garder le titre d’arrivée visible sous le menu de navigation. Tester d’abord sur *Génération 2009*. Un sommaire fixé en marge pourra être comparé sur les grands écrans si la lecture le justifie.
 - **Médias.** Le cadrage des couvertures de la une est réglable. Les cartes d’Actualités affichent les bannières entières au format 2,5:1 et utilisent la couverture de leur rubrique si elle est renseignée. Intégrer Getty Embed dans le corps des articles, puis vérifier un article comportant plusieurs photos sur ordinateur et mobile. Vérifier l'aperçu affiché par X après partage.
 - **Le Noyau.** La fenêtre d'édition élargie, l'aperçu, la mise en forme et l'édition des titres sont livrés. Améliorer la lisibilité et la hiérarchie des espaces de discussion.
 - **Belges à l’étranger et Espoirs & Relève.** Repenser ensemble les deux pages après la fiabilisation des minutes et des performances.
