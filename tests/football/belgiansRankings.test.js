@@ -36,6 +36,24 @@ describe("chiffres de saison d'un Belge à l'étranger", () => {
     expect(seasonTotals([], { appearances: 0, goals: 0 })).toMatchObject({ appearances: 0 });
     expect(seasonTotals([], null)).toMatchObject({ appearances: 0, goals: 0 });
   });
+  it("additionne le championnat et la coupe confirmée sans modifier le périmètre des notes", () => {
+    const cup = { competition_id: "ucl", club_id: "psv", season: "2026", appearances: 3, minutes: 52, rating: 7 };
+    const league = { league_id: 88, club_id: "psv", season: "2026-2027", appearances: 9, minutes: 434, assists: 2, rating: 8 };
+    const scope = { clubId: "psv", competitions: { ucl: { external_id: "2", competition_scope: "europe" } } };
+    const totals = seasonTotals([cup], league, NOW, scope);
+    expect(totals).toMatchObject({ appearances: 12, minutes: 486, assists: 2, rating: 7, ratingAppearances: 3 });
+    const partialRating = seasonTotals([{ ...cup, appearances: 2 }], league, NOW, scope);
+    expect(rankBelgians([item("joueur", partialRating)]).find(({ key }) => key === "rating").rows).toEqual([]);
+  });
+  it("évite les doubles comptes et les instantanés de l'ancien club", () => {
+    const row = { competition_id: "liga", club_id: "psv", season: "2026", appearances: 8, minutes: 430 };
+    const league = { league_id: 88, club_id: "psv", season: "2026-2027", appearances: 8, minutes: 434 };
+    const scope = { clubId: "psv", competitions: { liga: { external_id: "88", competition_type: "league" } } };
+    expect(seasonTotals([row], league, NOW, scope).minutes).toBe(430);
+    expect(seasonTotals([row], league, NOW, { clubId: "psv", competitions: {} }).minutes).toBe(430);
+    expect(seasonTotals([], league, NOW, { clubId: "other", competitions: {} }).minutes).toBe(0);
+    expect(seasonTotals([row], { ...league, season: "2027" }, NOW, scope).minutes).toBe(430);
+  });
 });
 
 describe("saison en cours seulement (import des 5 saisons passées, 29/10/2026)", () => {
@@ -63,8 +81,7 @@ describe("saison en cours seulement (import des 5 saisons passées, 29/10/2026)"
   it("accueil : même calcul, chiffres du balayage lus", async () => {
     const fs = await import("node:fs");
     const home = fs.readFileSync("app/HomeClient.js", "utf8");
-    expect(home).toContain("return seasonTotals(preferAssignedPlayerStats(rows), leagueStats);");
-    expect(home).toContain("totals: latestPlayerTotals(rows, player.league_stats)");
+    expect(home).toContain("seasonTotals(rows, player.league_stats, now, { clubId: player.club_id, competitions: competitionsById })");
     expect(home).toContain("readFollowedPlayers(supabase)");
     expect(fs.readFileSync("lib/footballOverviewReads.js", "utf8")).toContain("league_stats:ext->league_stats");
   });

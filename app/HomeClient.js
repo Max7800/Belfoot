@@ -34,7 +34,6 @@ import { isMatchOver } from "@/lib/matchStatus";
 import GroupStandings from "@/components/football/GroupStandings";
 import { PUBLIC_MATCH_FIELDS, loadPlayerStatsForPlayers } from "@/lib/publicFootballData";
 import { readFollowedPlayers, readOverviewCompetitions, readOverviewSeasons } from "@/lib/footballOverviewReads";
-import { preferAssignedPlayerStats } from "@/lib/playerStats";
 import { currentSeasonStart, seasonTotals } from "@/lib/belgiansRankings";
 import { isBelgianFollowed } from "@/lib/playerIdentity";
 import { clubNationalLeagues, resolvePlayerCountry, resolvePlayerLeague } from "@/lib/playerSnapshot";
@@ -51,12 +50,6 @@ const isBelgian = (value) => normal(value).startsWith("belg");
 // Noms français depuis le 30/10/2026 (« Ligue Conférence » : avec accent).
 const isEurope = (competition) => /(champions|europa|conf[ée]rence)/i.test(competition?.name || "");
 const FOLLOWED_BELGIANS_SLIDE_ID = "followed-belgians";
-
-// Saison en cours seulement, chiffres du balayage à défaut (lib/belgiansRankings.js),
-// comme la page Belges : « En forme » affichait 83 matchs à A. Engels (toute la saison 2025).
-function latestPlayerTotals(rows = [], leagueStats = null) {
-  return seasonTotals(preferAssignedPlayerStats(rows), leagueStats);
-}
 
 async function loadHomeClubs(db, clubIds) {
   const ids = [...new Set(clubIds.filter(Boolean))];
@@ -79,6 +72,7 @@ function loadHomeCompetitionMatches(db, competitionId, seasonId) {
 }
 
 function resolveHomePlayers(players, clubs, competitions, stats) {
+  const now = new Date();
   const competitionsById = Object.fromEntries(competitions.map((item) => [item.id, item]));
   const statsByPlayer = {};
   for (const row of stats) (statsByPlayer[row.player_id] ||= []).push(row);
@@ -89,7 +83,8 @@ function resolveHomePlayers(players, clubs, competitions, stats) {
     const domesticBelgianClub = rows.some((row) => row.club_id === player.club_id && isBelgian(competitionsById[row.competition_id]?.ext?.country));
     const league = resolvePlayerLeague({ player, statRows: rows, competitionsById, clubLeagues });
     const country = resolvePlayerCountry({ player, club, league: league.competition }) || "";
-    return { player, club, totals: latestPlayerTotals(rows, player.league_stats), country,
+    const totals = seasonTotals(rows, player.league_stats, now, { clubId: player.club_id, competitions: competitionsById });
+    return { player, club, totals, country,
       competition: league.name || "Autres championnats", competitionData: league.competition, domesticBelgianClub };
   }).filter((item) => item.club && item.club.team_type !== "national" && !item.domesticBelgianClub
     && !isBelgian(item.club?.ext?.country || item.club?.ext?.team?.country) && !isBelgian(item.country));

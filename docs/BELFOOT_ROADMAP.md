@@ -11,6 +11,13 @@
 
 Les cinq phases restent le cadre du projet. Les travaux qui dépendent du domaine reprennent à son raccordement. Les diagnostics et les essais utilisent les synchronisations et les budgets existants.
 
+### Relevé du 19 décembre 2026
+
+- **Pro League.** La correction vérifiée de Kovács couvre neuf feuilles et conserve les deux identités distinctes. Les effectifs et les minutes restantes sont à confronter aux feuilles officielles. [PR #286](https://github.com/Max7800/Belfoot/pull/286)
+- **Challenger Pro League.** 98 des 100 matchs terminés ont des minutes pour au moins onze joueurs de chaque équipe. Le contrôle complémentaire valide les identités des deux équipes pour 48 matchs. Lierse–Patro Eisden et Seraing–Lierse ont chacun 40 lignes conservées, avec les minutes toujours manquantes. Les deux reprises sont prévues le 24 décembre après 20 h 30, heure belge.
+- **Cumuls en club.** L’accueil, Belges à l’étranger et Espoirs & Relève additionnent les chiffres du championnat aux lignes de coupe d’un même club lorsque les compétitions sont identifiées et distinctes. Un total de championnat déjà importé prime sur l’instantané. Les notes gardent leur périmètre de calcul.
+- **Noah Fernandez.** Le total de saison déjà disponible pour le PSV couvre 434 minutes en Eredivisie et 52 en Ligue des champions. La feuille de PSV–Vitesse contient 90 minutes supplémentaires en Coupe des Pays-Bas, en attente d’un cumul de coupe. Les feuilles du Jong PSV relèvent d’un club distinct dans Belfoot.
+
 ## 1. Fiabiliser les données en priorité
 
 1. **Pro League.** Le [contrôle du 17 décembre 2026](../diagnostics/pro_league_player_stats.sql) couvre 539 fiches publiques. Les buts concordent entre les cumuls, les feuilles et les événements. Les passes décisives concordent entre les cumuls et les feuilles. Il reste un écart d’apparitions à vérifier, pour Máté Krisztián Kovács (7 au cumul, 2 sur les feuilles). Les imports conservent les cumuls bruts et les identifiants des événements. La réconciliation conserve les faits vérifiés après réimport et compte les remplacements confirmés, même si la durée de jeu n’est pas renseignée. Les identifiants de Koren, Reumers, Hurtevent, Rousseau et Alliet ont été rapprochés pour leur club et leur saison. La fiche de Jordi Makiese reprend le nom officiel et son entrée contre Beveren. Les nouvelles feuilles signalent les [identifiants fournisseur en conflit](../diagnostics/pro_league_player_identity.sql). Vérifier les attributions restantes sur les feuilles officielles en distinguant les deux Kovács, dont les dates de naissance diffèrent.

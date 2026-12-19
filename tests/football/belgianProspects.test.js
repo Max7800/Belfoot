@@ -31,6 +31,12 @@ describe("repérage de la relève", () => {
     expect(result.map((item) => item.player.id)).toEqual(["Nathan De Cat"]);
     expect(result[0]).toMatchObject({ official: false, followedWithMinutes: true, totals: { minutes: 78 } });
   });
+  it("repère un jeune joueur dont le championnat porte le total au-dessus du seuil", () => {
+    const prospect = { ...player("espoir", "2007-01-01", "away"), league_stats: { club_id: "away", league_id: 88, season: "2026-2027", appearances: 8, minutes: 434 } };
+    const rows = [{ ...stat(prospect.id, "away", 52), appearances: 2, competition_id: "champions" }];
+    const competitions = { champions: { competition_scope: "europe", external_id: "2" } };
+    expect(selectProspects([prospect], clubs, rows, [], now, [], competitions)).toMatchObject([{ totals: { minutes: 486 } }]);
+  });
   it("inclut un jeune binational présent dans une liste officielle belge même si la fiche ne mentionne pas la Belgique", () => {
     const players = [{ ...player("sélection officielle", "2007-01-01"), nationality: "France" }, { ...player("sans liste", "2007-01-01"), nationality: "France" }];
     const rows = [stat("sans liste", "local", 900)];
