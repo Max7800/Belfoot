@@ -36,15 +36,13 @@ function Marker({ row, colors }) {
   return row.player_id ? <Link href={`/players/${row.player_id}`} className={cls} title={name}>{body}</Link> : <div className={cls} title={name}>{body}</div>;
 }
 
-const withFallback = (colors, side) => ({
-  player: lineupKit(colors?.player, side),
-  goalkeeper: colors?.goalkeeper?.shirt ? lineupKit(colors.goalkeeper, side) : null,
-});
-
 // Une moitié de terrain : lignes du but vers le centre ; `mirrored` pour
 // l'équipe d'en face (gardien côté opposé, colonnes inversées).
-function Half({ team, side, vertical }) {
-  const colors = withFallback(team.colors, side);
+function Half({ team, side, vertical, kit }) {
+  const colors = {
+    player: kit,
+    goalkeeper: team.colors?.goalkeeper?.shirt ? lineupKit(team.colors.goalkeeper, side) : null,
+  };
   const mirrored = side === "away";
   const lines = mirrored ? [...team.lines].reverse() : team.lines;
   return <div className={`flex flex-1 ${vertical ? "flex-col" : "flex-row"} justify-around`}>
@@ -64,16 +62,16 @@ function Markings({ vertical }) {
 const PITCH = "relative overflow-hidden rounded-2xl border border-emerald-900/40";
 const STRIPES = (angle) => ({ backgroundImage: `repeating-linear-gradient(${angle}deg, #145641 0, #145641 10%, #104b39 10%, #104b39 20%)` });
 
-export default function LineupPitch({ home, away }) {
+export default function LineupPitch({ home, away, kits }) {
   if (!home.lines.length && !away.lines.length) return null;
   return <>
     <div className={`${PITCH} hidden aspect-[100/64] md:block`} style={STRIPES(90)}>
       <Markings />
-      <div className="absolute inset-0 flex flex-row px-[2%] py-[3%]"><Half team={home} side="home" /><Half team={away} side="away" /></div>
+      <div className="absolute inset-0 flex flex-row px-[2%] py-[3%]"><Half team={home} side="home" kit={kits.home} /><Half team={away} side="away" kit={kits.away} /></div>
     </div>
     <div className={`${PITCH} aspect-[64/100] min-h-[650px] md:hidden`} style={STRIPES(180)}>
       <Markings vertical />
-      <div className="absolute inset-0 flex flex-col px-[2%] py-[3%]"><Half team={home} side="home" vertical /><Half team={away} side="away" vertical /></div>
+      <div className="absolute inset-0 flex flex-col px-[2%] py-[3%]"><Half team={home} side="home" kit={kits.home} vertical /><Half team={away} side="away" kit={kits.away} vertical /></div>
     </div>
   </>;
 }

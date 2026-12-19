@@ -114,7 +114,7 @@ export default function MatchPage() {
     setM(match); setLastUpdated(new Date());
     const ids = [match.home_club_id, match.away_club_id].filter(Boolean);
     const [cl, ev, cp, li, ps, ts, ca] = await Promise.all([
-      supabase.from("clubs").select("id,name,logo_url,team_type,national_followed,national_category,national_gender").in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]),
+      supabase.from("clubs").select("id,name,logo_url,primary_color,team_type,national_followed,national_category,national_gender").in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]),
       supabase.from("match_events").select("*").eq("match_id", id).order("minute", { ascending: true }),
       match.competition_id ? supabase.from("competitions").select("id,name,slug,logo_url").eq("id", match.competition_id).maybeSingle() : Promise.resolve({ data: null }),
       supabase.from("match_lineups").select("*").eq("match_id", id),
@@ -201,7 +201,13 @@ export default function MatchPage() {
 
     {activeTab === "summary" && <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
       {!scheduled && <>
-        <section><h2 className="mb-3 text-sm font-black uppercase tracking-wider">Le match en chiffres</h2><MatchTeamStats homeClub={home} awayClub={away} rows={teamStats} compact empty={emptyTeamStats} /></section>
+        <section>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-black uppercase tracking-wider">Le match en chiffres</h2>
+            {teamStats.length > 0 && <button type="button" onClick={() => setActiveTab("stats")} className="text-xs font-bold text-muted hover:text-content hover:underline">Toutes les stats →</button>}
+          </div>
+          <MatchTeamStats homeClub={home} awayClub={away} rows={teamStats} compact empty={emptyTeamStats} />
+        </section>
         <section><h2 className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-wider">{status.live && <Radio size={14} className="text-red-400" />}Temps forts</h2><EventList events={events} players={players} clubs={clubs} homeId={m.home_club_id} awayId={m.away_club_id} rows={matchPlayerStats} empty={emptyEvents} limit={6} /></section>
       </>}
       {(scheduled || hasLineup) && <section className="lg:col-span-2">
