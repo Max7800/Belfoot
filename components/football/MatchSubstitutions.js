@@ -7,6 +7,9 @@ function ChangePlayer({ player, entering }) {
   const name = player.name || "Joueur non renseigné";
   return <span className="flex items-start gap-1.5 text-left leading-snug">
     <Icon className={`mt-px h-3.5 w-3.5 shrink-0 ${entering ? "text-emerald-500" : "text-rose-500"}`} aria-hidden />
+    {player.number != null && <span className="min-w-[1.25rem] shrink-0 rounded bg-line/10 px-0.5 text-center text-[10px] font-black tabular-nums text-content">
+      <span className="sr-only">Numéro </span>{player.number}
+    </span>}
     <span className="min-w-0 break-words">
       <span className="sr-only">{entering ? "Entrée de " : "Sortie de "}</span>
       {player.id ? <Link href={`/players/${player.id}`} prefetch={false} className="font-semibold hover:text-accent hover:underline">{name}</Link>

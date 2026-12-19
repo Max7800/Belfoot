@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import LineupPitch from "./LineupPitch";
-import { lineupKit, positionLetter, ratingBadge, teamLineup } from "@/lib/matchLineup";
+import { lineupOutfieldKits, positionLetter, ratingBadge, teamLineup } from "@/lib/matchLineup";
 
 // Compositions (esprit widget API-Sports) : terrain, puis entraîneurs,
 // formations, titulaires et remplaçants des deux équipes face à face.
@@ -30,8 +30,9 @@ function Players({ home, away }) {
   </div>;
 }
 
-function TeamHeading({ club, team, side, label }) {
-  const kit = lineupKit(team.colors.player, side);
+const KIT_LABEL = { match: "Maillot", club: "Couleur du club" };
+
+function TeamHeading({ club, team, kit, label }) {
   return <div className="min-w-0 rounded-xl border border-line/15 bg-surface px-2.5 py-2 sm:px-3">
     <div className="flex items-start gap-2">
       {club?.logo_url && <img src={club.logo_url} alt="" className="h-6 w-6 shrink-0 object-contain sm:h-8 sm:w-8" />}
@@ -41,7 +42,7 @@ function TeamHeading({ club, team, side, label }) {
           <span className="font-bold tabular-nums text-content">{team.formation || "—"}</span>
           {(team.starters.length > 0 || team.colors.player.shirt) && <span className="inline-flex items-center gap-1">
             <span aria-hidden className="h-2.5 w-2.5 rounded-sm border" style={{ backgroundColor: kit.shirt, borderColor: kit.border }} />
-            {team.colors.player.shirt ? "Maillot" : "Repère"}
+            {KIT_LABEL[kit.source] || "Repère"}
           </span>}
         </div>
         {team.coach?.name && <p className="mt-1 text-[11px] text-muted">{team.coach.name}</p>}
@@ -58,12 +59,13 @@ export default function MatchLineups({ homeClub, awayClub, lineups = [], rows = 
     {(!pitchOnly || labels.startersEmpty) && <p className="rounded-2xl border border-dashed border-line/15 p-5 text-center text-sm text-muted">{labels.startersEmpty || "Composition non disponible."}</p>}
     {children}
   </div>;
+  const kits = lineupOutfieldKits(home.colors.player, away.colors.player, homeClub?.primary_color, awayClub?.primary_color);
   return <div className="space-y-4">
     <div className="grid grid-cols-2 gap-2 sm:gap-3">
-      <TeamHeading club={homeClub} team={home} side="home" label={labels.home || "Domicile"} />
-      <TeamHeading club={awayClub} team={away} side="away" label={labels.away || "Extérieur"} />
+      <TeamHeading club={homeClub} team={home} kit={kits.home} label={labels.home || "Domicile"} />
+      <TeamHeading club={awayClub} team={away} kit={kits.away} label={labels.away || "Extérieur"} />
     </div>
-    <LineupPitch home={home} away={away} />
+    <LineupPitch home={home} away={away} kits={kits} />
     {pitchOnly ? onOpen && <button type="button" onClick={onOpen} className="rounded-full border border-line/15 px-3 py-1.5 text-xs font-bold text-content hover:border-accent/40">Voir les compositions complètes →</button> : <>
     {children}
     <div className="overflow-hidden rounded-2xl border border-line/10 bg-surface/70">
