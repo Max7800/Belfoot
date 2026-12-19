@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { eventDetailLabel, findMatchPlayer, positionLetter, ratingBadge, teamLineup } from "@/lib/matchLineup";
+import { eventDetailLabel, findMatchPlayer, lineupKit, matchSubstitution, positionLetter, ratingBadge, teamLineup } from "@/lib/matchLineup";
 import { registerProvider } from "@/modules/football/providers";
 import { syncLineups } from "@/modules/football/syncLineups";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
@@ -40,6 +40,27 @@ describe("composition d'une équipe", () => {
     expect([8.1, 7.2, 6.4, 5.9, null].map(ratingBadge)).toEqual(["bg-emerald-400 text-slate-950", "bg-lime-400 text-slate-950", "bg-amber-300 text-slate-950", "bg-red-400 text-white", "bg-white/[0.08] text-muted"]);
     expect(["Normal Goal", "Yellow Card", "Substitution 2", "Own Goal", "Penalty", "Missed Penalty", "Second Yellow card", "Goal cancelled", "", "Foul"].map(eventDetailLabel))
       .toEqual([null, null, null, "contre son camp", "penalty", "penalty manqué", "deuxième jaune", "but annulé", null, "Foul"]);
+  });
+});
+
+describe("changements et maillots", () => {
+  it("affiche l'entrant et le sortant dans le bon sens et relie l'entrant de la bonne équipe", () => {
+    const rows = [
+      { club_id: "home", source: "apifootball", player_external_id: "14", player_name: "P. Externe", player_id: "in-home" },
+      { club_id: "away", source: "other", player_external_id: "14", player_name: "P. Externe", player_id: "in-away" },
+    ];
+    expect(matchSubstitution({ type: "sub", club_id: "home", source: "apifootball", minute: 90, extra_minute: 3,
+      player_id: "out", player_name: "D. Sortant", provider_assist_id: "14" }, rows)).toEqual({
+      clubId: "home", minute: "90+3’", incoming: { id: "in-home", name: "P. Externe" }, outgoing: { id: "out", name: "D. Sortant" },
+    });
+    expect(matchSubstitution({ type: "sub", club_id: "away", player_name: "D. Sortant" }, rows).incoming).toEqual({ id: null, name: "" });
+    expect(matchSubstitution({ type: "goal", player_name: "D. Buteur", assist_name: "L. Passeur" }, rows)).toBeNull();
+  });
+
+  it("garde la couleur fournie et rend les numéros lisibles quand la source les donne sans contraste", () => {
+    expect(lineupKit({ shirt: "#ffffff", number: "#eeeeee" }, "home")).toMatchObject({ shirt: "#ffffff", number: "#000000" });
+    expect(lineupKit({ shirt: "112233", number: "ffffff" }, "away")).toMatchObject({ shirt: "#112233", number: "#ffffff" });
+    expect(lineupKit(null, "home").shirt).not.toBe(lineupKit(null, "away").shirt);
   });
 });
 

@@ -6,13 +6,14 @@ import { BarChart3, Clock3, LayoutList, MapPin, Radio, RefreshCw, Shirt, UserRou
 import { supabase } from "@/lib/supabaseClient";
 import { useLabels } from "@/lib/labels";
 import MatchLineups from "@/components/football/MatchLineups";
+import MatchSubstitutions, { SubstitutionPair } from "@/components/football/MatchSubstitutions";
 import MatchPlayerRatings from "@/components/football/MatchPlayerRatings";
 import MatchTeamStats from "@/components/football/MatchTeamStats";
 import DiableRatings from "@/components/football/DiableRatings";
 import { isMatchLive, matchStatusMeta } from "@/lib/matchStatus";
 import { competitionMatchPath } from "@/lib/competitionRoutes";
 import DiscussButton from "@/components/forum/DiscussButton";
-import { eventDetailLabel, findMatchPlayer } from "@/lib/matchLineup";
+import { eventDetailLabel, findMatchPlayer, matchEventMinute, matchSubstitution } from "@/lib/matchLineup";
 import { phaseLabel } from "@/lib/phaseLabels";
 import { repairMojibake } from "@/lib/mojibake";
 import { matchEventSide } from "@/lib/matchComparison";
@@ -45,15 +46,14 @@ function EventList({ events, players, clubs, homeId, awayId, rows = [], empty, l
       if (assistLink) sub = <>Passe : {assistLink}</>;
     } else if (event.type === "yellow" || event.type === "red") sub = detail;
     else if (event.type === "sub") {
-      line = <>{player} ↓</>;
-      if (assistLink) sub = <>{assistLink} ↑</>;
+      line = <SubstitutionPair change={matchSubstitution(event, rows, players)} />;
     }
     const side = matchEventSide(event, homeId, awayId);
     const home = side === "home";
-    const minute = event.minute != null ? `${event.minute}${event.extra_minute ? `+${event.extra_minute}` : ""}’` : "";
+    const minute = matchEventMinute(event);
     const fact = <span className={`flex min-w-0 items-start gap-2 ${home ? "flex-row-reverse text-right" : ""}`}>
       <span className="shrink-0">{/missed penalty/i.test(event.detail || "") ? "❌" : eventIcon(event.type)}</span>
-      <span className="min-w-0"><span className="block truncate font-medium">{line}</span>{sub && <span className="block truncate text-xs text-muted">{sub}</span>}</span>
+      <span className="min-w-0"><span className={event.type === "sub" ? "block text-xs" : "block truncate font-medium"}>{line}</span>{sub && <span className="block truncate text-xs text-muted">{sub}</span>}</span>
       {clubs[event.club_id]?.logo_url && <img src={clubs[event.club_id].logo_url} className="mt-0.5 h-4 w-4 shrink-0 object-contain sm:hidden" alt="" />}
     </span>;
     if (!side) return <div key={event.id || index} className="flex items-center justify-center gap-2 px-3 py-2 text-sm"><span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-bold text-muted">{minute}</span>{fact}<span className="text-xs text-muted">Équipe non précisée</span></div>;
@@ -165,6 +165,10 @@ export default function MatchPage() {
   const home = clubs[m.home_club_id] || {};
   const away = clubs[m.away_club_id] || {};
   const status = matchStatusMeta(m);
+  const scheduled = status.key === "scheduled";
+  const hasLineup = lineups.length > 0 || matchPlayerStats.some((row) => row.starter);
+  const lineupTitle = L("match.lineups", "Compositions");
+  const startersEmpty = L("match.starters.empty", scheduled ? "Les compositions apparaîtront ici dès qu’elles seront disponibles." : "Composition non disponible.");
   const tabs = [
     ["summary", "Résumé", 0, LayoutList], ["events", "Événements", events.length, Clock3], ["lineups", "Compos", lineups.length, Shirt],
     ["stats", "Stats", teamStats.length, BarChart3], ["players", "Joueurs", matchPlayerStats.length, Users],
@@ -196,13 +200,24 @@ export default function MatchPage() {
     <nav className="mb-5 flex overflow-x-auto rounded-2xl border border-line/10 bg-surface/70" aria-label="Contenu du match">{tabs.map(([key, label, count, Icon]) => <button key={key} type="button" onClick={() => setActiveTab(key)} aria-current={activeTab === key ? "page" : undefined} className={`flex shrink-0 items-center gap-1.5 border-b-2 px-4 py-3 text-[11px] font-black uppercase tracking-[0.12em] transition sm:flex-1 sm:justify-center ${activeTab === key ? "border-accent bg-accent/10 text-accent" : "border-transparent text-muted hover:bg-white/[0.04] hover:text-content"}`}><Icon size={14} aria-hidden />{label}{count > 0 && <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 text-[9px] tracking-normal">{count}</span>}</button>)}</nav>
 
     {activeTab === "summary" && <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
-      <section><h2 className="mb-3 text-sm font-black uppercase tracking-wider">Le match en chiffres</h2><MatchTeamStats homeClub={home} awayClub={away} rows={teamStats} compact empty={emptyTeamStats} /></section>
-      <section><h2 className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-wider">{status.live && <Radio size={14} className="text-red-400" />}Temps forts</h2><EventList events={events} players={players} clubs={clubs} homeId={m.home_club_id} awayId={m.away_club_id} rows={matchPlayerStats} empty={emptyEvents} limit={6} /></section>
-      <div className="lg:col-span-2"><MatchLineups homeClub={home} awayClub={away} lineups={lineups} rows={matchPlayerStats} pitchOnly onOpen={() => setActiveTab("lineups")} labels={{ title: L("match.lineups", "Compositions"), open: "Voir les compositions complètes" }} /></div>
+      {!scheduled && <>
+        <section><h2 className="mb-3 text-sm font-black uppercase tracking-wider">Le match en chiffres</h2><MatchTeamStats homeClub={home} awayClub={away} rows={teamStats} compact empty={emptyTeamStats} /></section>
+        <section><h2 className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-wider">{status.live && <Radio size={14} className="text-red-400" />}Temps forts</h2><EventList events={events} players={players} clubs={clubs} homeId={m.home_club_id} awayId={m.away_club_id} rows={matchPlayerStats} empty={emptyEvents} limit={6} /></section>
+      </>}
+      {(scheduled || hasLineup) && <section className="lg:col-span-2">
+        <h2 className="mb-3 text-sm font-black uppercase tracking-wider">{lineupTitle}</h2>
+        <MatchLineups homeClub={home} awayClub={away} lineups={lineups} rows={matchPlayerStats} pitchOnly onOpen={() => setActiveTab("lineups")} labels={{ startersEmpty }} />
+      </section>}
       {diableSquad.length > 0 && <section className="lg:col-span-2"><DiableRatings match={m} squad={diableSquad} title="Notes des Diables de ce match" /></section>}
     </div>}
     {activeTab === "events" && <section><h2 className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-wider">{status.live && <Radio size={14} className="text-red-400" />}{L("match.events", "Faits du match")}</h2><EventList events={events} players={players} clubs={clubs} homeId={m.home_club_id} awayId={m.away_club_id} rows={matchPlayerStats} empty={emptyEvents} /></section>}
-    {activeTab === "lineups" && <section><div className="mb-3"><h2 className="text-lg font-black">{L("match.lineups", "Compositions")}</h2><p className="text-xs text-muted">{L("match.lineups.subtitle", "Titulaires, formations et remplaçants")}</p></div><MatchLineups homeClub={home} awayClub={away} lineups={lineups} rows={matchPlayerStats} labels={{ starters: L("match.starters", "Titulaires"), bench: L("match.bench", "Remplaçants"), formationEmpty: L("match.formation.empty", "Formation non renseignée"), startersEmpty: L("match.starters.empty", status.key === "scheduled" ? "Composition pas encore annoncée." : "Composition non disponible."), home: L("match.home", "Domicile"), away: L("match.away", "Extérieur") }} /></section>}
+    {activeTab === "lineups" && <section>
+      <h2 className="mb-3 text-lg font-black">{lineupTitle}</h2>
+      <MatchLineups homeClub={home} awayClub={away} lineups={lineups} rows={matchPlayerStats}
+        labels={{ starters: L("match.starters", "Titulaires"), bench: L("match.bench", "Remplaçants"), startersEmpty, home: L("match.home", "Domicile"), away: L("match.away", "Extérieur") }}>
+        <MatchSubstitutions events={events} rows={matchPlayerStats} players={players} home={home} away={away} />
+      </MatchLineups>
+    </section>}
     {activeTab === "stats" && <section><h2 className="mb-3 text-lg font-black">Statistiques collectives</h2><MatchTeamStats homeClub={home} awayClub={away} rows={teamStats} empty={emptyTeamStats} /></section>}
     {activeTab === "players" && <section><div className="mb-3"><h2 className="text-lg font-black">Performances des joueurs</h2><p className="text-xs text-muted">Minutes, note et actions décisives enregistrées pour ce match.</p></div><MatchPlayerRatings homeClub={home} awayClub={away} rows={matchPlayerStats} /></section>}
   </div>;

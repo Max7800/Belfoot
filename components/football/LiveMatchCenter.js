@@ -32,7 +32,7 @@ export default function LiveMatchCenter({ competitions = [] }) {
   // Dernier fait de match, pour les matchs en direct seulement.
   const loadEvents = useCallback(async (liveIds) => {
     if (!liveIds.length) { setLatestEvents({}); return; }
-    const { data } = await supabase.from("match_events").select("id,match_id,minute,type,player_name,detail").in("match_id", liveIds).order("minute", { ascending: false });
+    const { data } = await supabase.from("match_events").select("id,match_id,minute,type,player_name,assist_name,detail").in("match_id", liveIds).order("minute", { ascending: false });
     const next = {};
     for (const event of data || []) if (!next[event.match_id]) next[event.match_id] = event;
     setLatestEvents(next);
