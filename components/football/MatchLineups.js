@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import LineupPitch from "./LineupPitch";
-import { positionLetter, ratingBadge, teamLineup } from "@/lib/matchLineup";
+import { lineupKit, positionLetter, ratingBadge, teamLineup } from "@/lib/matchLineup";
 
 // Compositions (esprit widget API-Sports) : terrain, puis entraîneurs,
 // formations, titulaires et remplaçants des deux équipes face à face.
@@ -23,10 +23,6 @@ function Section({ title, children }) {
   </section>;
 }
 
-function Pair({ left, right }) {
-  return <div className="grid grid-cols-2 gap-4 py-1 text-xs"><div className="min-w-0 truncate">{left || "–"}</div><div className="min-w-0 truncate text-right">{right || "–"}</div></div>;
-}
-
 function Players({ home, away }) {
   const length = Math.max(home.length, away.length);
   return <div className="grid grid-cols-2 gap-x-4">
@@ -34,33 +30,46 @@ function Players({ home, away }) {
   </div>;
 }
 
-export default function MatchLineups({ homeClub, awayClub, lineups = [], rows = [], labels = {}, pitchOnly = false, onOpen }) {
+function TeamHeading({ club, team, side, label }) {
+  const kit = lineupKit(team.colors.player, side);
+  return <div className="min-w-0 rounded-xl border border-line/15 bg-surface px-2.5 py-2 sm:px-3">
+    <div className="flex items-start gap-2">
+      {club?.logo_url && <img src={club.logo_url} alt="" className="h-6 w-6 shrink-0 object-contain sm:h-8 sm:w-8" />}
+      <div className="min-w-0">
+        <div className="text-xs font-black sm:text-sm">{club?.name || label}</div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+          <span className="font-bold tabular-nums text-content">{team.formation || "—"}</span>
+          {(team.starters.length > 0 || team.colors.player.shirt) && <span className="inline-flex items-center gap-1">
+            <span aria-hidden className="h-2.5 w-2.5 rounded-sm border" style={{ backgroundColor: kit.shirt, borderColor: kit.border }} />
+            {team.colors.player.shirt ? "Maillot" : "Repère"}
+          </span>}
+        </div>
+        {team.coach?.name && <p className="mt-1 text-[11px] text-muted">{team.coach.name}</p>}
+      </div>
+    </div>
+  </div>;
+}
+
+export default function MatchLineups({ homeClub, awayClub, lineups = [], rows = [], labels = {}, pitchOnly = false, onOpen, children }) {
   const lineupFor = (club) => lineups.find((row) => row.club_id === club?.id) || null;
   const home = teamLineup({ rows: rows.filter((row) => row.club_id === homeClub?.id), lineup: lineupFor(homeClub) });
   const away = teamLineup({ rows: rows.filter((row) => row.club_id === awayClub?.id), lineup: lineupFor(awayClub) });
-  // Résumé : terrain seul (rien si l'API n'a pas placé les joueurs) et lien vers l'onglet.
-  if (pitchOnly) {
-    if (!home.lines.length && !away.lines.length) return null;
-    return <section>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-black uppercase tracking-wider">{labels.title || "Compositions"}{(home.formation || away.formation) && <span className="ml-2 text-xs font-bold normal-case tracking-normal"><span className="text-accent">{home.formation || "–"}</span><span className="text-muted"> · </span><span className="text-amber-300">{away.formation || "–"}</span></span>}</h2>
-        {onOpen && <button type="button" onClick={onOpen} className="rounded-full border border-line/15 px-3 py-1 text-xs font-bold text-muted transition hover:border-accent/40 hover:text-accent">{labels.open || "Voir les compositions complètes"} →</button>}
-      </div>
-      <LineupPitch home={home} away={away} />
-    </section>;
-  }
-  if (!home.starters.length && !away.starters.length) return <div className="rounded-2xl border border-dashed border-line/15 p-5 text-center text-sm text-muted">{labels.startersEmpty || "Composition non disponible."}</div>;
+  if (!home.starters.length && !away.starters.length) return <div className="space-y-4">
+    {(!pitchOnly || labels.startersEmpty) && <p className="rounded-2xl border border-dashed border-line/15 p-5 text-center text-sm text-muted">{labels.startersEmpty || "Composition non disponible."}</p>}
+    {children}
+  </div>;
   return <div className="space-y-4">
+    <div className="grid grid-cols-2 gap-2 sm:gap-3">
+      <TeamHeading club={homeClub} team={home} side="home" label={labels.home || "Domicile"} />
+      <TeamHeading club={awayClub} team={away} side="away" label={labels.away || "Extérieur"} />
+    </div>
     <LineupPitch home={home} away={away} />
+    {pitchOnly ? onOpen && <button type="button" onClick={onOpen} className="rounded-full border border-line/15 px-3 py-1.5 text-xs font-bold text-content hover:border-accent/40">Voir les compositions complètes →</button> : <>
+    {children}
     <div className="overflow-hidden rounded-2xl border border-line/10 bg-surface/70">
-      <div className="grid grid-cols-2 gap-4 border-b border-line/10 px-3 py-2.5 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">{homeClub?.logo_url && <img src={homeClub.logo_url} alt="" className="h-6 w-6 object-contain" />}<b className="truncate text-xs">{homeClub?.name || labels.home || "Domicile"}</b></div>
-        <div className="flex min-w-0 items-center justify-end gap-2"><b className="truncate text-right text-xs">{awayClub?.name || labels.away || "Extérieur"}</b>{awayClub?.logo_url && <img src={awayClub.logo_url} alt="" className="h-6 w-6 object-contain" />}</div>
-      </div>
-      {(home.coach || away.coach) && <Section title={labels.coaches || "Entraîneurs"}><Pair left={home.coach?.name} right={away.coach?.name} /></Section>}
-      <Section title={labels.formations || "Formations"}><Pair left={<b className="text-accent">{home.formation || labels.formationEmpty || "–"}</b>} right={<b className="text-amber-300">{away.formation || labels.formationEmpty || "–"}</b>} /></Section>
       <Section title={labels.starters || "Titulaires"}><Players home={home.starters} away={away.starters} /></Section>
       {(home.bench.length > 0 || away.bench.length > 0) && <Section title={labels.bench || "Remplaçants"}><Players home={home.bench} away={away.bench} /></Section>}
     </div>
+    </>}
   </div>;
 }

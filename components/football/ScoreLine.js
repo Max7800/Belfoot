@@ -11,6 +11,9 @@ import { matchOutcome, sideResult } from "@/lib/matchOutcome";
 
 function eventSummary(event) {
   if (!event) return null;
+  if (event.type === "sub" && event.assist_name && event.player_name) {
+    return { icon: "🔁", text: `${event.assist_name} remplace ${event.player_name}` };
+  }
   const icons = { goal: "⚽", yellow: "🟨", red: "🟥", sub: "🔁" };
   return { icon: icons[event.type] || "●", text: event.player_name || event.detail || "Mise à jour du match" };
 }
@@ -45,7 +48,7 @@ export function ScoreRow({ match, clubs, highlighted, belgianClubMatch = false, 
       {competition && <div className={`flex items-center gap-1.5 truncate text-[10px] text-muted ${ribbon ? "pr-10 lg:pr-0" : ""}`}>{competition.logo_url && <img src={competition.logo_url} alt="" loading="lazy" className="h-3.5 w-3.5 shrink-0 object-contain" />}<span className="truncate">{competition.name}</span></div>}
       <TeamLine club={clubs[match.home_club_id]} score={scored ? match.home_score : null} outcome={outcome.home} live={status.live} belgianClub={belgianClubMatch && isBelgianClub(clubs[match.home_club_id])} />
       <TeamLine club={clubs[match.away_club_id]} score={scored ? match.away_score : null} outcome={outcome.away} live={status.live} belgianClub={belgianClubMatch && isBelgianClub(clubs[match.away_club_id])} />
-      {event && <div className="truncate text-[11px] text-muted">{event.icon} {latestEvent.minute != null ? `${latestEvent.minute}’ · ` : ""}{event.text}</div>}
+      {event && <div className={`text-[11px] text-muted ${latestEvent.type === "sub" ? "break-words" : "truncate"}`}>{event.icon} {latestEvent.minute != null ? `${latestEvent.minute}’ · ` : ""}{event.text}</div>}
     </div>
   </Link>;
 }

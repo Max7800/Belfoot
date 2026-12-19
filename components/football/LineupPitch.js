@@ -1,12 +1,10 @@
 "use client";
 import Link from "next/link";
-import { positionLetter, ratingBadge } from "@/lib/matchLineup";
+import { lineupKit, positionLetter, ratingBadge } from "@/lib/matchLineup";
 
 // Composition sur le terrain (esprit widget API-Sports) : domicile à gauche,
 // extérieur à droite sur grand écran ; domicile en haut, extérieur en bas sur
 // mobile. Les lignes viennent de la grille API (« ligne:colonne »).
-const FALLBACK = { home: { shirt: "rgb(var(--accent))", number: "#ffffff", border: "rgb(var(--accent))" }, away: { shirt: "#fbbf24", number: "#0f172a", border: "#fbbf24" } };
-
 const shortName = (name) => {
   const parts = String(name || "").trim().split(/\s+/);
   return parts.length > 1 && /^[A-ZÀ-Ý]\.$/.test(parts[0]) ? parts.slice(1).join(" ") : parts.join(" ");
@@ -39,8 +37,8 @@ function Marker({ row, colors }) {
 }
 
 const withFallback = (colors, side) => ({
-  player: colors?.player?.shirt ? colors.player : FALLBACK[side],
-  goalkeeper: colors?.goalkeeper?.shirt ? colors.goalkeeper : null,
+  player: lineupKit(colors?.player, side),
+  goalkeeper: colors?.goalkeeper?.shirt ? lineupKit(colors.goalkeeper, side) : null,
 });
 
 // Une moitié de terrain : lignes du but vers le centre ; `mirrored` pour
@@ -64,7 +62,7 @@ function Markings({ vertical }) {
 }
 
 const PITCH = "relative overflow-hidden rounded-2xl border border-emerald-900/40";
-const STRIPES = (angle) => ({ backgroundImage: `repeating-linear-gradient(${angle}deg, #2f8f3e 0, #2f8f3e 10%, #2b8439 10%, #2b8439 20%)` });
+const STRIPES = (angle) => ({ backgroundImage: `repeating-linear-gradient(${angle}deg, #145641 0, #145641 10%, #104b39 10%, #104b39 20%)` });
 
 export default function LineupPitch({ home, away }) {
   if (!home.lines.length && !away.lines.length) return null;
