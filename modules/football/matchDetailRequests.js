@@ -18,7 +18,8 @@ export function delayedPlayerStats(match, coverage, now) {
 export function matchDetailRequests(match, coverage, now, { forcePlayerStats = false } = {}) {
   const live = match.status === "live";
   return {
-    lineups: coverage.lineups && (live || !match.lineups_synced_at),
+    // Une composition récupérée avant le coup d'envoi est confirmée après le match.
+    lineups: coverage.lineups && (live || !match.lineups_synced_at || (match.status === "finished" && Date.parse(match.lineups_synced_at) < Date.parse(match.kickoff))),
     playerStats: coverage.playerStats && canHavePlayerStats(match) && (live || (!match.player_stats_synced_at
       && (forcePlayerStats || !delayedPlayerStats(match, coverage, now)))),
     teamStats: coverage.teamStats && (live || !match.team_stats_synced_at),
@@ -38,4 +39,20 @@ export function completePlayerStats(stats, clubMap, match, minimumPerClub) {
   }
   return homePlayers.size >= minimumPerClub && awayPlayers.size >= minimumPerClub
     && ![...homePlayers].some((id) => awayPlayers.has(id));
+}
+
+/** Une composition confirmée contient les onze titulaires distincts des deux équipes. */
+export function completeMatchLineups(lineups, clubMap, match) {
+  const { home_club_id: home, away_club_id: away } = match;
+  if (!home || !away || home === away) return false;
+  const starters = new Map([[home, new Set()], [away, new Set()]]);
+  for (const team of lineups) {
+    const club = clubMap[team.team_ext];
+    if (!starters.has(club)) continue;
+    for (const row of team.players || []) {
+      if (row.starter && row.player_ext && clubMap[row.team_ext] === club) starters.get(club).add(row.player_ext);
+    }
+  }
+  return starters.get(home).size === 11 && starters.get(away).size === 11
+    && ![...starters.get(home)].some((id) => starters.get(away).has(id));
 }

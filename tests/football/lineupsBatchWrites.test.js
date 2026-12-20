@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { registerProvider } from "@/modules/football/providers";
 import { syncLineups } from "@/modules/football/syncLineups";
-import { completePlayerStats } from "@/modules/football/matchDetailRequests";
+import { completeMatchLineups, completePlayerStats, matchDetailRequests } from "@/modules/football/matchDetailRequests";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 // 28/10/2026 : les compositions prenaient 11 à 23 s par match (une écriture par
@@ -147,5 +147,51 @@ describe("feuilles individuelles API-Football après match", () => {
       expect(request.mock.calls.map(([match]) => match.external_id)).toEqual(["700", "701", "700"]);
       expect(db.rows("matches").find((match) => match.id === "incomplete")).toMatchObject({ player_stats_synced_at: retryAfter, player_stats_retry_at: null });
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("composition officielle avant-match et en direct", () => {
+  const match = { id: "early", external_id: "701", competition_id: "comp-1", season_id: "s-1", status: "scheduled", kickoff: "2026-12-20T13:30:00Z", home_club_id: "home", away_club_id: "away", lineups_synced_at: null };
+  const full = ["10", "20"].map((team, i) => ({ team_ext: team, formation: "4-3-3", players: Array.from({ length: 11 }, (_, j) => player(team, String(i * 20 + j + 1))) }));
+  const dbFor = () => createFakeSupabase({
+    matches: [{ ...match }],
+    seasons: [{ id: "s-1", competition_id: "comp-1", label: "2026-2027" }],
+    clubs: [{ id: "home", source: "batchprov", external_id: "10" }, { id: "away", source: "batchprov", external_id: "20" }],
+    match_player_stats: [{ id: "existing", match_id: "early", source: "batchprov", player_external_id: "1", player_name: "Joueur 1", club_id: "home", minutes: 45, goals: 1 }],
+  });
+  it("n'appelle ni les performances ni les statistiques collectives, conserve les chiffres, confirme une seule fois les deux onze", async () => {
+    const db = dbFor();
+    const lineups = vi.fn(async () => full);
+    const stats = vi.fn(async () => []);
+    const teamStats = vi.fn(async () => []);
+    registerProvider({ key: "batchprov", fetchMatchLineups: lineups, fetchMatchPlayerStats: stats, fetchMatchTeamStats: teamStats });
+    const ctx = { season: "2026-2027", lineupsOnly: true, onlyMatchId: "early" };
+    await syncLineups(db, competition, ctx);
+    expect(db.rows("match_lineups")).toHaveLength(2);
+    expect(db.rows("match_player_stats")).toHaveLength(22);
+    expect(db.rows("match_player_stats").find((row) => row.id === "existing")).toMatchObject({ starter: true, minutes: 45, goals: 1 });
+    expect(db.rows("matches")[0].lineups_synced_at).toBeTruthy();
+    expect(db.rows("matches")[0].player_stats_synced_at).toBeUndefined();
+    await syncLineups(db, competition, ctx);
+    expect(lineups).toHaveBeenCalledTimes(1);
+    expect(stats).not.toHaveBeenCalled();
+    expect(teamStats).not.toHaveBeenCalled();
+  });
+  it("une seule équipe même complète n'établit pas de marqueur et permet de réessayer pendant le direct", async () => {
+    const db = dbFor();
+    const lineups = vi.fn().mockResolvedValueOnce([full[0]]).mockResolvedValueOnce(full);
+    registerProvider({ key: "batchprov", fetchMatchLineups: lineups });
+    const ctx = { season: "2026-2027", onlyMatchId: "early", lineupsOnly: true };
+    await syncLineups(db, competition, ctx);
+    expect(db.rows("matches")[0].lineups_synced_at).toBeNull();
+    expect(db.rows("match_lineups")).toHaveLength(0);
+    db.rows("matches")[0].status = "live";
+    await syncLineups(db, competition, ctx);
+    expect(db.rows("matches")[0].lineups_synced_at).toBeTruthy();
+    expect(db.rows("match_lineups")).toHaveLength(2);
+  });
+  it("refuse un titulaire partagé entre les deux équipes et confirme après le coup d'envoi une feuille pré-match", () => {
+    expect(completeMatchLineups([full[0], { ...full[1], players: [{ ...full[1].players[0], player_ext: "1" }, ...full[1].players.slice(1)] }], { 10: "home", 20: "away" }, match)).toBe(false);
+    expect(matchDetailRequests({ ...match, status: "finished", lineups_synced_at: "2026-12-20T12:50:00Z" }, { lineups: true, playerStats: false, teamStats: false }, Date.now()).lineups).toBe(true);
   });
 });
