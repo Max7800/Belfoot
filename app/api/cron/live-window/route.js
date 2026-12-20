@@ -6,6 +6,11 @@ export const dynamic = "force-dynamic";
 // matchs simultanés et le verrou de job empêchent les cycles de s'empiler.
 export const maxDuration = 60;
 
+// Compositions : 60 min avant le coup d'envoi, au plus 2 appels par tick.
+const LINEUP_BEFORE_MINUTES = 60;
+const LINEUP_RETRY_MINUTES = 12;
+const LINEUP_CAP = 2;
+
 const DEFAULT_STRATEGY = {
   window_before_minutes: 15,
   window_after_minutes: 180,
@@ -34,7 +39,7 @@ export async function GET(request) {
   try {
     const [{ data: settings }, { data: competitions, error: competitionError }] = await Promise.all([
       db.from("site_settings").select("data").eq("id", 1).maybeSingle(),
-      db.from("competitions").select("id,name,provider").eq("live_enabled", true).not("provider", "is", null),
+      db.from("competitions").select("id,name,provider,ext").eq("live_enabled", true).not("provider", "is", null),
     ]);
     if (competitionError) throw competitionError;
     const strategy = { ...DEFAULT_STRATEGY, ...(settings?.data?.football_live_strategy || {}) };
@@ -55,9 +60,32 @@ export async function GET(request) {
       .order("kickoff", { ascending: true })
       .limit(maxMatches);
     if (matchError) throw matchError;
-    if (!candidates?.length) return Response.json({ ok: true, skipped: true, reason: "Aucun match dans la fenêtre du direct", window: { from, to }, estimatedCalls: 0 });
+    // Une fenêtre de compositions distincte ne déclenche pas les scores 1 h à l'avance.
+    const lineupCompetitionIds = (competitions || []).filter((c) => c.provider === "apifootball" && c.ext?.coverage?.fixtures?.lineups !== false).map((c) => c.id);
+    let lineupCandidates = [];
+    if (lineupCompetitionIds.length) {
+      const { data: missing, error: lineupError } = await db.from("matches")
+        .select("id,competition_id,season_id,kickoff,status,external_id")
+        .in("competition_id", lineupCompetitionIds).in("status", ["scheduled", "live"])
+        .not("external_id", "is", null).is("lineups_synced_at", null)
+        .gte("kickoff", from).lte("kickoff", new Date(now.getTime() + LINEUP_BEFORE_MINUTES * 60000).toISOString())
+        .order("kickoff", { ascending: true }).limit(40);
+      if (lineupError) throw lineupError;
+      if (missing?.length) {
+        const { data: recent, error: historyError } = await db.from("job_runs")
+          .select("params").eq("job_key", "football.live-sync")
+          .gte("started_at", new Date(now.getTime() - LINEUP_RETRY_MINUTES * 60000).toISOString())
+          .order("started_at", { ascending: false }).limit(100);
+        if (historyError) throw historyError;
+        const attempted = new Set((recent || []).flatMap((run) => run.params?.lineupMatchIds || []));
+        lineupCandidates = missing.filter((match) => !attempted.has(match.id))
+          .sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || Date.parse(a.kickoff) - Date.parse(b.kickoff))
+          .slice(0, LINEUP_CAP);
+      }
+    }
+    if (!candidates?.length && !lineupCandidates.length) return Response.json({ ok: true, skipped: true, reason: "Aucun match dans la fenêtre du direct", window: { from, to }, estimatedCalls: 0 });
 
-    const seasonIds = [...new Set(candidates.map((match) => match.season_id).filter(Boolean))];
+    const seasonIds = [...new Set([...(candidates || []), ...lineupCandidates].map((match) => match.season_id).filter(Boolean))];
     const { data: seasons, error: seasonError } = seasonIds.length
       ? await db.from("seasons").select("id,label").in("id", seasonIds)
       : { data: [], error: null };
@@ -65,20 +93,26 @@ export async function GET(request) {
     const seasonMap = Object.fromEntries((seasons || []).map((season) => [season.id, season.label]));
     const competitionMap = Object.fromEntries((competitions || []).map((competition) => [competition.id, competition]));
     const groups = new Map();
-    for (const match of candidates) {
+    const addToGroup = (match, field) => {
       const season = seasonMap[match.season_id];
-      if (!season) continue;
+      if (!season) return;
       const key = `${match.competition_id}:${season}`;
-      const group = groups.get(key) || { competitionId: match.competition_id, competition: competitionMap[match.competition_id]?.name, season, matches: [] };
-      group.matches.push(match.id);
+      const group = groups.get(key) || { competitionId: match.competition_id, competition: competitionMap[match.competition_id]?.name, season, matches: [], lineupMatchIds: [] };
+      group[field].push(match.id);
       groups.set(key, group);
-    }
-    const plan = [...groups.values()].map((group) => ({ ...group, matchCap: group.matches.length, estimatedCalls: group.matches.length + 1 }));
+    };
+    for (const match of candidates || []) addToGroup(match, "matches");
+    for (const match of lineupCandidates) addToGroup(match, "lineupMatchIds");
+    const plan = [...groups.values()].map((group) => ({
+      ...group, matchCap: Math.max(1, group.matches.length), lineupsOnlyTick: !group.matches.length,
+      estimatedCalls: (group.matches.length ? group.matches.length + 1 : 0) + group.lineupMatchIds.length,
+    }));
     const estimatedCalls = plan.reduce((total, group) => total + group.estimatedCalls, 0);
     if (dryRun) return Response.json({ ok: true, dryRun: true, window: { from, to }, estimatedCalls, plan });
 
     const results = [];
     for (const group of plan) {
+      if (group.lineupsOnlyTick && Date.now() >= now.getTime() + 40000) continue;
       try {
         const result = await runJob("football.live-sync", {
           db,
@@ -86,6 +120,9 @@ export async function GET(request) {
           season: group.season,
           matchCap: group.matchCap,
           requestLimit: group.estimatedCalls,
+          lineupMatchIds: group.lineupMatchIds,
+          lineupsOnlyTick: group.lineupsOnlyTick,
+          deadline: now.getTime() + 40000,
           apifootballKey: process.env.APIFOOTBALL_KEY,
           thesportsdbKey: process.env.THESPORTSDB_KEY,
         });

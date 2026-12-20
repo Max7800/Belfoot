@@ -161,6 +161,18 @@ describe("périmètres valides (non-régression)", () => {
     expect(db.rows("job_runs").find((run) => run.job_key === "football.player-careers")).toMatchObject({ target_key: "global" });
   });
 
+  it("composition anticipée seule : un appel tracé, aucun appel de scores ou d'événements", async () => {
+    const db = seed({
+      seasons: [{ id: "s1", label: SEASON, competition_id: "c-1" }],
+      matches: [{ id: "m1", competition_id: "c-1", season_id: "s1", external_id: "9001", status: "scheduled", kickoff: new Date(T0 + 30 * 60000).toISOString(), lineups_synced_at: null }],
+    });
+    const result = await runJob("football.live-sync", { db, competitionId: "c-1", season: SEASON, matchCap: 1, lineupMatchIds: ["m1"], lineupsOnlyTick: true, requestLimit: 1 });
+    expect(result).toMatchObject({ ok: true, requests: 1, requestLimit: 1 });
+    expect(calls).toEqual(["fetchMatchLineups"]);
+    expect(db.rows("job_runs").find((run) => run.job_key === "football.live-sync")?.params).toMatchObject({ lineupMatchIds: ["m1"] });
+    expect(db.rows("matches")[0].lineups_synced_at).toBeNull();
+  });
+
   it("direct sans compétition : seules les compétitions live_enabled sont traitées", async () => {
     const db = seed();
     const result = await runJob("football.live-sync", { db, season: SEASON, requestLimit: 10 });
