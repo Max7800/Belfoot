@@ -42,6 +42,8 @@ describe("rapprochement prudent des bilans à l'étranger", () => {
     expect(reconcile(existing, [second], [fixture("a", { competition_id: "cup" })]).at(-1)).toMatchObject({ competition_id: "cup", minutes: 30, source: "match-sheets", matchSheetFloor: true });
     const anotherClub = [stat({ club_id: "other" })];
     expect(reconcile(anotherClub, [second], [fixture("a")])).toBe(anotherClub);
+    const duplicate = [stat({ duplicateOf: "other-row" })];
+    expect(reconcile(duplicate, [second], [fixture("a")])).toBe(duplicate);
     const unassigned = [stat({ club_id: null })];
     expect(reconcile(unassigned, [second], [fixture("a")])).toBe(unassigned);
     const orphan = [stat({ competition_id: null })];
