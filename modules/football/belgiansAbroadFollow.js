@@ -13,7 +13,7 @@
 //      semaines sinon (modules/football/scanBelgians.js).
 // État : site_settings.football_abroad_follow_state.
 import { getProvider } from "./providers";
-import { ensureCompetitions, ensureExternalReferences, idMapByExternalIds, upsertExternal } from "./sync";
+import { ensureCompetitions, ensureExternalReferences, idMapByExternalIds, loadByExternalIds, upsertExternal } from "./sync";
 import { ensureSeason, seasonLabel } from "./season";
 import { resolveMatches } from "./syncCompetition";
 import { syncLineups } from "./syncLineups";
@@ -21,6 +21,7 @@ import { syncEvents } from "./syncEvents";
 import { SCAN_LEAGUES, scanBelgians, scanSeason } from "./scanBelgians";
 import { syncPlayerCareers } from "./syncPlayerCareers";
 import { syncBelgianSeasonStats } from "./belgianSeasonStats";
+import { VERIFIED_RESERVES, VERIFIED_BACKFILL_PER_CALENDAR, verifiedHistoricalFixtures } from "./abroadCalendarAudit";
 import { readAll } from "@/lib/readAll";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { isLeaseLost } from "@/lib/runLease";
@@ -47,7 +48,7 @@ export const scanIntervalDays = (now = new Date()) => ([0, 6, 7].includes(now.ge
 
 
 // Championnats et clubs à suivre, d'après les Belges trouvés par le balayage.
-export function followTargets(players = [], clubs = {}) {
+export function followTargets(players = [], clubs = {}, now = new Date()) {
   const leagues = new Map();
   for (const player of players) {
     const stats = player.ext?.league_stats;
@@ -75,6 +76,21 @@ export function followTargets(players = [], clubs = {}) {
   for (const { domesticLeagues, ...cup } of DOMESTIC_CUPS) {
     const clubIds = domesticLeagues.flatMap((id) => [...(leagues.get(id)?.clubs || [])]);
     if (clubIds.length) targets.push({ ...cup, type: "cup", clubs: new Set(clubIds) });
+  }
+  // Réserves vérifiées séparément : on garde l'équipe principale du joueur,
+  // et on n'inscrit pas automatiquement les réserves dans les coupes.
+  for (const reserve of VERIFIED_RESERVES) {
+    const player = players.find((p) => p.id === reserve.playerId);
+    if (!player || String(clubs[player.club_id]?.external_id) !== reserve.primaryClub) continue;
+    const league = SCAN_LEAGUES.find((item) => item.id === reserve.league);
+    if (!league || scanSeason(league, now) !== reserve.season) continue;
+    let entry = leagues.get(league.id);
+    if (!entry) {
+      entry = { ...league, calendar: Boolean(league.calendar), clubs: new Set() };
+      leagues.set(league.id, entry);
+      targets.push(entry);
+    }
+    entry.clubs.add(reserve.club);
   }
   return targets;
 }
@@ -123,13 +139,28 @@ async function importFixtures(db, provider, target, now, ctx, previous = {}) {
     : { data: [], error: null };
   if (staleError) throw staleError;
   const staleIds = new Map((stale || []).map((match) => [String(match.external_id), match.id]));
+  // Seules des rencontres absentes et confirmées par un calendrier officiel
+  // peuvent dépasser l'ancienne fenêtre. Pas de nouvel appel fournisseur.
+  const audit = verifiedHistoricalFixtures(target, season, fixtures, from);
+  const knownAudit = await loadByExternalIds(db, "matches", "apifootball", audit.fixtures.map((match) => match.external_id),
+    "id,external_id,locked,competition_id,kickoff,status,player_stats_synced_at,events_synced_at");
+  // À la reprise après interruption, une rencontre ajoutée mais pas encore
+  // enregistrée dans la file peut être reprise aussi, une seule fois.
+  const processed = new Set(previous.verifiedBackfillIds || []);
+  const selectedAudit = audit.fixtures.filter((match) => {
+    const id = String(match.external_id);
+    const existing = knownAudit.get(id);
+    return !processed.has(id) && (!existing || (!existing.locked && existing.competition_id === competitionId
+      && existing.status === "finished" && (!existing.player_stats_synced_at || !existing.events_synced_at)));
+  }).slice(0, VERIFIED_BACKFILL_PER_CALENDAR);
+  const newAuditIds = new Set(selectedAudit.filter((match) => !knownAudit.has(String(match.external_id))).map((match) => String(match.external_id)));
   const relevant = fixtures.filter((match) => {
     if (!target.clubs.has(String(match.home_ext)) && !target.clubs.has(String(match.away_ext))) return false;
     const kickoff = Date.parse(match.kickoff || "");
-    return (kickoff >= from && kickoff <= to)
+    return (kickoff >= from && kickoff <= to) || newAuditIds.has(String(match.external_id))
       || (staleIds.has(String(match.external_id)) && match.status === "finished" && Number.isFinite(kickoff) && kickoff <= now.getTime());
   });
-  if (!relevant.length) return { season, imported: 0, competitionId: null };
+  if (!relevant.length && !selectedAudit.length) return { season, imported: 0, competitionId: null, verifiedBackfillIds: [...processed], auditUnmatched: audit.unmatched };
   const competitions = await ensureCompetitions(db, "apifootball", [{ external_id: target.id, name: target.name, logo_url: target.logo, competition_type: target.type || "league", competition_scope: "etranger", ext: { country: target.country, season: String(season), imported_for: "belgians-abroad" } }]);
   const competition = competitions.get(target.id);
   if (target.type === "cup" && (competition.competition_type !== "cup" || competition.competition_scope !== "etranger")) {
@@ -145,8 +176,16 @@ async function importFixtures(db, provider, target, now, ctx, previous = {}) {
   const clubMap = await idMapByExternalIds(db, "clubs", "apifootball", missing.map((club) => club.external_id));
   const rows = resolveMatches(relevant, competition.id, seasonRow.id, clubMap);
   await upsertExternal(db, "matches", "apifootball", rows, ["competition_id", "season_id", "home_club_id", "away_club_id", "home_score", "away_score", "status", "minute", "kickoff", "matchday", "round_raw", "phase", "round_number"]);
+  const historical = await loadByExternalIds(db, "matches", "apifootball", selectedAudit.map((match) => match.external_id),
+    "id,external_id,locked,competition_id,kickoff,status");
+  const backfilled = [];
+  for (const [externalId, match] of historical) {
+    if (match.locked || match.competition_id !== competition.id || match.status !== "finished") continue;
+    processed.add(externalId);
+    backfilled.push({ id: match.id, kickoff: match.kickoff });
+  }
   const recovered = rows.filter((match) => match.status === "finished" && staleIds.has(String(match.external_id)));
-  return { season, imported: rows.length, competitionId: competition.id, recovered: recovered.map((match) => ({
+  return { season, imported: rows.length, competitionId: competition.id, backfilled, verifiedBackfillIds: [...processed], auditUnmatched: audit.unmatched, recovered: recovered.map((match) => ({
     id: staleIds.get(String(match.external_id)), kickoff: match.kickoff,
   })) };
 }
@@ -167,20 +206,23 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   const clubIds = [...new Set((players || []).map((player) => player.club_id).filter(Boolean))];
   const { data: clubRows, error: clubsError } = clubIds.length ? await readAll(() => db.from("clubs").select("id,external_id,team_type,ext").in("id", clubIds)) : { data: [] };
   if (clubsError) throw clubsError;
-  const targets = followTargets(players || [], Object.fromEntries((clubRows || []).map((club) => [club.id, club])));
+  const targets = followTargets(players || [], Object.fromEntries((clubRows || []).map((club) => [club.id, club])), now);
 
   // 1. Programme d'un championnat.
   const target = dueLeague(targets, state.leagues, now.getTime());
   if (target && Date.now() < deadline) {
     try {
       const result = await importFixtures(db, provider, target, now, ctx, state.leagues[target.id]);
-      for (const match of result.recovered || []) {
+      for (const match of [...(result.recovered || []), ...(result.backfilled || [])]) {
         // Les dates encore dans la fenêtre normale passent par la file existante.
         if (Date.parse(match.kickoff) < now.getTime() - DETAIL_LOOKBACK_DAYS * DAY) recoveries[match.id] = match.kickoff;
       }
       if (result.recovered?.length) notes.push(`${result.recovered.length} ancien(s) statut(s) réconcilié(s)`);
+      if (result.backfilled?.length) notes.push(`${result.backfilled.length} ancienne(s) rencontre(s) vérifiée(s) à compléter`);
+      if (result.auditUnmatched) notes.push(`${result.auditUnmatched} résultat(s) officiel(s) non concordant(s) avec le flux, à qualifier`);
       // Compétition mémorisée : elle peut exister avant le suivi (créée par les carrières).
-      state.leagues = { ...state.leagues, [target.id]: { fixturesAt: now.toISOString(), matches: result.imported, competitionId: result.competitionId || state.leagues[target.id]?.competitionId || null } };
+      state.leagues = { ...state.leagues, [target.id]: { fixturesAt: now.toISOString(), matches: result.imported, competitionId: result.competitionId || state.leagues[target.id]?.competitionId || null,
+        ...(result.verifiedBackfillIds?.length ? { verifiedBackfillIds: result.verifiedBackfillIds } : {}) } };
       notes.push(`${target.name} : ${result.imported} match(s) de Belges`);
     } catch (error) {
       if (isLeaseLost(error)) throw error;
