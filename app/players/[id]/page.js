@@ -230,7 +230,7 @@ export default function PlayerPage() {
       if (pending.get(match.id) === version) return;
       pending.set(match.id, version);
       try {
-        const result = await supabase.from("match_player_stats").select("*").eq("match_id", match.id).eq("player_id", watchedPlayer);
+        const result = await readAll(() => supabase.from("match_player_stats").select("*").eq("match_id", match.id).eq("player_id", watchedPlayer));
         if (result.error) throw result.error;
         const needEvents = String(snapshot.competitions[match.competition_id]?.external_id) === "144" && match.events_synced_at && result.data?.length;
         const events = needEvents ? await loadGoalEventsForMatches(supabase, [match.id]) : [];
