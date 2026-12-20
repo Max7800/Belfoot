@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, ChevronDown, Clock3, MapPin, Pencil, RefreshCw, Save, Shield, Sparkles, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { readAll } from "@/lib/readAll";
@@ -15,7 +15,7 @@ import { playerAge } from "@/lib/playerAge";
 import { birthPlaceLabel } from "@/lib/frenchPlaces";
 import { preferAssignedPlayerStats } from "@/lib/playerStats";
 import { finishedPlayerPerformances, reconcileAbroadSeasonStats } from "@/lib/abroadSeasonReconciliation";
-import { reconcileFinalPlayerStats } from "@/lib/finalMatchSeasonStats";
+import { applyFinalPlayerMatch, finalMatchStatVersion, playerMatchToRefresh, reconcileFinalPlayerStats } from "@/lib/finalMatchSeasonStats";
 import { resolvePlayerCountry, resolvePlayerLeague } from "@/lib/playerSnapshot";
 import { competitionHrefs } from "@/lib/competitionLinks";
 import { NATIONAL_TEAM_CATALOG, isNationalSelectionClub, nationalityBadges, ratingTone } from "@/lib/nationalities";
@@ -120,6 +120,7 @@ export default function PlayerPage() {
   const { isAdmin } = useAuth();
   const [state, setState] = useState({ player: undefined, club: null, nationalTeam: null, currentClubId: null, memberships: [], stats: [], performances: [], matches: [], competitions: {}, competitionRoutes: null, clubs: {}, error: "" });
   const [refreshKey, setRefreshKey] = useState(0);
+  const latestPlayerState = useRef(state);
   const [editing, setEditing] = useState(false);
   const [editor, setEditor] = useState({ primaryNationality: "", secondNationality: "", nationalTeamId: "", birthDate: "", binationalWatch: false });
   const [nationalTeams, setNationalTeams] = useState([]);
@@ -198,6 +199,10 @@ export default function PlayerPage() {
       memberships,
       // Doublons de la source écartés ou marqués une fois pour toute la fiche (lib/playerSeasons.js).
       stats: reconciled,
+      baseStats: assigned,
+      rawPerformances: performancesResult.data || [],
+      scoringEvents,
+      seasonLocksUnavailable: Boolean(lockResult.error),
       performances,
       seasonLabels: Object.fromEntries(seasons.map((season) => [season.id, season.label])),
       matches,
@@ -208,6 +213,38 @@ export default function PlayerPage() {
       error: "",
     });
   })().catch((error) => alive && setState((current) => ({ ...current, player: null, error: error.message || String(error) }))); return () => { alive = false; }; }, [id, refreshKey]);
+
+  useEffect(() => { latestPlayerState.current = state; }, [state]);
+  const watchedClub = state.currentClubId;
+  const watchedPlayer = state.player?.id;
+  useEffect(() => {
+    if (!watchedClub || !watchedPlayer || watchedPlayer !== id) return;
+    let alive = true;
+    const pending = new Map();
+    const onMatch = async ({ new: update }) => {
+      const snapshot = latestPlayerState.current;
+      if (snapshot.player?.id !== watchedPlayer) return;
+      const match = playerMatchToRefresh(snapshot, update);
+      if (!match) return;
+      const version = finalMatchStatVersion(match);
+      if (pending.get(match.id) === version) return;
+      pending.set(match.id, version);
+      try {
+        const result = await supabase.from("match_player_stats").select("*").eq("match_id", match.id).eq("player_id", watchedPlayer);
+        if (result.error) throw result.error;
+        const needEvents = String(snapshot.competitions[match.competition_id]?.external_id) === "144" && match.events_synced_at && result.data?.length;
+        const events = needEvents ? await loadGoalEventsForMatches(supabase, [match.id]) : [];
+        if (!alive || pending.get(match.id) !== version) return;
+        setState((current) => current.player?.id === watchedPlayer ? applyFinalPlayerMatch(current, match, result.data || [], events) : current);
+      } catch { /* ne pas remplacer une feuille correcte sur une erreur réseau */ }
+      finally { if (pending.get(match.id) === version) pending.delete(match.id); }
+    };
+    const channel = supabase.channel(`player-final-matches-${watchedPlayer}-${watchedClub}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches", filter: `home_club_id=eq.${watchedClub}` }, onMatch)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches", filter: `away_club_id=eq.${watchedClub}` }, onMatch)
+      .subscribe();
+    return () => { alive = false; supabase.removeChannel(channel); };
+  }, [watchedClub, watchedPlayer, id, refreshKey]);
 
   const competitionLinks = useMemo(() => competitionHrefs(state.competitions, state.competitionRoutes), [state.competitions, state.competitionRoutes]);
   const view = useMemo(() => {

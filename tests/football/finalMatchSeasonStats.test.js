@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { playerStatsRetryAt } from "@/modules/football/matchDetailRequests";
-import { changedFinalMatchIds, confirmedCleanSheets, finalMatchStatVersion, reconcileFinalCompetitionStats, reconcileFinalPlayerStats } from "@/lib/finalMatchSeasonStats";
+import { applyFinalPlayerMatch, playerMatchToRefresh, changedFinalMatchIds, confirmedCleanSheets, finalMatchStatVersion, reconcileFinalCompetitionStats, reconcileFinalPlayerStats } from "@/lib/finalMatchSeasonStats";
 const competition = { id: "league", external_id: "145", provider: "apifootball", competition_scope: "belgique", competition_type: "league" };
 const player = { id: "p", source: "apifootball", external_id: "1", tracked: true, active: true, nationality: "Belgium", country: "France" };
 const match = (id, extra = {}) => ({ id, competition_id: "league", season_id: "s", home_club_id: "home", away_club_id: "away", status: "finished", home_score: 1, away_score: 0, player_stats_synced_at: "final", lineups_synced_at: "final", ...extra });
@@ -55,4 +55,18 @@ it("retente une seule fois rapidement après le match puis revient à la tempori
   expect(playerStatsRetryAt(fixture, now)).toBe("2026-12-20T21:00:00.000Z");
   expect(playerStatsRetryAt({ ...fixture, player_stats_retry_at: "2026-12-20T20:00:00Z" }, now)).toBe("2026-12-21T20:00:00.000Z");
   expect(playerStatsRetryAt({ kickoff: "2026-12-01T18:00:00Z" }, now)).toBe("2026-12-27T20:00:00.000Z");
+});
+
+
+it("actualise une fiche ouverte uniquement sur le marqueur final de son club et repart du bilan importé lors d’une correction", () => {
+  const state = { player, currentClubId: "home", clubs: { home: {}, away: {} }, competitions: { league: competition }, seasonLabels: { s: "2026-2027" }, baseStats: [stat({ appearances: 0, minutes: 0, goals: 0, assists: 0 })], stats: [], matches: [match("a", { player_stats_synced_at: null })], rawPerformances: [], scoringEvents: [], performances: [] };
+  expect(playerMatchToRefresh(state, { id: "a", home_score: 2 })).toBeNull();
+  expect(playerMatchToRefresh(state, match("out", { home_club_id: "other" }))).toBeNull();
+  const final = applyFinalPlayerMatch(state, match("a"), [row("a")], []);
+  expect(final.stats[0]).toMatchObject({ appearances: 1, minutes: 90, goals: 1 });
+  expect(final.performances).toHaveLength(1);
+  expect(playerMatchToRefresh(final, match("a"))).toBeNull();
+  const corrected = applyFinalPlayerMatch(final, match("a", { player_stats_synced_at: "corrected" }), [row("a", { goals: 0, minutes: 45 })], []);
+  expect(corrected.stats[0]).toMatchObject({ appearances: 1, minutes: 45, goals: 0 });
+  expect(corrected.performances).toHaveLength(1);
 });
