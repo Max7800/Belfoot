@@ -34,6 +34,14 @@ describe("suivi des Belges à l'étranger : cadence", () => {
     expect(cups).toEqual({ 66: ["100", "101"], 48: ["200", "201"], 143: ["300"], 45: ["200", "201"] });
     expect(targets.some((t) => t.clubs.has("400") || t.clubs.has("500"))).toBe(false);
   });
+  it("suit la réserve de Bounida pour la saison vérifiée sans déplacer le joueur ni ajouter la réserve en coupe", () => {
+    const players = [{ id: "1c9a8b73-daf2-47ea-ba77-5384ba8ad21d", club_id: "ajax", ext: { league_stats: stats() } }];
+    const clubs = { ajax: { external_id: "194" }, former: { external_id: "197" } };
+    const targets = followTargets(players, clubs, NOW);
+    expect(targets.map((target) => [target.id, [...target.clubs]])).toEqual([["88", ["194"]], ["90", ["194"]], ["89", ["425"]]]);
+    expect(followTargets([{ ...players[0], club_id: "former" }], clubs, NOW).some((t) => t.clubs.has("425"))).toBe(false);
+    expect(followTargets(players, clubs, new Date("2027-08-01")).some((t) => t.clubs.has("425"))).toBe(false);
+  });
   it("cycles de balayage : premier passage sans relancer, cycle en cours poursuivi, nouveau cycle à l'échéance", () => {
     expect(scanStep(null, NOW)).toEqual({ run: false, next: { leagueIndex: 0, page: 1, cycleStartedAt: NOW.toISOString(), cycleCompletedAt: NOW.toISOString() } });
     const running = { leagueIndex: 3, page: 2, cycleStartedAt: "2026-10-27T00:00:00Z", cycleCompletedAt: null };
@@ -184,6 +192,42 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     expect(db.rows("site_settings")[0].data.football_abroad_follow_state.recoveries).toEqual({});
   });
 
+  it("rattrape les matchs oubliés après audit, en lots de quatre et sans inventer de statistiques", async () => {
+    const db = seed();
+    const now = new Date("2026-12-20T14:00:00Z");
+    db.rows("players")[0].id = "1c9a8b73-daf2-47ea-ba77-5384ba8ad21d";
+    db.rows("site_settings")[0].data.football_abroad_follow_state.leagues = {
+      88: { fixturesAt: now.toISOString() }, 90: { fixturesAt: now.toISOString() },
+    };
+    const raw = [
+      fixture("rkc", "425", "417", "finished", "2026-09-11T18:00:00Z", { home_score: 0, away_score: 2 }),
+      fixture("utrecht", "428", "425", "finished", "2026-09-14T18:00:00Z", { home_score: 6, away_score: 1 }),
+      fixture("bosch", "421", "425", "finished", "2026-12-06T14:00:00Z", { home_score: 2, away_score: 2 }),
+      fixture("heracles", "425", "206", "finished", "2026-11-27T18:00:00Z", { home_score: 4, away_score: 4 }),
+      fixture("az", "425", "418", "finished", "2026-11-23T18:00:00Z", { home_score: 3, away_score: 0 }),
+      fixture("wrong-score", "416", "425", "finished", "2026-11-20T18:00:00Z", { home_score: 0, away_score: 0 }),
+      fixture("not-audited", "425", "197", "finished", "2026-10-25T18:00:00Z"),
+      fixture("wrong-status", "425", "200", "scheduled", "2026-11-02T18:00:00Z", { home_score: 1, away_score: 1 }),
+    ];
+    register({ async fetchMatches(competition, ctx) { calls.push(`fixtures:${competition.external_id}:${ctx.season}`); return raw; } });
+    // Budget déjà consommé pour les feuilles : elles seront reprises plus tard.
+    await followBelgiansAbroad(db, { now, requestLimit: 1, requestTracker: { count: 1 } });
+    expect(calls).toEqual(["fixtures:89:2026"]);
+    expect(db.rows("matches").map((m) => m.external_id).sort()).toEqual(["bosch", "heracles", "rkc", "utrecht"]);
+    const state = db.rows("site_settings")[0].data.football_abroad_follow_state;
+    const queued = db.rows("matches").filter((m) => state.recoveries[m.id]).map((m) => m.external_id).sort();
+    expect(queued).toEqual(["heracles", "rkc", "utrecht"]);
+    expect(db.rows("match_player_stats")).toHaveLength(0);
+    expect(db.rows("players")[0].club_id).toBe("k-ajax");
+    const later = new Date(now.getTime() + 21 * H);
+    state.leagues["88"].fixturesAt = later.toISOString();
+    state.leagues["90"].fixturesAt = later.toISOString();
+    calls = [];
+    await followBelgiansAbroad(db, { now: later, requestLimit: 1, requestTracker: { count: 1 } });
+    expect(calls).toEqual(["fixtures:89:2026"]);
+    expect(db.rows("matches").map((m) => m.external_id).sort()).toEqual(["az", "bosch", "heracles", "rkc", "utrecht"]);
+    expect(db.rows("site_settings")[0].data.football_abroad_follow_state.leagues["89"].verifiedBackfillIds).toHaveLength(5);
+  });
   it("passage suivant (1 h plus tard) : rien à refaire, aucun appel", async () => {
     const db = seed();
     await followBelgiansAbroad(db, { now: NOW });
