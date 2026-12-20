@@ -35,6 +35,10 @@ const DAY = 86400000;
 
 const DOMESTIC_CUPS = [
   { id: "90", name: "Coupe des Pays-Bas", country: "Netherlands", domesticLeagues: ["88", "89"] },
+  { id: "66", name: "Coupe de France", country: "France", domesticLeagues: ["61", "62", "63"] },
+  { id: "48", name: "Coupe de la Ligue (Angleterre)", country: "England", domesticLeagues: ["39", "40", "41", "42"] },
+  { id: "143", name: "Coupe du Roi", country: "Spain", domesticLeagues: ["140", "141"] },
+  { id: "45", name: "FA Cup", country: "England", domesticLeagues: ["39", "40", "41", "42"] },
 ];
 
 // Mercato (juillet-août, janvier) : un cycle de balayage par semaine ; sinon deux semaines.
@@ -47,9 +51,22 @@ export function followTargets(players = [], clubs = {}) {
   for (const player of players) {
     const stats = player.ext?.league_stats;
     const club = clubs[player.club_id];
-    if (!stats?.league_id || !club?.external_id) continue;
-    const known = SCAN_LEAGUES.find((league) => league.id === String(stats.league_id));
-    const entry = leagues.get(String(stats.league_id)) || { id: String(stats.league_id), name: stats.league || known?.name || "Championnat", country: stats.country || known?.country || null, logo: stats.league_logo || null, calendar: Boolean(known?.calendar), clubs: new Set() };
+    if (!stats?.league_id || !club?.external_id || club.team_type === "national") continue;
+    // Un instantané d'un ancien club ne doit pas inscrire le club actuel dans
+    // son championnat ou sa coupe. Le championnat national connu du club actuel
+    // peut prendre le relais ; sinon la cible reste à qualifier, sans deviner.
+    const snapshotMatchesClub = !stats.club_id || String(stats.club_id) === String(player.club_id);
+    const domestic = club.ext?.domestic_league;
+    const knownDomestic = SCAN_LEAGUES.find((league) => league.id === String(domestic?.id));
+    const candidate = snapshotMatchesClub
+      ? { id: stats.league_id, name: stats.league, country: stats.country, logo: stats.league_logo }
+      : knownDomestic ? domestic : null;
+    if (!candidate) continue;
+    const known = SCAN_LEAGUES.find((league) => league.id === String(candidate.id));
+    const country = candidate.country || known?.country || null;
+    const clubCountry = club.ext?.country;
+    if (clubCountry && country && String(clubCountry).toLowerCase() !== String(country).toLowerCase()) continue;
+    const entry = leagues.get(String(candidate.id)) || { id: String(candidate.id), name: candidate.name || known?.name || "Championnat", country, logo: candidate.logo || null, calendar: Boolean(known?.calendar), clubs: new Set() };
     entry.clubs.add(String(club.external_id));
     leagues.set(entry.id, entry);
   }
@@ -81,13 +98,15 @@ export function scanStep(scan = null, now = new Date()) {
   return { run: false, next: scan };
 }
 
-async function importFixtures(db, provider, target, now, ctx) {
+async function importFixtures(db, provider, target, now, ctx, initial = false) {
   const season = scanSeason(target, now);
   // Saison complète du championnat (même appel que la synchro des résultats) puis
   // fenêtre filtrée ici : l'appel par dates (from/to) est refusé par l'API avec
   // l'abonnement actuel (« Free plans do not have access to this season », 28/10/2026).
   const fixtures = await provider.fetchMatches({ external_id: target.id, ext: { season: String(season) } }, { ...ctx, season: String(season) });
-  const from = now.getTime() - (target.type === "cup" ? 7 : 2) * DAY;
+  // Premier passage réussi d'une coupe nouvellement suivie : rattraper la
+  // fenêtre de feuilles existante, sans appel fournisseur supplémentaire.
+  const from = now.getTime() - (target.type === "cup" ? (initial ? DETAIL_LOOKBACK_DAYS : 7) : 2) * DAY;
   const to = now.getTime() + 7 * DAY;
   const relevant = fixtures.filter((match) => (target.clubs.has(String(match.home_ext)) || target.clubs.has(String(match.away_ext))) && Date.parse(match.kickoff || "") >= from && Date.parse(match.kickoff || "") <= to);
   if (!relevant.length) return { season, imported: 0, competitionId: null };
@@ -122,7 +141,7 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   const { data: players, error: playersError } = await readAll(() => db.from("players").select("id,club_id,ext").eq("tracked", true).eq("active", true).not("ext->league_stats", "is", null));
   if (playersError) throw playersError;
   const clubIds = [...new Set((players || []).map((player) => player.club_id).filter(Boolean))];
-  const { data: clubRows, error: clubsError } = clubIds.length ? await readAll(() => db.from("clubs").select("id,external_id").in("id", clubIds)) : { data: [] };
+  const { data: clubRows, error: clubsError } = clubIds.length ? await readAll(() => db.from("clubs").select("id,external_id,team_type,ext").in("id", clubIds)) : { data: [] };
   if (clubsError) throw clubsError;
   const targets = followTargets(players || [], Object.fromEntries((clubRows || []).map((club) => [club.id, club])));
 
@@ -130,7 +149,7 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   const target = dueLeague(targets, state.leagues, now.getTime());
   if (target && Date.now() < deadline) {
     try {
-      const result = await importFixtures(db, provider, target, now, ctx);
+      const result = await importFixtures(db, provider, target, now, ctx, state.leagues[target.id]?.matches == null);
       // Compétition mémorisée : elle peut exister avant le suivi (créée par les carrières).
       state.leagues = { ...state.leagues, [target.id]: { fixturesAt: now.toISOString(), matches: result.imported, competitionId: result.competitionId || state.leagues[target.id]?.competitionId || null } };
       notes.push(`${target.name} : ${result.imported} match(s) de Belges`);
