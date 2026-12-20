@@ -32,9 +32,10 @@ export async function generateMetadata({ params, searchParams }) {
     const rubric = settings?.rubrics.find(({ id }) => id === rubricId);
     const label = rubric?.label;
     const path = label ? newsArchivePath("rubrique", rubricId) : tag ? newsArchivePath("tag", tag) : c.route;
-    return buildMetadata({ title: label || (tag ? `Actualités · ${tag.replaceAll("-", " ")}` : c.label),
+    const metadata = buildMetadata({ title: label || (tag ? `Actualités · ${tag.replaceAll("-", " ")}` : c.label),
       description: rubric?.description, image: rubric?.coverUrl,
       path: page > 1 ? `${path}${path.includes("?") ? "&" : "?"}page=${page}` : path });
+    return tag ? { ...metadata, robots: { index: false, follow: true } } : metadata;
   }
   return buildMetadata({ title: c?.label || "Contenu", path: c?.route });
 }

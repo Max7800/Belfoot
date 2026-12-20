@@ -1,5 +1,6 @@
 import { publicServerClient } from "@/lib/publicServerClient";
-import { loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
+import { loadPlayerIdentity, loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 // Titre d'onglet et aperçu de partage de la page (la page elle-même est rendue côté navigateur).
 export async function generateMetadata({ params }) {
@@ -7,6 +8,11 @@ export async function generateMetadata({ params }) {
   return loadPlayerMetadata(publicServerClient(), id);
 }
 
-export default function Layout({ children }) {
-  return children;
+export default async function Layout({ children, params }) {
+  const { id } = await params;
+  const player = await loadPlayerIdentity(publicServerClient(), id);
+  return <div className="mx-auto max-w-5xl">
+    {player && <Breadcrumbs trail={[{ name: "Joueurs suivis", href: "/joueurs" }, { name: player.name, href: `/players/${player.id}` }]} />}
+    {children}
+  </div>;
 }

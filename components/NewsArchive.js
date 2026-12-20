@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { articlePath, newsArchivePath, newsBriefLabel, newsRubric, newsType } from "@/lib/editorialTaxonomy";
 import { newsPublication, newsTags } from "@/lib/newsEditorial";
@@ -14,6 +15,7 @@ export default function NewsArchive({ entries, settings, rubricId, tag, page, un
   const filtered = entries.filter((entry) => (!rubricId || newsRubric(entry, settings.rubrics)?.id === rubricId)
     && (!tag || newsTags(entry.data?.tags).some((label) => slugify(label) === tag)));
   const last = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (!unavailable && page > last) notFound();
   const current = Math.min(page, last);
   const subset = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
   const pageLink = (number) => {

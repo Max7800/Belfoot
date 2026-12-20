@@ -2,6 +2,8 @@ import { publicServerClient } from "@/lib/publicServerClient";
 import { loadCompetitionIdentity, loadCompetitionMetadata } from "@/lib/pageMetadataLoaders";
 import { Suspense } from "react";
 import CompetitionBannerPreload from "@/components/football/CompetitionBannerPreload";
+import Breadcrumbs from "@/components/Breadcrumbs";
+import { competitionPath } from "@/lib/competitionRoutes";
 
 // Titre d'onglet et aperçu de partage de la page (la page elle-même est rendue côté navigateur).
 export async function generateMetadata({ params }) {
@@ -12,7 +14,14 @@ export async function generateMetadata({ params }) {
 async function BannerHint({ params }) {
   const { slug } = await params;
   const competition = await loadCompetitionIdentity(publicServerClient(), slug);
-  return competition ? <CompetitionBannerPreload href={competition.banner_url || "/competition-banner.webp"} /> : null;
+  if (!competition) return null;
+  return <>
+    <CompetitionBannerPreload href={competition.banner_url || "/competition-banner.webp"} />
+    <Breadcrumbs trail={[
+      { name: "Compétitions", href: "/competitions" },
+      { name: competition.header_title?.trim() || competition.name, href: competitionPath(competition) },
+    ]} />
+  </>;
 }
 
 export default function Layout({ children, params }) {
