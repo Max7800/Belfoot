@@ -1,31 +1,5 @@
--- Projection testable des feuilles finales: mode audit uniquement.
--- Aucun backfill ni écriture dans player_season_stats. Trigger désactivé.
-create table public.final_player_season_floors (
-  player_id uuid not null references public.players(id) on delete cascade,
-  club_id uuid not null references public.clubs(id) on delete cascade,
-  competition_id uuid not null references public.competitions(id) on delete cascade,
-  season_id uuid not null references public.seasons(id) on delete cascade,
-  appearances integer not null check (appearances > 0),
-  lineups integer not null check (lineups between 0 and appearances),
-  minutes integer not null check (minutes > 0),
-  goals integer not null check (goals >= 0),
-  assists integer not null check (assists >= 0),
-  yellow integer not null check (yellow >= 0),
-  red integer not null check (red >= 0),
-  rated integer not null check (rated between 0 and appearances),
-  rating_sum numeric not null check (rating_sum >= 0),
-  clean_sheets integer not null check (clean_sheets between 0 and appearances),
-  evidence_match_ids uuid[] not null check (cardinality(evidence_match_ids) = appearances),
-  primary key (player_id, competition_id, season_id, club_id)
-);
-create index final_player_season_floors_match_ids on public.final_player_season_floors using gin(evidence_match_ids);
-create index final_player_season_floors_club on public.final_player_season_floors(club_id);
-create index final_player_season_floors_competition on public.final_player_season_floors(competition_id,season_id);
-create index final_player_season_floors_season on public.final_player_season_floors(season_id);
-alter table public.final_player_season_floors enable row level security;
-revoke all on public.final_player_season_floors from public, anon, authenticated;
-grant select,insert,update,delete on public.final_player_season_floors to service_role;
-
+-- Optimisation du pilote Westerlo-Gand, à appliquer après validation CI.
+-- Ne crée aucune table, ne modifie aucun agrégat source et ne réactive pas le trigger.
 create or replace function public.refresh_final_match_season_floors(target_match_id uuid)
 returns integer language plpgsql security invoker set search_path = '' as $$
 declare
@@ -55,35 +29,51 @@ begin
       select f.player_id,f.club_id from public.final_player_season_floors f
       where f.competition_id=scope.competition_id and f.season_id=scope.season_id
         and f.evidence_match_ids @> array[target_match_id]
-    ), candidates as materialized (
-      select p.*,m.home_club_id,m.away_club_id,m.home_score,m.away_score,
-        m.lineups_synced_at,m.events_synced_at,m.ext->>'status_short' as outcome,
-        c.external_id as league_external_id,
-        count(*) over (partition by p.match_id,p.player_id) as identity_count
-      from (select distinct player_id from affected) a
-      join public.match_player_stats p on p.player_id=a.player_id
-      join public.matches m on m.id=p.match_id and m.competition_id=scope.competition_id and m.season_id=scope.season_id
-      join public.seasons s on s.id=m.season_id and s.competition_id=m.competition_id
-      join public.competitions c on c.id=m.competition_id
-      join public.players player on player.id=p.player_id
-      where m.status='finished' and m.player_stats_synced_at is not null
-        and m.source='apifootball' and m.external_id is not null
-        and coalesce(m.ext->>'status_short','') not in ('WO','AWD')
+    ), season_scope as materialized (
+      select c.external_id as league_external_id,c.competition_scope
+      from public.competitions c join public.seasons s on s.competition_id=c.id
+      where c.id=scope.competition_id and s.id=scope.season_id
         and c.provider='apifootball' and c.competition_type in ('league','cup','hybrid')
         and c.name !~* '(friendl|amical)'
-        and (c.competition_scope in ('belgique','europe') or (
-          c.competition_scope='etranger' and player.tracked is true and player.active is true
+        and c.competition_scope in ('belgique','europe','etranger')
+    ), affected_players as materialized (
+      select distinct player.id as player_id,player.external_id,ss.league_external_id
+      from (select distinct player_id from affected) a
+      join public.players player on player.id=a.player_id
+      cross join season_scope ss
+      where player.source='apifootball' and (
+        ss.competition_scope in ('belgique','europe') or (
+          ss.competition_scope='etranger' and player.tracked is true and player.active is true
           and btrim(player.nationality) ~* '(^|[,;/|][[:space:]]*)(Belgium|Belgique)([[:space:]]*[,;/|]|$)'
           and nullif(btrim(player.country),'') is not null and player.country !~* '^(Belgium|Belgique)$'
-        ))
-        and p.source='apifootball' and player.source='apifootball'
-        and nullif(p.player_external_id,'')=player.external_id and p.identity_superseded_by is null
-        and p.competition_id=m.competition_id and p.club_id in (m.home_club_id,m.away_club_id)
+        )
+      )
+    ), candidates as materialized (
+      -- Lateral + OFFSET 0 : conserver la lecture indexée par joueur au lieu
+      -- d'un parcours de toutes les feuilles du championnat suivi.
+      select p.*, count(*) over (partition by p.match_id,p.player_id) as identity_count
+      from affected_players a
+      cross join lateral (
+        select stats.*,m.home_club_id,m.away_club_id,m.home_score,m.away_score,
+          m.lineups_synced_at,m.events_synced_at,m.ext->>'status_short' as outcome,
+          a.league_external_id
+        from public.match_player_stats stats
+        join public.matches m on m.id=stats.match_id
+          and m.competition_id=scope.competition_id and m.season_id=scope.season_id
+        where stats.player_id=a.player_id and stats.competition_id=scope.competition_id
+          and m.status='finished' and m.player_stats_synced_at is not null
+          and m.source='apifootball' and m.external_id is not null
+          and coalesce(m.ext->>'status_short','') not in ('WO','AWD')
+          and stats.source='apifootball'
+          and nullif(stats.player_external_id,'')=a.external_id and stats.identity_superseded_by is null
+          and stats.club_id in (m.home_club_id,m.away_club_id)
+        offset 0
+      ) p
     ), sheets as materialized (
       select p.* from candidates p join affected a using(player_id,club_id)
       where p.identity_count=1 and p.minutes>0
     ), goal_events as materialized (
-      select e.match_id,e.club_id,e.provider_player_id,e.provider_assist_id,lower(e.detail) as detail
+      select e.match_id,e.club_id,e.player_id,e.provider_player_id,e.provider_assist_id,lower(e.detail) as detail
       from public.match_events e
       join (select distinct match_id from sheets where league_external_id='144' and events_synced_at is not null) m on m.match_id=e.match_id
       where e.source='apifootball' and e.type='goal' and lower(e.detail) in ('normal goal','own goal','penalty')
@@ -98,7 +88,10 @@ begin
         and count(e.match_id) filter(where e.club_id=m.away_club_id)=m.away_score
     ), scoring as (
       select p.player_id,p.match_id,
-        count(e.match_id) filter(where e.detail<>'own goal' and e.provider_player_id=p.player_external_id) as goals,
+        count(e.match_id) filter(where e.detail<>'own goal' and (
+          (nullif(e.provider_player_id,'') is null and e.player_id=p.player_id)
+          or (e.provider_player_id=p.player_external_id and (e.player_id is null or e.player_id=p.player_id))
+        )) as goals,
         count(e.match_id) filter(where e.detail='normal goal' and e.provider_assist_id=p.player_external_id) as assists
       from sheets p join scoring_coverage c on c.match_id=p.match_id
       left join goal_events e on e.match_id=p.match_id and e.club_id=p.club_id
@@ -149,49 +142,3 @@ $$;
 revoke all on function public.refresh_final_match_season_floors(uuid) from public,anon,authenticated;
 grant execute on function public.refresh_final_match_season_floors(uuid) to service_role;
 
--- Vue d'audit, invoker, service uniquement. Rapprocher sans additionner.
--- Le lien season_id prévaut, les libellés de saison diffèrent en production.
-create view public.final_player_season_stats_audit with(security_invoker=true) as
-select s.id,s.player_id,s.club_id,s.competition_id,s.season_id,s.season,s.source,s.locked,
-  greatest(s.appearances,f.appearances) as appearances,
-  greatest(s.lineups,f.lineups) as lineups,greatest(s.minutes,f.minutes) as minutes,
-  greatest(s.goals,f.goals) as goals,greatest(s.assists,f.assists) as assists,
-  greatest(s.yellow,f.yellow) as yellow,greatest(s.red,f.red) as red,
-  case when f.rated=f.appearances and f.appearances>=coalesce(s.appearances,0)
-    and f.minutes>=coalesce(s.minutes,0) and (s.rating is null or f.appearances>coalesce(s.appearances,0))
-    then f.rating_sum/nullif(f.rated,0) else s.rating end as rating,
-  f.clean_sheets as confirmed_clean_sheets,f.appearances as confirmed_appearances
-from public.player_season_stats s
-left join public.final_player_season_floors f on f.player_id=s.player_id and f.club_id=s.club_id
-  and f.competition_id=s.competition_id and f.season_id=s.season_id
-  and s.source in ('apifootball','league-scan') and s.locked is not true
-  and not exists(select 1 from public.player_season_stats other
-    where other.player_id=s.player_id and other.competition_id=s.competition_id and other.season_id=s.season_id
-      and other.id<>s.id and other.identity_superseded_by is null)
-where s.identity_superseded_by is null;
-revoke all on public.final_player_season_stats_audit from public,anon,authenticated;
-grant select on public.final_player_season_stats_audit to service_role;
-
--- Désactivé jusqu'à la mesure sur une rencontre réelle et la validation de la
--- concurrence. Aucun changement dans le pipeline existant à l'installation.
-create or replace function public.on_final_match_season_floor()
-returns trigger language plpgsql security invoker set search_path='' as $$
-begin
-  if current_user not in ('service_role','postgres') then return null; end if;
-  if tg_op='DELETE' then
-    if old.player_stats_synced_at is not null then perform public.refresh_final_match_season_floors(old.id); end if;
-  elsif tg_op='INSERT' then
-    if new.status='finished' and new.player_stats_synced_at is not null then perform public.refresh_final_match_season_floors(new.id); end if;
-  elsif (old.status,old.player_stats_synced_at,old.lineups_synced_at,old.events_synced_at,old.competition_id,old.season_id,old.home_score,old.away_score)
-    is distinct from (new.status,new.player_stats_synced_at,new.lineups_synced_at,new.events_synced_at,new.competition_id,new.season_id,new.home_score,new.away_score)
-    and (old.player_stats_synced_at is not null or (new.status='finished' and new.player_stats_synced_at is not null)) then
-    perform public.refresh_final_match_season_floors(new.id);
-  end if;
-  return null;
-end;
-$$;
-revoke all on function public.on_final_match_season_floor() from public,anon,authenticated;
-grant execute on function public.on_final_match_season_floor() to service_role;
-create trigger final_match_season_floor after insert or update of status,player_stats_synced_at,lineups_synced_at,events_synced_at,competition_id,season_id,home_score,away_score or delete
-on public.matches for each row execute function public.on_final_match_season_floor();
-alter table public.matches disable trigger final_match_season_floor;

@@ -36,6 +36,13 @@ describe("actualisation à partir des feuilles finales", () => {
     expect(reconcileFinalCompetitionStats(options)[0]).toMatchObject({ goals: 1, assists: 0 });
     expect(reconcileFinalCompetitionStats({ ...options, events: [...events, ...events] })[0]).toMatchObject({ goals: 0, assists: 0 });
   });
+  it("reconnaît le joueur Belfoot des anciens événements et refuse les identifiants contradictoires", () => {
+    const event = { match_id: "a", source: "apifootball", type: "goal", club_id: "home", detail: "Normal Goal", player_id: "p", provider_player_id: null };
+    const options = { stats: [stat({ goals: 0 })], rows: [row("a")], matches: [match("a", { events_synced_at: "final" })], players: [player], competition: { ...competition, external_id: "144" }, season: "2026-2027" };
+    expect(reconcileFinalCompetitionStats({ ...options, events: [event] })[0].goals).toBe(1);
+    expect(reconcileFinalCompetitionStats({ ...options, events: [{ ...event, provider_player_id: "2" }] })[0].goals).toBe(0);
+    expect(reconcileFinalCompetitionStats({ ...options, events: [{ ...event, provider_player_id: "1", player_id: "other" }] })[0].goals).toBe(0);
+  });
   it("restreint l’étranger aux joueurs belges suivis, mais couvre aussi les coupes d’Europe", () => {
     expect(reconcile([], [row("a")], [match("a")], { ...competition, competition_scope: "etranger" }, { ...player, tracked: false })).toEqual([]);
     expect(reconcile([], [row("a")], [match("a")], { ...competition, competition_scope: "europe" }, { ...player, tracked: false })).toHaveLength(1);

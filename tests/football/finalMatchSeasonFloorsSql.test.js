@@ -20,7 +20,7 @@ beforeAll(async()=>{
     "create table seasons(id uuid primary key,competition_id uuid);",
     "create table matches(id uuid primary key,competition_id uuid,season_id uuid,status text,source text default 'apifootball',external_id text default gen_random_uuid()::text,home_club_id uuid,away_club_id uuid,home_score integer,away_score integer,ext jsonb not null default '{}',player_stats_synced_at timestamptz,lineups_synced_at timestamptz,events_synced_at timestamptz);",
     "create table match_player_stats(id uuid primary key default gen_random_uuid(),match_id uuid,competition_id uuid,club_id uuid,player_id uuid,player_external_id text,source text default 'apifootball',identity_superseded_by uuid,minutes integer,starter boolean,goals integer,assists integer,yellow integer,red integer,rating numeric,goals_conceded integer,position text,verified_goal_source text,verified_goals integer,verified_assist_source text,verified_assists integer);",
-    "create table match_events(match_id uuid,club_id uuid,provider_player_id text,provider_assist_id text,source text default 'apifootball',type text,detail text);",
+    "create table match_events(match_id uuid,club_id uuid,player_id uuid,provider_player_id text,provider_assist_id text,source text default 'apifootball',type text,detail text);",
     "create table player_season_stats(id uuid primary key,player_id uuid,club_id uuid,competition_id uuid,season_id uuid,season text,source text default 'apifootball',locked boolean,identity_superseded_by uuid,appearances integer,lineups integer,minutes integer,goals integer,assists integer,yellow integer,red integer,rating numeric);",
     "create index on match_player_stats(player_id,match_id); create index on match_player_stats(match_id,club_id); create index on match_events(match_id);",
     "grant select on players,clubs,competitions,seasons,matches,match_player_stats,match_events,player_season_stats to service_role; grant update,delete on matches to service_role;",
@@ -38,13 +38,15 @@ beforeAll(async()=>{
   ]) await db.query("insert into match_player_stats(match_id,competition_id,club_id,player_id,player_external_id,minutes,starter,goals,assists,yellow,red,rating,goals_conceded,position) values($1,$2,$3,$4,$5,$6,true,$7,$8,$9,0,$10,0,$11)",[id,comp,home,p,ext,min,g,a,y,r,position]);
   await db.query("insert into match_events(match_id,club_id,provider_player_id,provider_assist_id,type,detail) values($1,$2,'20','21','goal','Normal Goal')",[first,home]);
   await db.query("insert into player_season_stats(id,player_id,club_id,competition_id,season_id,season,locked,appearances,lineups,minutes,goals,assists,yellow,red,rating) values($1,$2,$3,$4,$5,'2026',false,1,1,45,0,4,0,0,6),($6,$7,$3,$4,$5,'2026',true,0,0,0,0,0,0,0,null)",[baseId,player,home,league,season,lockedId,teammate]);
+  await db.query("insert into match_events(match_id,club_id,player_id,type,detail) values($1,$2,$3,'goal','Normal Goal')",[second,home,player]);
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261220230545_final_match_season_floors_shadow.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../../supabase/final_match_season_floors_proposal.sql",import.meta.url),"utf8"));
 });
 afterAll(async()=>{await db?.close();});
 
 it("projette uniquement les joueurs du match, intègre leurs feuilles finales, ignore le live et ne double pas lors d'un rejeu",async()=>{
   expect(await refresh(first)).toBe(2);
-  expect(await floor(player)).toMatchObject({appearances:2,lineups:2,minutes:180,goals:1,assists:0,yellow:1,clean_sheets:2,rated:2});
+  expect(await floor(player)).toMatchObject({appearances:2,lineups:2,minutes:180,goals:2,assists:0,yellow:1,clean_sheets:2,rated:2});
   expect((await floor(player)).evidence_match_ids).toEqual([first,second]);
   expect(await floor(teammate)).toMatchObject({assists:1});
   expect(await floor(unrelated)).toBeUndefined();
@@ -52,7 +54,7 @@ it("projette uniquement les joueurs du match, intègre leurs feuilles finales, i
 });
 it("protège les données source plus élevées et les lignes verrouillées, sans aucune réécriture source",async()=>{
   const audit=(await rows("select * from public.final_player_season_stats_audit where id=$1",[baseId]))[0];
-  expect(audit).toMatchObject({appearances:2,minutes:180,goals:1,assists:4,confirmed_clean_sheets:2});
+  expect(audit).toMatchObject({appearances:2,minutes:180,goals:2,assists:4,confirmed_clean_sheets:2});
   expect(Number(audit.rating)).toBe(7);
   expect((await rows("select * from public.final_player_season_stats_audit where id=$1",[lockedId]))[0]).toMatchObject({appearances:0,minutes:0,confirmed_clean_sheets:null});
   expect((await rows("select appearances,minutes,goals from player_season_stats where id=$1",[baseId]))[0]).toEqual({appearances:1,minutes:45,goals:0});
@@ -64,10 +66,18 @@ it("étranger limité aux Belges suivis, Europe non limitée aux Belges",async()
   expect(await refresh(euroMatch)).toBe(1);
   expect(await floor(foreign,europe)).toMatchObject({appearances:1});
 });
+it("refuse un identifiant fournisseur contredisant l'identifiant Belfoot, même si le score concorde",async()=>{
+  await db.query("update match_events set provider_player_id='20',player_id=$1 where match_id=$2",[teammate,second]);
+  expect(await refresh(second)).toBe(1);
+  expect(await floor(player)).toMatchObject({goals:1});
+  await db.query("update match_events set provider_player_id=null,player_id=$1 where match_id=$2",[player,second]);
+  expect(await refresh(second)).toBe(1);
+  expect(await floor(player)).toMatchObject({goals:2});
+});
 it("une correction d'identité ou une annulation retire l'ancienne contribution",async()=>{
   await db.query("update match_player_stats set identity_superseded_by=$1 where match_id=$2 and player_id=$3",[key(100),first,player]);
   expect(await refresh(first)).toBe(1);
-  expect(await floor(player)).toMatchObject({appearances:1,minutes:90,goals:0});
+  expect(await floor(player)).toMatchObject({appearances:1,minutes:90,goals:1});
   await db.query("update matches set status='postponed',player_stats_synced_at=null where id=$1",[second]);
   expect(await refresh(second)).toBe(1);
   expect(await floor(player)).toBeUndefined();
