@@ -374,7 +374,7 @@ export default function PlayerPage() {
         {adminStatus && <p className={`mt-3 rounded-lg border px-3 py-2 text-xs ${adminStatus.startsWith("Erreur") ? "border-red-400/25 bg-red-500/10 text-red-200" : "border-emerald-400/20 bg-emerald-500/10 text-emerald-200"}`}>{adminStatus}</p>}
       </section>}
 
-      <nav aria-label="Sections de la fiche joueur" className="mt-5 flex gap-2 overflow-x-auto pb-1">
+      <nav aria-label="Sections de la fiche joueur" className="mt-5 flex flex-wrap gap-2 pb-1">
         {[["overview", "Vue d’ensemble"], ["stats", "Statistiques"], ["career", "Parcours"], ["matches", "Matchs"]].map(([key, label]) => (
           <button key={key} type="button" onClick={() => setProfileSection(key)} aria-pressed={profileSection === key} className={`shrink-0 rounded-full border px-4 py-2 text-sm font-bold transition ${profileSection === key ? "border-accent bg-accent/15 text-accent" : "border-line/15 bg-surface text-muted hover:text-content"}`}>{label}</button>
         ))}

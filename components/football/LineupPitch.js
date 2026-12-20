@@ -3,15 +3,15 @@ import Link from "next/link";
 import { lineupKit, positionLetter, ratingBadge } from "@/lib/matchLineup";
 
 // Composition sur le terrain (esprit widget API-Sports) : domicile à gauche,
-// extérieur à droite sur grand écran ; domicile en haut, extérieur en bas sur
-// mobile. Les lignes viennent de la grille API (« ligne:colonne »).
+// extérieur à droite sur grand écran ; une équipe à la fois sur mobile.
+// Les lignes viennent de la grille API (« ligne:colonne »).
 const shortName = (name) => {
   const parts = String(name || "").trim().split(/\s+/);
   return parts.length > 1 && /^[A-ZÀ-Ý]\.$/.test(parts[0]) ? parts.slice(1).join(" ") : parts.join(" ");
 };
 
 function Shirt({ colors, number }) {
-  return <span className="relative block h-9 w-9 sm:h-10 sm:w-10">
+  return <span className="relative block h-7 w-7 sm:h-10 sm:w-10">
     <svg viewBox="0 0 24 24" className="h-full w-full drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)]" aria-hidden><path d="M8 2.5 3 5.5l2.2 4.3L7 9v12.5h10V9l1.8.8L21 5.5l-5-3c-.7 1.3-2.2 2.1-4 2.1s-3.3-.8-4-2.1Z" fill={colors.shirt} stroke={colors.border} strokeWidth="1" strokeLinejoin="round" /></svg>
     <span className="absolute inset-x-0 top-[38%] text-center text-[11px] font-black leading-none tabular-nums" style={{ color: colors.number }}>{number ?? ""}</span>
   </span>;
@@ -23,7 +23,7 @@ function Marker({ row, colors }) {
   const body = <>
     <span className="relative">
       <Shirt colors={palette} number={row.number} />
-      {row.rating != null && <b className={`absolute -right-3 -top-1 rounded px-1 text-[9px] leading-4 tabular-nums ${ratingBadge(row.rating)}`}>{Number(row.rating).toFixed(1)}</b>}
+      {row.rating != null && <b className={`absolute -right-2 -top-1 rounded px-1 text-[9px] leading-4 tabular-nums sm:-right-3 ${ratingBadge(row.rating)}`}>{Number(row.rating).toFixed(1)}</b>}
       {(row.goals > 0 || row.yellow > 0 || row.red > 0) && <span className="absolute -bottom-1 -right-3 flex gap-0.5 text-[9px] leading-none">{row.goals > 0 && <span title={`${row.goals} but(s)`}>⚽{row.goals > 1 ? row.goals : ""}</span>}{row.red > 0 ? <span title="Carton rouge" className="inline-block h-2.5 w-1.5 rounded-[1px] bg-red-500" /> : row.yellow > 0 && <span title="Carton jaune" className="inline-block h-2.5 w-1.5 rounded-[1px] bg-yellow-300" />}</span>}
     </span>
     <span aria-hidden="true" className="mt-1 block w-full min-w-0 rounded-md bg-slate-950/90 px-1 py-0.5 text-center text-[11px] font-bold leading-[1.15] text-white shadow-sm sm:text-xs">
@@ -43,8 +43,8 @@ function Half({ team, side, vertical, kit }) {
     player: kit,
     goalkeeper: team.colors?.goalkeeper?.shirt ? lineupKit(team.colors.goalkeeper, side) : null,
   };
-  const mirrored = side === "away";
-  const lines = mirrored ? [...team.lines].reverse() : team.lines;
+  const mirrored = side === "away" && !vertical;
+  const lines = vertical || mirrored ? [...team.lines].reverse() : team.lines;
   return <div className={`flex flex-1 ${vertical ? "flex-col" : "flex-row"} justify-around`}>
     {lines.map((line, index) => <div key={index} className={`flex ${vertical ? "flex-row" : "flex-col"} flex-1 items-center justify-around`}>
       {(mirrored ? [...line].reverse() : line).map((row) => <Marker key={row.id} row={row} colors={colors} />)}
@@ -53,26 +53,27 @@ function Half({ team, side, vertical, kit }) {
 }
 
 function Markings({ vertical }) {
-  // Tracé du terrain (viewBox 100 × 64, ou 64 × 100 en vertical).
+  // Sur mobile, une moitié de terrain, gardien en bas.
   return vertical
-    ? <svg viewBox="0 0 64 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden><g fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="0.4"><rect x="2" y="2" width="60" height="96" /><line x1="2" y1="50" x2="62" y2="50" /><circle cx="32" cy="50" r="8" /><rect x="16" y="2" width="32" height="14" /><rect x="24" y="2" width="16" height="5" /><rect x="16" y="84" width="32" height="14" /><rect x="24" y="93" width="16" height="5" /></g></svg>
+    ? <svg viewBox="0 0 64 62" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden><g fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="0.4"><rect x="2" y="2" width="60" height="58" /><path d="M24 2a8 8 0 0 0 16 0" /><rect x="16" y="44" width="32" height="16" /><rect x="24" y="54" width="16" height="6" /></g></svg>
     : <svg viewBox="0 0 100 64" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden><g fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="0.4"><rect x="2" y="2" width="96" height="60" /><line x1="50" y1="2" x2="50" y2="62" /><circle cx="50" cy="32" r="8" /><rect x="2" y="16" width="14" height="32" /><rect x="2" y="24" width="5" height="16" /><rect x="84" y="16" width="14" height="32" /><rect x="93" y="24" width="5" height="16" /></g></svg>;
 }
 
 const PITCH = "relative overflow-hidden rounded-2xl border border-emerald-900/40";
 const STRIPES = (angle) => ({ backgroundImage: `repeating-linear-gradient(${angle}deg, #145641 0, #145641 10%, #104b39 10%, #104b39 20%)` });
 
-export default function LineupPitch({ home, away, kits }) {
+export default function LineupPitch({ home, away, kits, mobileSide }) {
   if (!home.lines.length && !away.lines.length) return null;
+  const mobileTeam = mobileSide === "away" ? away : home;
   return <>
     <div className={`${PITCH} hidden aspect-[100/64] md:block`} style={STRIPES(90)}>
       <Markings />
       <div className="absolute inset-0 flex flex-row px-[2%] py-[3%]"><Half team={home} side="home" kit={kits.home} /><Half team={away} side="away" kit={kits.away} /></div>
     </div>
-    <div className={`${PITCH} aspect-[64/100] min-h-[650px] md:hidden`} style={STRIPES(180)}>
+    {mobileTeam.lines.length > 0 && <div className={`${PITCH} aspect-[1/1.05] min-h-72 md:hidden`} style={STRIPES(180)}>
       <Markings vertical />
-      <div className="absolute inset-0 flex flex-col px-[2%] py-[3%]"><Half team={home} side="home" kit={kits.home} vertical /><Half team={away} side="away" kit={kits.away} vertical /></div>
-    </div>
+      <div className="absolute inset-0 flex flex-col px-[3%] py-[3%]"><Half team={mobileTeam} side={mobileSide} kit={kits[mobileSide]} vertical /></div>
+    </div>}
   </>;
 }
 

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
 import LineupPitch from "./LineupPitch";
 import { lineupOutfieldKits, positionLetter, ratingBadge, teamLineup } from "@/lib/matchLineup";
 
@@ -8,7 +9,7 @@ import { lineupOutfieldKits, positionLetter, ratingBadge, teamLineup } from "@/l
 function PlayerLine({ row, side }) {
   const letter = positionLetter(row.position);
   const rating = row.rating != null && <b className={`rounded px-1 text-[10px] leading-4 tabular-nums ${ratingBadge(row.rating)}`}>{row.rating.toFixed(1)}</b>;
-  const name = <span className="min-w-0 truncate">{row.player_name || "Joueur"}{row.captain ? " (C)" : ""}</span>;
+  const name = <span className="min-w-0 break-words">{row.player_name || "Joueur"}{row.captain ? " (C)" : ""}</span>;
   const number = <span className="shrink-0 tabular-nums text-muted">({row.number ?? "–"})</span>;
   const pos = <b className="w-3 shrink-0 text-center text-[10px] text-muted">{letter}</b>;
   const body = side === "home" ? <>{pos}{name}{number}<span className="ml-auto">{rating}</span></> : <><span className="mr-auto">{rating}</span>{number}{name}{pos}</>;
@@ -23,11 +24,18 @@ function Section({ title, children }) {
   </section>;
 }
 
-function Players({ home, away }) {
+function Players({ home, away, mobileSide }) {
   const length = Math.max(home.length, away.length);
-  return <div className="grid grid-cols-2 gap-x-4">
-    {Array.from({ length }, (_, index) => [<div key={`h${index}`} className="min-w-0">{home[index] && <PlayerLine row={home[index]} side="home" />}</div>, <div key={`a${index}`} className="min-w-0">{away[index] && <PlayerLine row={away[index]} side="away" />}</div>])}
-  </div>;
+  const mobile = mobileSide === "home" ? home : away;
+  if (!length) return <p className="py-2 text-sm text-muted">Aucun joueur renseigné.</p>;
+  return <>
+    <div className="divide-y divide-line/10 md:hidden">
+      {mobile.length ? mobile.map((row) => <PlayerLine key={row.id} row={row} side="home" />) : <p className="py-2 text-sm text-muted">Aucun joueur renseigné.</p>}
+    </div>
+    <div className="hidden grid-cols-2 gap-x-4 md:grid">
+      {Array.from({ length }, (_, index) => [<div key={`h${index}`} className="min-w-0">{home[index] && <PlayerLine row={home[index]} side="home" />}</div>, <div key={`a${index}`} className="min-w-0">{away[index] && <PlayerLine row={away[index]} side="away" />}</div>])}
+    </div>
+  </>;
 }
 
 const KIT_LABEL = { match: "Maillot", club: "Couleur du club" };
@@ -52,6 +60,7 @@ function TeamHeading({ club, team, kit, label }) {
 }
 
 export default function MatchLineups({ homeClub, awayClub, lineups = [], rows = [], labels = {}, pitchOnly = false, onOpen, children }) {
+  const [pickedSide, setPickedSide] = useState(null);
   const lineupFor = (club) => lineups.find((row) => row.club_id === club?.id) || null;
   const home = teamLineup({ rows: rows.filter((row) => row.club_id === homeClub?.id), lineup: lineupFor(homeClub) });
   const away = teamLineup({ rows: rows.filter((row) => row.club_id === awayClub?.id), lineup: lineupFor(awayClub) });
@@ -60,17 +69,27 @@ export default function MatchLineups({ homeClub, awayClub, lineups = [], rows = 
     {children}
   </div>;
   const kits = lineupOutfieldKits(home.colors.player, away.colors.player, homeClub?.primary_color, awayClub?.primary_color);
+  const mobileSide = pickedSide || (home.starters.length ? "home" : "away");
+  const mobileTeam = mobileSide === "home" ? home : away;
+  const sides = [["home", homeClub, home, labels.home || "Domicile"], ["away", awayClub, away, labels.away || "Extérieur"]];
   return <div className="space-y-4">
-    <div className="grid grid-cols-2 gap-2 sm:gap-3">
+    <div className="hidden grid-cols-2 gap-3 md:grid">
       <TeamHeading club={homeClub} team={home} kit={kits.home} label={labels.home || "Domicile"} />
       <TeamHeading club={awayClub} team={away} kit={kits.away} label={labels.away || "Extérieur"} />
     </div>
-    <LineupPitch home={home} away={away} kits={kits} />
+    <div className="md:hidden">
+      <div role="group" aria-label="Équipe affichée" className="mb-2 grid grid-cols-2 gap-2">
+        {sides.map(([side, club, , label]) => <button key={side} type="button" aria-pressed={mobileSide === side} onClick={() => setPickedSide(side)} className={`min-h-11 min-w-0 break-words rounded-xl border px-2 py-1.5 text-xs font-bold ${mobileSide === side ? "border-accent/60 bg-accent/10 text-content" : "border-line/15 bg-surface text-muted"}`}>{club?.name || label}</button>)}
+      </div>
+      {sides.filter(([side]) => side === mobileSide).map(([side, club, team, label]) => <TeamHeading key={side} club={club} team={team} kit={kits[side]} label={label} />)}
+      {!mobileTeam.lines.length && <p className="mt-2 text-sm text-muted">Composition non disponible pour cette équipe.</p>}
+    </div>
+    <LineupPitch home={home} away={away} kits={kits} mobileSide={mobileSide} />
     {pitchOnly ? onOpen && <button type="button" onClick={onOpen} className="rounded-full border border-line/15 px-3 py-1.5 text-xs font-bold text-content hover:border-accent/40">Voir les compositions complètes →</button> : <>
     {children}
     <div className="overflow-hidden rounded-2xl border border-line/10 bg-surface/70">
-      <Section title={labels.starters || "Titulaires"}><Players home={home.starters} away={away.starters} /></Section>
-      {(home.bench.length > 0 || away.bench.length > 0) && <Section title={labels.bench || "Remplaçants"}><Players home={home.bench} away={away.bench} /></Section>}
+      <Section title={labels.starters || "Titulaires"}><Players home={home.starters} away={away.starters} mobileSide={mobileSide} /></Section>
+      {(home.bench.length > 0 || away.bench.length > 0) && <Section title={labels.bench || "Remplaçants"}><Players home={home.bench} away={away.bench} mobileSide={mobileSide} /></Section>}
     </div>
     </>}
   </div>;
