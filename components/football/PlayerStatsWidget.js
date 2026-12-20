@@ -20,14 +20,14 @@ export default function PlayerStatsWidget({ player, stats = [], performances = [
   const tabs = useMemo(() => competitionTabs(stats), [stats]);
   const [selected, setSelected] = useState(null);
   const tab = tabs.find((item) => item.competitionId === selected) || tabs[0];
-  const details = useMemo(() => {
-    const cleanSheets = useMemo(() => {
+  const cleanSheets = useMemo(() => {
     if (!goalkeeper || !player || !tab) return null;
     const fixtures = matches.filter((match) => match.competition_id === tab.competitionId);
     if (!finalizedPlayerRows(performances, fixtures, [player]).length) return null;
     return confirmedCleanSheets(performances, fixtures, [player])[player.id] || 0;
   }, [goalkeeper, player, tab, performances, matches]);
-  if (!tab) return null;
+  const details = useMemo(() => {
+    if (!tab) return null;
     const competitionOf = Object.fromEntries(matches.map((match) => [match.id, match.competition_id]));
     return matchDetails(performances.filter((row) => String(competitionOf[row.match_id] ?? row.competition_id) === String(tab.competitionId)));
   }, [tab, performances, matches]);
