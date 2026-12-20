@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { dueLeague, followBelgiansAbroad, followTargets, scanIntervalDays, scanStep } from "@/modules/football/belgiansAbroadFollow";
+import { detailRetryHours, dueLeague, followBelgiansAbroad, followTargets, scanIntervalDays, scanStep } from "@/modules/football/belgiansAbroadFollow";
 import { verifiedHistoricalFixtures } from "@/modules/football/abroadCalendarAudit";
 import { registerProvider } from "@/modules/football/providers";
 import { preflightJobs, requiredMigrationsForJob } from "@/lib/jobPreflight";
@@ -10,6 +10,13 @@ const H = 3600000;
 const stats = (extra = {}) => ({ season: "2026-2027", league: "Eredivisie", league_id: "88", league_logo: "ere.png", country: "Netherlands", appearances: 9, goals: 2, ...extra });
 
 describe("suivi des Belges à l'étranger : cadence", () => {
+  it("rattrapage rapide au coup de sifflet, puis espacements des feuilles durablement absentes", () => {
+    expect(detailRetryHours(1, new Date(NOW - 2 * H).toISOString(), +NOW, false)).toBe(1);
+    expect(detailRetryHours(1, new Date(NOW - 4 * H).toISOString(), +NOW, true)).toBe(2);
+    expect(detailRetryHours(5, new Date(NOW - 5 * 24 * H).toISOString(), +NOW, true)).toBe(24);
+    expect(detailRetryHours(6, new Date(NOW - 5 * 24 * H).toISOString(), +NOW, true)).toBe(168);
+    expect(detailRetryHours(6, new Date(NOW - 5 * 24 * H).toISOString(), +NOW, false)).toBe(24);
+  });
   it("balayage : chaque semaine pendant le mercato (juillet, août, janvier), sinon toutes les deux semaines", () => {
     expect(["2026-07-10", "2026-08-31", "2027-01-15", "2026-10-28", "2026-12-01", "2026-06-30"].map((date) => scanIntervalDays(new Date(`${date}T12:00:00Z`)))).toEqual([7, 7, 7, 14, 14, 14]);
   });
@@ -238,6 +245,19 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     expect(calls).toEqual(["fixtures:89:2026"]);
     expect(db.rows("matches").map((m) => m.external_id).sort()).toEqual(["az", "bosch", "heracles", "rkc", "utrecht"]);
     expect(db.rows("site_settings")[0].data.football_abroad_follow_state.leagues["89"].verifiedBackfillIds).toHaveLength(5);
+  });
+  it("traite une rencontre récente et le retard le plus ancien dans les deux feuilles habituelles", async () => {
+    const db = seed();
+    const state = db.rows("site_settings")[0].data.football_abroad_follow_state;
+    state.leagues["88"] = { fixturesAt: NOW.toISOString(), competitionId: "league" };
+    db.rows("competitions").push({ id: "league", external_id: "88", provider: "apifootball", name: "Eredivisie", competition_scope: "etranger" });
+    db.rows("seasons").push({ id: "season", competition_id: "league", label: "2026-2027" });
+    db.rows("clubs").push({ id: "opponent", source: "apifootball", external_id: "197", name: "Adversaire" });
+    for (const [id, days] of [["recent", 1], ["middle", 3], ["old", 6]]) db.rows("matches").push({ id, external_id: id, competition_id: "league", season_id: "season", source: "apifootball", status: "finished", kickoff: new Date(NOW - days * 24 * H).toISOString(), home_club_id: "k-ajax", away_club_id: "opponent", home_score: 2, away_score: 1 });
+    await followBelgiansAbroad(db, { now: NOW });
+    expect(calls.filter((call) => call.startsWith("players:"))).toEqual(["players:recent", "players:old"]);
+    expect(db.rows("matches").find((match) => match.id === "middle").player_stats_synced_at).toBeUndefined();
+    expect(db.rows("site_settings")[0].data.football_abroad_follow_state.detailOldestNext).toBe(false);
   });
   it("passage suivant (1 h plus tard) : rien à refaire, aucun appel", async () => {
     const db = seed();
