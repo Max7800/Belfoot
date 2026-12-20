@@ -39,5 +39,8 @@ const nextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  async rewrites() {
+    return [{ source: "/sitemap-:section([a-z]+).xml", destination: "/sitemaps/:section.xml" }];
+  },
 };
 module.exports = nextConfig;

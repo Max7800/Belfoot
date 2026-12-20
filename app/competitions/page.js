@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, Flag, Globe2, ListOrdered, Shield, Sparkles, Trophy, UsersRound } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useRankings } from "@/lib/rankings";
 import { uefaPointsDisplay } from "@/lib/rankingDisplay";
 import { UEFA_RANKING_PATH } from "@/lib/uefaCountryRanking";
@@ -63,7 +63,6 @@ function CompetitionCard({ competition, index, L }) {
 
 function CompetitionsContent() {
   const L = useLabels();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const hub = useCompetitionHub();
   const [comps, setComps] = useState([]);
@@ -71,16 +70,10 @@ function CompetitionsContent() {
   const [seasons, setSeasons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const requestedPortal = ["national", "europe", "international"].includes(searchParams.get("univers")) ? searchParams.get("univers") : "national";
-  const [portal, setPortal] = useState(requestedPortal);
+  const requestedPortal = searchParams.get("univers");
+  const portal = ["national", "europe", "international"].includes(requestedPortal) ? requestedPortal : "national";
   const [internationalFilter, setInternationalFilter] = useState("all");
   const rankings = useRankings();
-
-  useEffect(() => { setPortal(requestedPortal); }, [requestedPortal]);
-  const choosePortal = (next) => {
-    setPortal(next);
-    router.replace(`/competitions?univers=${next}`, { scroll: false });
-  };
 
   useEffect(() => { (async () => {
     const now = Date.now();
@@ -143,13 +136,17 @@ function CompetitionsContent() {
           <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.24em] text-amber-300"><Sparkles className="h-3.5 w-3.5" />{hub.kicker}</div>
           <h1 className="mt-2 text-3xl font-black sm:text-4xl">{hub.title}</h1>
           <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300 sm:text-[15px]">{hub.intro}</p>
+          <Link href="/clubs" prefetch={false} className="mt-3 inline-block text-sm font-bold text-slate-200 underline-offset-4 hover:underline">Annuaire des clubs</Link>
         </div>
       </header>
 
       <div className="mb-6 grid grid-cols-3 gap-2 rounded-2xl border border-line/10 bg-surface/60 p-1.5">
-        <button type="button" onClick={() => choosePortal("national")} className={`flex items-center justify-center gap-1 rounded-xl px-1 py-3 text-xs font-black transition sm:gap-2 sm:px-3 sm:text-sm ${portal === "national" ? "bg-white text-slate-950 shadow-lg" : "text-muted hover:bg-white/[0.04] hover:text-white"}`}><Flag className="h-4 w-4" />Belgique</button>
-        <button type="button" onClick={() => choosePortal("europe")} className={`flex items-center justify-center gap-1 rounded-xl px-1 py-3 text-xs font-black transition sm:gap-2 sm:px-3 sm:text-sm ${portal === "europe" ? "bg-white text-slate-950 shadow-lg" : "text-muted hover:bg-white/[0.04] hover:text-white"}`}><Trophy className="h-4 w-4" />Europe</button>
-        <button type="button" onClick={() => choosePortal("international")} className={`flex items-center justify-center gap-1 rounded-xl px-1 py-3 text-xs font-black transition sm:gap-2 sm:px-3 sm:text-sm ${portal === "international" ? "bg-white text-slate-950 shadow-lg" : "text-muted hover:bg-white/[0.04] hover:text-white"}`}><Globe2 className="h-4 w-4" />International</button>
+        {[["national", "Belgique", Flag], ["europe", "Europe", Trophy], ["international", "International", Globe2]].map(([key, label, Icon]) =>
+          <Link key={key} href={key === "national" ? "/competitions" : `/competitions?univers=${key}`} scroll={false} replace prefetch={false}
+            aria-current={portal === key ? "page" : undefined}
+            className={`flex items-center justify-center gap-1 rounded-xl px-1 py-3 text-xs font-black transition sm:gap-2 sm:px-3 sm:text-sm ${portal === key ? "bg-white text-slate-950 shadow-lg" : "text-muted hover:bg-white/[0.04] hover:text-white"}`}>
+            <Icon className="h-4 w-4" aria-hidden />{label}
+          </Link>)}
       </div>
 
       {portal === "national" && (

@@ -28,33 +28,46 @@ vi.mock("@/lib/publicServerClient", async (original) => {
   return { ...await original(), publicServerClient: vi.fn(() => db) };
 });
 
-import sitemap, { revalidate } from "@/app/sitemap";
+import { readSitemapSection, sitemapIndexXml, sitemapUrlsetXml, SITEMAP_SECTIONS } from "@/lib/sitemaps";
 import { publicServerClient } from "@/lib/publicServerClient";
 
+const options = () => ({
+  db: publicServerClient(),
+  loadDirectory: async () => ({
+    clubs: Array.from({ length: 1002 }, (_, index) => ({ id: `club-${String(index).padStart(4, "0")}` })),
+    players: Array.from({ length: 1002 }, (_, index) => ({ id: `player-${String(index).padStart(4, "0")}` })),
+  }),
+});
+const allSections = async (config = options()) => (await Promise.all(SITEMAP_SECTIONS.map((section) => readSitemapSection(section, config)))).flat();
+
 describe("sitemap Belfoot", () => {
-  it("inclut toutes les pages au-delà de la limite Supabase et seulement les articles publiés", async () => {
-    const urls = (await sitemap()).map(({ url }) => new URL(url).pathname);
+  it("reprend le périmètre des annuaires et seulement les articles publiés", async () => {
+    const urls = (await allSections()).map(({ path }) => new URL(path, "https://belfoot.example").pathname);
     expect(urls.filter((url) => url.startsWith("/clubs/"))).toHaveLength(1002);
     expect(urls.filter((url) => url.startsWith("/players/"))).toHaveLength(1002);
-    expect(urls).toEqual(expect.arrayContaining(["/actus/victoire%20%231", "/forum/discussion", "/competitions/pro-league", "/actus", "/mercato", "/scouting", "/matchs", "/classement", "/espoirs-belges"]));
-    for (const hidden of ["/actus/brouillon", "/actus/supprime", "/forum/vide", "/competitions/invisible", "/recherche", "/proposer"]) expect(urls).not.toContain(hidden);
-    expect(revalidate).toBe(3600);
+    expect(urls).toEqual(expect.arrayContaining(["/actus/victoire%20%231", "/forum/discussion", "/competitions/pro-league", "/actus", "/matchs", "/classement", "/espoirs-belges", "/joueurs", "/clubs"]));
+    for (const hidden of ["/actus/brouillon", "/actus/supprime", "/forum/vide", "/competitions/invisible", "/recherche", "/proposer", "/mercato", "/scouting"]) expect(urls).not.toContain(hidden);
   });
 
   it("publie une seule URL par rubrique utilisée et privilégie les vraies dates de modification", async () => {
-    const rows = await sitemap();
-    expect(rows.filter(({ url }) => new URL(url).search === "?rubrique=le-fil-belfoot")).toHaveLength(1);
-    expect(rows.some(({ url }) => new URL(url).search === "?rubrique=cafe-belfoot")).toBe(false);
-    expect(rows.find(({ url }) => url.endsWith("/actus/victoire%20%231")).lastModified).toEqual(new Date("2026-12-17T16:25:00Z"));
+    const rows = await allSections();
+    expect(rows.filter(({ path }) => path === "/actus?rubrique=le-fil-belfoot")).toHaveLength(1);
+    expect(rows.some(({ path }) => path === "/actus?rubrique=cafe-belfoot")).toBe(false);
+    expect(rows.find(({ path }) => path === "/actus/victoire%20%231").lastModified).toBe("2026-12-17T16:25:00.000Z");
     for (const path of ["/", "/clubs/club-0001", "/players/player-0001", "/actus/seconde-edition"]) {
-      expect(rows.find(({ url }) => new URL(url).pathname === path)).not.toHaveProperty("lastModified");
+      expect(rows.find((item) => item.path === path)).not.toHaveProperty("lastModified");
     }
   });
 
   it("sans service de données, le sitemap statique reste disponible", async () => {
-    publicServerClient.mockReturnValueOnce(null);
-    const rows = await sitemap();
-    expect(rows.map(({ url }) => new URL(url).pathname)).toEqual(expect.arrayContaining(["/", "/actus", "/matchs"]));
-    expect(rows.some(({ url }) => url.includes("/players/"))).toBe(false);
+    const rows = await allSections({ db: null, loadDirectory: async () => ({ clubs: [], players: [] }) });
+    expect(rows.map(({ path }) => path)).toEqual(expect.arrayContaining(["/", "/actus", "/matchs"]));
+    expect(rows.some(({ path }) => path.includes("/players/"))).toBe(false);
+  });
+
+  it("produit un index canonique et échappe les paramètres XML", () => {
+    const env = { SITE_URL: "https://belfoot.example" };
+    for (const section of SITEMAP_SECTIONS) expect(sitemapIndexXml(env)).toContain(`https://belfoot.example/sitemap-${section}.xml`);
+    expect(sitemapUrlsetXml([{ path: "/actus?rubrique=pro-league&page=2" }], env)).toContain("/actus?rubrique=pro-league&amp;page=2");
   });
 });

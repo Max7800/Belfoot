@@ -191,7 +191,7 @@ export default function BelgiansAbroadPage() {
 
   return (
     <div className="relative">
-      <nav aria-label="Pages des joueurs belges" className="mb-5 flex flex-wrap gap-2"><span aria-current="page" className="rounded-xl border border-red-400/50 bg-red-500/10 px-4 py-2 text-sm font-bold text-white">Belges à l’étranger</span><Link href="/espoirs-belges" className="rounded-xl border border-white/10 bg-surface px-4 py-2 text-sm font-bold text-slate-300 hover:border-red-400/50">Espoirs & relève</Link></nav>
+      <nav aria-label="Pages des joueurs belges" className="mb-5 flex flex-wrap gap-2"><span aria-current="page" className="rounded-xl border border-red-400/50 bg-red-500/10 px-4 py-2 text-sm font-bold text-white">Belges à l’étranger</span><Link href="/espoirs-belges" className="rounded-xl border border-white/10 bg-surface px-4 py-2 text-sm font-bold text-slate-300 hover:border-red-400/50">Espoirs & relève</Link><Link href="/joueurs" prefetch={false} className="rounded-xl border border-white/10 bg-surface px-4 py-2 text-sm font-bold text-slate-300 hover:border-red-400/50">Annuaire des joueurs</Link></nav>
       <div className="pointer-events-none absolute inset-x-0 -top-8 -z-10 h-72 bg-[radial-gradient(circle_at_top,rgba(227,6,19,0.14),transparent_68%)]" />
       <section className="relative mb-8 min-h-[300px] overflow-hidden rounded-3xl border border-line/10 bg-gradient-to-br from-surface via-surface2/80 to-bg bg-cover bg-center px-6 py-7 shadow-[0_24px_70px_-45px_rgba(0,0,0,0.95)] sm:px-8 sm:py-9" style={heroStyle}>
         {config.hero.image_url && <div className="absolute inset-0 bg-[#071426]" style={{ opacity: safeOverlay(config.hero.overlay) }} />}

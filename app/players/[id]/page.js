@@ -352,13 +352,6 @@ export default function PlayerPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <nav aria-label="Fil d’Ariane" className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-        <Link href="/" className="hover:text-content">Accueil</Link><span aria-hidden="true">›</span>
-        <Link href="/recherche" className="hover:text-content">Joueurs</Link>
-        {state.club && <><span aria-hidden="true">›</span><Link href={`/clubs/${state.club.id}`} className="font-semibold hover:text-content">{state.club.name}</Link></>}
-        <span aria-hidden="true">›</span><span aria-current="page" className="font-semibold text-content">{p.name}</span>
-      </nav>
-
       <section className="relative overflow-hidden rounded-3xl border border-line/10 bg-gradient-to-br from-surface via-surface2/70 to-bg p-5 shadow-[0_24px_70px_-48px_rgba(0,0,0,.95)] sm:p-7">
         <div className="pointer-events-none absolute right-0 top-0 h-48 w-48 rounded-full bg-accent/10 blur-3xl" />
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">

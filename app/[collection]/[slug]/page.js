@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
 import { collectionByRoute } from "@/config/collections";
 import { findLegacyNewsSlug, getEntry } from "@/lib/entries";
 import CategoryBadge from "@/components/CategoryBadge";
@@ -9,12 +10,14 @@ import { buildMetadata } from "@/lib/seo";
 import DiscussButton from "@/components/forum/DiscussButton";
 import { StatusBadge } from "@/lib/statuses";
 import ArticleEditBoundary from "@/components/admin/ArticleEditBoundary";
-import { articlePath } from "@/lib/editorialTaxonomy";
+import { articlePath, newsArchivePath, newsRubric } from "@/lib/editorialTaxonomy";
 import { readEditorialSettings } from "@/lib/editorialSettings";
 import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
 import NewsArticle from "@/components/NewsArticle";
 import StructuredData from "@/components/StructuredData";
 import ArticleShare from "@/components/ArticleShare";
+import Breadcrumbs from "@/components/Breadcrumbs";
+import { loadRelatedNews } from "@/lib/relatedNews";
 import { newsSeo } from "@/lib/newsSeo";
 
 export const dynamic = "force-dynamic";
@@ -54,9 +57,23 @@ export default async function EntryDetail({ params }) {
   if (c.key === "news") {
     const settings = await readEditorialSettings().catch(() => null);
     const { url, structured } = newsSeo(e);
+    const rubric = newsRubric(e, settings?.rubrics);
+    const related = await loadRelatedNews(e, settings?.rubrics);
+    const trail = [
+      { name: "Actualités", href: "/actus" },
+      ...(rubric ? [{ name: rubric.label, href: newsArchivePath("rubrique", rubric.id) }] : []),
+      { name: e.title, href: articlePath(e.slug) },
+    ];
     return <ArticleEditBoundary entry={e} rubrics={settings?.rubrics}>
+      <Breadcrumbs trail={trail} className="mx-auto max-w-3xl" />
       <NewsArticle entry={e} html={sanitizeRichHtml(e.body)} rubrics={settings?.rubrics}>
         <StructuredData value={structured} />
+        {related.length > 0 && <section aria-labelledby="related-news" className="mt-6 border-t border-line/10 pt-4">
+          <h2 id="related-news" className="font-black">À lire aussi</h2>
+          <ul className="mt-2 space-y-2 text-sm">
+            {related.map(({ slug, title }) => <li key={slug}><Link href={articlePath(slug)} prefetch={false} className="font-semibold hover:underline">{title}</Link></li>)}
+          </ul>
+        </section>}
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <ArticleShare title={e.title} url={url} />
           <DiscussButton refType="article" refId={e.id} title={`Discussion : ${e.title}`} label="Discuter de cet article" />
