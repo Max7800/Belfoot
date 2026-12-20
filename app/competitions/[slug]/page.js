@@ -46,6 +46,7 @@ import { FIFA_U17_TEAM_ID } from "@/lib/fifaTournamentRoster";
 import { FifaTournamentSquad, useFifaTournamentSquad } from "@/components/football/FifaTournamentSquad";
 import { playerAge } from "@/lib/playerAge";
 import { preferAssignedPlayerStats } from "@/lib/playerStats";
+import { changedFinalMatchIds, confirmedCleanSheets, finalMatchStatVersion, reconcileFinalCompetitionStats } from "@/lib/finalMatchSeasonStats";
 import { nationalityBadges } from "@/lib/nationalities";
 import AdminHint from "@/components/AdminHint";
 import { readAll } from "@/lib/readAll";
@@ -81,6 +82,7 @@ function statsByPlayer(rows) {
       current._clubAppearances = Number(row.appearances) || 0;
     }
     current.rating = current._ratingWeight ? current._ratingTotal / current._ratingWeight : null;
+    current.matchSheetFloor = Boolean(current.matchSheetFloor || row.matchSheetFloor);
     totals.set(row.player_id, current);
   }
   return Object.fromEntries([...totals.entries()].map(([playerId, row]) => {
@@ -117,6 +119,8 @@ export default function CompetitionPage() {
   const [goalEvents, setGoalEvents] = useState([]);
   const [matches, setMatches] = useState([]);
   const [clubsMap, setClubsMap] = useState({});
+  const finalSheetsLoaded = useRef(new Map());
+  const latestMatches = useRef([]);
   const [players, setPlayers] = useState([]); const [playerStats, setPlayerStats] = useState([]); const [playerMemberships, setPlayerMemberships] = useState([]);
   const [transfers, setTransfers] = useState([]);
   const [matchPlayerStats, setMatchPlayerStats] = useState([]);
@@ -207,7 +211,7 @@ export default function CompetitionPage() {
     const clubIds = Object.keys(clubMap);
     const [statsResult, membershipResult, transferResult] = await Promise.all([
       unpublishedSeasons ? Promise.resolve({ data: [], error: null }) : readAll(() => {
-        const query = supabase.from("player_season_stats").select(PUBLIC_PLAYER_STATS_FIELDS).eq("competition_id", comp.id);
+        const query = supabase.from("player_season_stats").select(`${PUBLIC_PLAYER_STATS_FIELDS},source,locked,identity_superseded_by`).eq("competition_id", comp.id).is("identity_superseded_by", null);
         return activeYear ? query.ilike("season", `${activeYear}%`) : query;
       }),
       activeYear && clubIds.length ? readAll(() => supabase.from("player_team_seasons")
@@ -236,7 +240,7 @@ export default function CompetitionPage() {
     ]);
     if (!alive) return;
     const useEvents = comp.ext?.coverage?.players === false && comp.ext?.coverage?.top_scorers === false && comp.ext?.coverage?.top_assists === false;
-    const events = useEvents ? await loadGoalEventsForMatches(supabase, seasonMatches.filter((match) => match.status === "finished").map((match) => match.id)) : [];
+    const events = useEvents || String(comp.external_id) === "144" ? await loadGoalEventsForMatches(supabase, seasonMatches.filter((match) => match.status === "finished").map((match) => match.id)) : [];
     const missingPlayerIds = missingMatchPlayerIds(loadedPlayers, exactMatchStats);
     let playerRows = missingPlayerIds.length ? [...loadedPlayers, ...await loadPlayersByIds(supabase, missingPlayerIds)] : loadedPlayers;
     if (!playerRows.length && clubIds.length) {
@@ -247,19 +251,44 @@ export default function CompetitionPage() {
     const competitionClubIds = new Set(clubIds);
     const transferRows = transferResult.error ? [] : dedupeTransfers((transferResult.data || []).filter((transfer) => competitionClubIds.has(transfer.from_club_id) || competitionClubIds.has(transfer.to_club_id))).slice(0, 5);
     if (!alive) return;
+    finalSheetsLoaded.current = new Map(seasonMatches.map((match) => [match.id, finalMatchStatVersion(match)]));
     setPlayers(playerRows); setPlayerStats(statsRows); setPlayerMemberships(membershipRows); setTransfers(transferRows); setMatchPlayerStats(exactMatchStats); setGoalEvents(events); setSeasonLoading(false);
-  })().catch((loadError) => { if (alive) { setSeasonLoading(false); setDataError(loadError.message || String(loadError)); } }); return () => { alive = false; }; }, [comp?.id, comp?.ext?.coverage?.players, comp?.ext?.coverage?.top_assists, comp?.ext?.coverage?.top_scorers, activeSeason, seasons, seasonsReadyFor, unpublishedSeasons, matchLoadKey]);
+  })().catch((loadError) => { if (alive) { setSeasonLoading(false); setDataError(loadError.message || String(loadError)); } }); return () => { alive = false; }; }, [comp?.id, comp?.external_id, comp?.ext?.coverage?.players, comp?.ext?.coverage?.top_assists, comp?.ext?.coverage?.top_scorers, activeSeason, seasons, seasonsReadyFor, unpublishedSeasons, matchLoadKey]);
+
+  const finalVersionKey = matches.filter((match) => match.status === "finished" && match.player_stats_synced_at).map((match) => `${match.id}:${finalMatchStatVersion(match)}`).join(";");
+  useEffect(() => { latestMatches.current = matches; }, [matches]);
+  useEffect(() => {
+    if (!matchesReady || seasonLoading || dataError || !comp?.id) return;
+    const snapshot = latestMatches.current;
+    const ids = changedFinalMatchIds(snapshot, finalSheetsLoaded.current);
+    if (!ids.length) return;
+    let alive = true;
+    const needEvents = String(comp.external_id) === "144" || (comp.ext?.coverage?.players === false && comp.ext?.coverage?.top_scorers === false && comp.ext?.coverage?.top_assists === false);
+    Promise.all([loadMatchStatsForMatches(supabase, ids), needEvents ? loadGoalEventsForMatches(supabase, ids) : Promise.resolve([])]).then(async ([rows, events]) => {
+      if (!alive) return;
+      const missing = missingMatchPlayerIds(players, rows);
+      const extra = missing.length ? await loadPlayersByIds(supabase, missing) : [];
+      if (!alive) return;
+      const affected = new Set(ids);
+      for (const match of snapshot) if (affected.has(match.id)) finalSheetsLoaded.current.set(match.id, finalMatchStatVersion(match));
+      setMatchPlayerStats((previous) => [...previous.filter((row) => !affected.has(row.match_id)), ...rows]);
+      if (needEvents) setGoalEvents((previous) => [...previous.filter((row) => !affected.has(row.match_id)), ...events]);
+      if (extra.length) setPlayers((previous) => [...new Map([...previous, ...extra].map((row) => [row.id, row])).values()]);
+    }).catch(() => { /* conserver les données existantes ; nouvelle lecture à la prochaine notification */ });
+    return () => { alive = false; };
+  }, [finalVersionKey, matchesReady, seasonLoading, dataError, comp, players]);
 
   const pss = useMemo(() => {
     const activeSeason = seasonKey(seasonLabel);
     const rows = activeSeason ? playerStats.filter((stat) => seasonKey(stat.season) === activeSeason) : playerStats;
-    const seasonTotals = statsByPlayer(rows);
-    const matchTotals = matchStatsByPlayer(matchPlayerStats);
-    // Les statistiques agrégées de l'endpoint joueurs restent prioritaires.
-    // En coupes européennes, le détail des matchs déjà complétés alimente
-    // néanmoins les leaders si l'agrégat d'un joueur manque encore.
+    const reconciled = reconcileFinalCompetitionStats({ stats: rows, rows: matchPlayerStats, matches, players, competition: comp, season: seasonLabel, events: goalEvents });
+    const seasonTotals = statsByPlayer(reconciled);
+    const scoped = comp?.provider === "apifootball" && ["belgique", "europe", "etranger"].includes(comp.competition_scope) && ["league", "cup", "hybrid"].includes(comp.competition_type);
+    const matchTotals = scoped ? {} : matchStatsByPlayer(matchPlayerStats.filter((row) => !row.identity_superseded_by));
+    // Le bilan agrégé reste prioritaire sauf minimum attesté plus élevé.
+    // Hors périmètre, conserver le repli historique sur les feuilles.
     return { ...matchTotals, ...seasonTotals };
-  }, [playerStats, matchPlayerStats, seasonLabel]);
+  }, [playerStats, matchPlayerStats, seasonLabel, matches, players, comp, goalEvents]);
   // Phases de groupes éclatées par l'API (U21 2023) : regroupées pour l'affichage.
   const seasonMatches = useMemo(() => {
     const snapshot = comp?.id === "d7088941-8ca5-4d6f-aa3d-c3724d44ba2b" && seasonLabel === "2026-2027" ? fifaFixtures : null;
@@ -362,24 +391,13 @@ export default function CompetitionPage() {
   const inForm = standings.map((r) => ({ club: r.club, res: clubForm(phaseFinished, r.club) })).map((r) => ({ ...r, pts: r.res.filter((x) => x === "V").length * 3 + r.res.filter((x) => x === "N").length })).sort((a, b) => b.pts - a.pts)[0];
   const topScorer = topBy("goals")[0]; const topAssist = topBy("assists")[0];
 
-  // Priorité aux performances par match : on sait alors quel gardien a réellement joué.
-  // Tant que le job Compositions n'a rien importé, l'ancienne heuristique reste le fallback.
-  const phaseMatchIds = new Set(phaseFinished.map((match) => match.id));
-  const exactKeeperRows = matchPlayerStats.filter((row) => phaseMatchIds.has(row.match_id) && row.player_id && row.starter && /^(g|gk|goalkeeper|gardien)$/i.test(row.position || "") && (row.minutes || 0) > 0 && row.goals_conceded === 0);
-  const csMap = {};
-  for (const m of phaseFinished) { if (m.away_score === 0 && m.home_club_id) csMap[m.home_club_id] = (csMap[m.home_club_id] || 0) + 1; if (m.home_score === 0 && m.away_club_id) csMap[m.away_club_id] = (csMap[m.away_club_id] || 0) + 1; }
-  const exactCsMap = exactKeeperRows.reduce((acc, row) => ({ ...acc, [row.player_id]: (acc[row.player_id] || 0) + 1 }), {});
-  const exactCleanSheets = Object.entries(exactCsMap).map(([playerId, v]) => {
+  // Ne plus attribuer les clean sheets du club au gardien présumé : seules les
+  // feuilles finales établissent le gardien, son temps de jeu et le score.
+  const exactCsMap = confirmedCleanSheets(matchPlayerStats, phaseFinished, players);
+  const gkCleanSheets = Object.entries(exactCsMap).map(([playerId, v]) => {
     const p = players.find((player) => player.id === playerId);
     return p ? { p, st: { cs: v }, v } : null;
   }).filter(Boolean).sort((a, b) => b.v - a.v).slice(0, 10);
-  const estimatedCleanSheets = Object.entries(csMap).map(([club, v]) => {
-    const gks = visiblePlayers.filter((p) => playerClubId(p) === club && p.position === "Goalkeeper");
-    if (!gks.length) return null;
-    const gk = gks.map((p) => ({ p, min: pss[p.id]?.minutes || 0 })).sort((a, b) => b.min - a.min)[0].p;
-    return { p: gk, st: { cs: v }, v };
-  }).filter(Boolean).sort((a, b) => b.v - a.v).slice(0, 10);
-  const gkCleanSheets = exactCleanSheets.length ? exactCleanSheets : estimatedCleanSheets;
   const topCS = gkCleanSheets[0];
 
   const lastRound = Math.max(-1, ...phaseFinished.map((m) => m.round_number ?? -1));

@@ -1,11 +1,15 @@
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 export function canHavePlayerStats(match) {
   return !["WO", "AWD"].includes(match.provider_status ?? match.ext?.status_short);
 }
 
 export function playerStatsRetryAt(match, now) {
-  const interval = now - Date.parse(match.kickoff) > 7 * DAY ? 7 * DAY : DAY;
+  const age = now - Date.parse(match.kickoff);
+  // Un rattrapage anticipé après la première feuille vide, puis le rythme
+  // quotidien/historique déjà plafonné. Pas de nouveau cron ni de boucle live.
+  const interval = Number.isFinite(age) && age >= 0 && age < 3 * HOUR && !match.player_stats_retry_at ? HOUR : age > 7 * DAY ? 7 * DAY : DAY;
   return new Date(now + interval).toISOString();
 }
 

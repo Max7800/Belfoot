@@ -32,6 +32,14 @@ export const FIXTURES_RETRY_HOURS = 2;
 export const DETAIL_MATCHES_PER_RUN = 2;
 export const DETAIL_LOOKBACK_DAYS = 21;
 const RECOVERY_ATTEMPT_CAP = 6;
+
+// Un flux absent pendant plusieurs jours ne doit pas monopoliser la file.
+export function detailRetryHours(count, kickoff, now, eventsReady) {
+  const age = now - Date.parse(kickoff);
+  if (count === 1 && age >= 0 && age < 3 * 3600000) return 1;
+  if (count >= RECOVERY_ATTEMPT_CAP && eventsReady) return 7 * 24;
+  return Math.min(24, 2 ** count);
+}
 export const SCAN_PAGES_PER_FOLLOW = 3;
 const DAY = 86400000;
 
@@ -246,6 +254,9 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   const delayed = Object.entries(failures).filter(([, failure]) => Date.parse(failure.retryAt) > nowMs).map(([id]) => id);
   const callsLeft = () => (Number(ctx.requestLimit) || 12) - (Number(ctx.requestTracker?.count) || 0);
   let detailed = 0;
+  // Alterner les extrémités de la file normale, y compris si le budget ne
+  // permet qu’une feuille : nouvelles rencontres et ancien retard progressent.
+  let oldestNext = state.detailOldestNext === true;
   for (let step = 0; step < DETAIL_MATCHES_PER_RUN && (abroadCompetitions || []).length && Date.now() < deadline && callsLeft() >= 4; step++) {
     const basePending = () => db.from("matches")
       .select("id,competition_id,season_id,kickoff,player_stats_synced_at,events_synced_at")
@@ -264,10 +275,11 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     }
     const { data: pending, error: pendingError } = recovery
       ? { data: [recovery], error: null }
-      : await basePending().gte("kickoff", new Date(oldest).toISOString()).order("kickoff", { ascending: false }).limit(1);
+      : await basePending().gte("kickoff", new Date(oldest).toISOString()).order("kickoff", { ascending: oldestNext }).order("id", { ascending: true }).limit(1);
     if (pendingError) throw pendingError;
     const match = pending?.[0];
     if (!match) break;
+    if (!recovery) oldestNext = !oldestNext;
     const competition = abroadCompetitions.find((item) => item.id === match.competition_id);
     const { data: season, error: seasonError } = await db.from("seasons").select("label").eq("id", match.season_id).maybeSingle();
     if (seasonError) throw seasonError;
@@ -290,7 +302,7 @@ export async function followBelgiansAbroad(db, ctx = {}) {
       detailed++;
     } else {
       const count = (failures[match.id]?.count || 0) + 1;
-      const waitHours = Math.min(24, 2 ** count);
+      const waitHours = detailRetryHours(count, match.kickoff, nowMs, Boolean(updated?.events_synced_at));
       failures[match.id] = { count, kickoff: match.kickoff, retryAt: new Date(nowMs + waitHours * 3600000).toISOString() };
       delayed.push(match.id);
       if (recoveries[match.id] && count >= RECOVERY_ATTEMPT_CAP) {
@@ -302,6 +314,7 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   }
   if (detailed) notes.push(`${detailed} feuille(s) de match`);
   state.failures = failures;
+  state.detailOldestNext = oldestNext;
   state.recoveries = recoveries;
 
   // 3. Balayage continu.
