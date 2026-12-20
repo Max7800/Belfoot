@@ -9,6 +9,13 @@
 | 3 | Raccorder le domaine et refaire les vérifications sur l’origine définitive. | Tester DNS, redirections des anciennes URL, retours Supabase, métadonnées et robots.txt. Vérifier la propriété Search Console puis soumettre l’index sitemap après validation. |
 | 4 | Repenser ensemble Belges à l’étranger et Espoirs & Relève après l’audit des données. | Les fiches, les performances récentes et les deux rubriques appliquent des règles cohérentes de couverture et d’affichage. |
 
+### Reprise du 20 décembre — calendriers étrangers
+
+- Le contrôle SQL de la saison 2026/27 confirme zéro rencontre importée en Coupe de France (API 66), Coupe de la Ligue anglaise (48), Coupe du Roi (143) et FA Cup (45). La KNVB Beker (90) compte trois rencontres. Calendriers officiels : [FFF](https://laurafoot.fff.fr/simple/le-programme-des-32es-de-coupe-de-france-ca/), [EFL](https://www.efl.com/news/2026/december/17/carabao-cup-semi-final-draw--man-city-v-everton--liverpool-v-palace/), [RFEF](https://rfef.es/es/noticias/la-copa-no-deja-de-sorprender), [FA](https://www.thefa.com/competitions/thefacup/fixtures?stream=top).
+- Le suivi dédié est étendu à ces quatre coupes, en complément de la KNVB Beker, avec une seule compétition lue par passage et les mêmes limites d'appels et de feuilles. La première lecture réussie couvre les 21 jours de la fenêtre de détail, les suivantes sept jours. Les rencontres des tours plus anciens nécessitent une reprise ciblée distincte.
+- Des instantanés anciens associaient des clubs belges (notamment Zulte Waregem, Club Bruges, Antwerp et Dender) à des championnats étrangers. La sélection des cibles ne doit plus utiliser l'instantané d'un autre club ; le championnat national identifié du club actuel peut prendre le relais. Les cas non identifiés restent à qualifier.
+- À vérifier après déploiement : import effectif des rencontres et feuilles, remontée des cumuls, audit des autres coupes et supercoupes, des équipes réserves et des affectations multiples, puis rattrapage des manques confirmés. Ne pas traiter une composition sans minutes comme une absence du joueur.
+
 ## Cycle du 18 décembre 2026
 
 | Ordre | Travail | Vérification de fin de chantier |

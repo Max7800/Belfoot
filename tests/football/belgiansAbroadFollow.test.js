@@ -12,6 +12,28 @@ describe("suivi des Belges à l'étranger : cadence", () => {
   it("balayage : chaque semaine pendant le mercato (juillet, août, janvier), sinon toutes les deux semaines", () => {
     expect(["2026-07-10", "2026-08-31", "2027-01-15", "2026-10-28", "2026-12-01", "2026-06-30"].map((date) => scanIntervalDays(new Date(`${date}T12:00:00Z`)))).toEqual([7, 7, 7, 14, 14, 14]);
   });
+  it("ajoute les coupes vérifiées sans inclure les clubs d'un autre pays", () => {
+    const targets = followTargets([
+      { club_id: "fr", ext: { league_stats: stats({ league_id: "61", country: "France", club_id: "fr" }) } },
+      { club_id: "fr2", ext: { league_stats: stats({ league_id: "62", country: "France", club_id: "fr2" }) } },
+      { club_id: "en", ext: { league_stats: stats({ league_id: "39", country: "England", club_id: "en" }) } },
+      { club_id: "es", ext: { league_stats: stats({ league_id: "141", country: "Spain", club_id: "es" }) } },
+      { club_id: "be", ext: { league_stats: stats({ club_id: "former" }) } },
+      { club_id: "national", ext: { league_stats: stats() } },
+      { club_id: "moved", ext: { league_stats: stats({ club_id: "former" }) } },
+    ], {
+      fr: { external_id: "100", ext: { country: "France" } },
+      fr2: { external_id: "101", ext: { country: "France" } },
+      en: { external_id: "200", ext: { country: "England" } },
+      es: { external_id: "300", ext: { country: "Spain" } },
+      be: { external_id: "400", ext: { country: "Belgium" } },
+      national: { external_id: "500", team_type: "national" },
+      moved: { external_id: "201", ext: { country: "England", domestic_league: { id: "40", name: "Championship", country: "England" } } },
+    });
+    const cups = Object.fromEntries(targets.filter((t) => t.type === "cup").map((t) => [t.id, [...t.clubs]]));
+    expect(cups).toEqual({ 66: ["100", "101"], 48: ["200", "201"], 143: ["300"], 45: ["200", "201"] });
+    expect(targets.some((t) => t.clubs.has("400") || t.clubs.has("500"))).toBe(false);
+  });
   it("cycles de balayage : premier passage sans relancer, cycle en cours poursuivi, nouveau cycle à l'échéance", () => {
     expect(scanStep(null, NOW)).toEqual({ run: false, next: { leagueIndex: 0, page: 1, cycleStartedAt: NOW.toISOString(), cycleCompletedAt: NOW.toISOString() } });
     const running = { leagueIndex: 3, page: 2, cycleStartedAt: "2026-10-27T00:00:00Z", cycleCompletedAt: null };
@@ -103,6 +125,23 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     const match = db.rows("matches").find((row) => row.external_id === "5001");
     expect(match).toMatchObject({ competition_id: "cup", player_stats_synced_at: expect.any(String), events_synced_at: expect.any(String) });
     expect(db.rows("match_player_stats")).toContainEqual(expect.objectContaining({ match_id: match.id, player_id: "p-1", minutes: 90 }));
+  });
+
+  it("rattrape les matchs récents d'une nouvelle coupe sans dépasser la fenêtre de feuilles", async () => {
+    const db = seed();
+    db.rows("site_settings")[0].data.football_abroad_follow_state.leagues = {};
+    register({ async fetchMatches(competition, ctx) {
+      calls.push(`fixtures:${competition.external_id}:${ctx.season}`);
+      return [
+        fixture("5010", "194", "197", "finished", "2026-10-12T18:00:00Z"),
+        fixture("5011", "194", "197", "finished", "2026-10-01T18:00:00Z"),
+        fixture("5012", "205", "206", "finished", "2026-10-20T18:00:00Z"),
+      ];
+    } });
+    await followBelgiansAbroad(db, { now: NOW });
+    expect(calls.filter((call) => call.startsWith("fixtures:"))).toEqual(["fixtures:90:2026"]);
+    expect(db.rows("matches").map((match) => match.external_id)).toEqual(["5010"]);
+    expect(db.rows("match_player_stats")).toContainEqual(expect.objectContaining({ player_id: "p-1", minutes: 90 }));
   });
 
   it("clubs du programme insérés avec nom et logo ; club existant jamais renommé", async () => {
