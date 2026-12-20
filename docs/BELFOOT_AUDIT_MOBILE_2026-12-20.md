@@ -25,8 +25,8 @@ Le 20 décembre 2026, une requête directe vers le lecteur Getty de la première
 
 ## Vérifications
 
-- Parcours publics contrôlés sous Chromium à 320, 390 et 768 px selon les pages. Le relevé inclut l’accueil, les articles, le direct, les matchs, les compétitions et leurs classements, les Diables, les Belges à l’étranger, les espoirs et les principales pages du Noyau. Les espaces réservés aux comptes connectés demandent une vérification authentifiée séparée.
-- Parcours de référence à 320 px sur Cercle Bruges–Zulte Waregem et le classement de Pro League. Chaque onglet est visible, le changement d’équipe affiche l’autre composition et le détail des victoires, nuls et défaites tient dans la page.
+- Une quarantaine de parcours publics et variantes contrôlés sous Chromium à 320, 390 et 768 px selon les pages. Le relevé inclut l’accueil, les articles, le direct, les matchs, les compétitions et leurs classements, les Diables, les Belges à l’étranger, les espoirs et les principales pages du Noyau. Les espaces réservés aux comptes connectés demandent une vérification authentifiée séparée.
+- Parcours de référence à 320 px sur Cercle Bruges–Zulte Waregem, le classement de Pro League et les quatre sections de la fiche de Noah Fernandez. Chaque onglet est visible, le changement d’équipe affiche l’autre composition et le détail des victoires, nuls et défaites tient dans la page.
 - Test de consentement avec les deux lecteurs Getty du récapitulatif Pro League. Aucun appel Getty avant autorisation. Les deux lecteurs apparaissent après une seule autorisation, le choix est repris dans un nouvel onglet et le retrait masque les lecteurs ouverts.
 - Les tests Chromium utilisent un profil PC, Android et des chaînes d’identification X et Facebook simulées. Les WebViews des applications installées restent à tester sur téléphone. Le relevé HTTP Getty a été réalisé séparément avec le lecteur officiel.
 
