@@ -14,6 +14,7 @@ import BackButton from "@/components/BackButton";
 import { playerAge } from "@/lib/playerAge";
 import { birthPlaceLabel } from "@/lib/frenchPlaces";
 import { preferAssignedPlayerStats } from "@/lib/playerStats";
+import { finishedPlayerPerformances, isTrackedBelgianAbroad, reconcileAbroadSeasonStats } from "@/lib/abroadSeasonReconciliation";
 import { resolvePlayerCountry, resolvePlayerLeague } from "@/lib/playerSnapshot";
 import { competitionHrefs } from "@/lib/competitionLinks";
 import { NATIONAL_TEAM_CATALOG, isNationalSelectionClub, nationalityBadges, ratingTone } from "@/lib/nationalities";
@@ -149,7 +150,7 @@ export default function PlayerPage() {
     const [clubResult, nationalTeamResult, clubMatchesResult] = await Promise.all([
       currentClubId ? supabase.from("clubs").select("id,name,logo_url,city,team_type,parent_club_id,national_category,ext").eq("id", currentClubId).maybeSingle() : Promise.resolve({ data: null }),
       player.national_team_id ? supabase.from("clubs").select("id,name,short_name,logo_url,team_type,national_category").eq("id", player.national_team_id).maybeSingle() : Promise.resolve({ data: null }),
-      relevantTeamIds.length ? supabase.from("matches").select("id,competition_id,home_club_id,away_club_id,home_score,away_score,kickoff,status").or(`home_club_id.in.(${relevantTeamIds.join(",")}),away_club_id.in.(${relevantTeamIds.join(",")})`).order("kickoff", { ascending: false }).limit(120) : Promise.resolve({ data: [] }),
+      relevantTeamIds.length ? supabase.from("matches").select("id,competition_id,season_id,home_club_id,away_club_id,home_score,away_score,kickoff,status").or(`home_club_id.in.(${relevantTeamIds.join(",")}),away_club_id.in.(${relevantTeamIds.join(",")})`).order("kickoff", { ascending: false }).limit(120) : Promise.resolve({ data: [] }),
     ]);
     if (statsResult.error) throw statsResult.error;
     if (performancesResult.error) throw performancesResult.error;
@@ -165,14 +166,20 @@ export default function PlayerPage() {
     const matches = [...matchesById.values()];
     const clubIds = [...new Set([...matches.flatMap((match) => [match.home_club_id, match.away_club_id]), ...memberships.map((row) => row.club_id), ...statsRows.map((row) => row.club_id), player.ext?.league_stats?.club_id, player.national_team_id].filter(Boolean))];
     const competitionIds = [...new Set([...statsRows.map((row) => row.competition_id), ...matches.map((row) => row.competition_id)].filter(Boolean))];
-    const [clubsResult, competitionsResult, routesResult] = await Promise.all([
+    const seasonIds = [...new Set(matches.map((match) => match.season_id).filter(Boolean))];
+    const [clubsResult, competitionsResult, routesResult, seasonResult] = await Promise.all([
       clubIds.length ? supabase.from("clubs").select("id,name,logo_url,team_type,national_category,ext").in("id", clubIds) : Promise.resolve({ data: [] }),
       competitionIds.length ? supabase.from("competitions").select("id,name,slug,public_visible,logo_url,provider,external_id,competition_scope,competition_type,ext").in("id", competitionIds) : Promise.resolve({ data: [] }),
       competitionIds.length ? supabase.from("competitions").select("id,name,slug") : Promise.resolve({ data: [] }),
+      isTrackedBelgianAbroad(player) && seasonIds.length ? supabase.from("seasons").select("id,label").in("id", seasonIds) : Promise.resolve({ data: [] }),
     ]);
     if (!alive) return;
     // Chiffres du balayage (championnat non importé) : une ligne de saison de plus.
     const withLeague = withLeagueStats(statsRows, player, Object.fromEntries((competitionsResult.data || []).map((row) => [row.id, row])));
+    const performances = finishedPlayerPerformances(performancesResult.data || [], matches, player.id);
+    const seasons = seasonResult.error ? [] : (seasonResult.data || []);
+    const assigned = dedupeSeasonStats(withLeague.stats, withLeague.competitions);
+    const reconciled = reconcileAbroadSeasonStats({ stats: assigned, player, competitions: withLeague.competitions, seasons, matches, performances });
     setState({
       player,
       club: clubResult.data || null,
@@ -180,8 +187,9 @@ export default function PlayerPage() {
       currentClubId,
       memberships,
       // Doublons de la source écartés ou marqués une fois pour toute la fiche (lib/playerSeasons.js).
-      stats: dedupeSeasonStats(withLeague.stats, withLeague.competitions),
-      performances: performancesResult.data || [],
+      stats: reconciled,
+      performances,
+      seasonLabels: Object.fromEntries(seasons.map((season) => [season.id, season.label])),
       matches,
       clubs: Object.fromEntries((clubsResult.data || []).map((row) => [row.id, row])),
       competitions: withLeague.competitions,
@@ -198,6 +206,7 @@ export default function PlayerPage() {
     const latestStats = (latestSeason ? state.stats.filter((row) => year(row.season) === latestSeason) : state.stats).filter((row) => !row.duplicateOf);
     const clubLatestStats = latestStats.filter((row) => isCountableSeasonStat(row, state.competitions) && !isNationalSelectionClub(state.clubs[row.club_id], state.player?.nationality));
     const matchMap = Object.fromEntries(state.matches.map((match) => [match.id, match]));
+    const campaignYear = (match) => year(state.seasonLabels?.[match.season_id]) || matchSeasonYear(match);
     const primaryStat = [...clubLatestStats]
       .filter((row) => row.competition_id)
       .sort((a, b) => (Number(b.appearances) || 0) - (Number(a.appearances) || 0))[0];
@@ -212,7 +221,7 @@ export default function PlayerPage() {
     const seasonPerformances = state.performances.filter((performance) => {
       const match = matchMap[performance.match_id];
       return match
-        && (!latestSeason || matchSeasonYear(match) === latestSeason)
+        && (!latestSeason || campaignYear(match) === latestSeason)
         && (!primaryCompetitionId || String(match.competition_id) === String(primaryCompetitionId));
     });
     const performanceRatings = seasonPerformances.map((row) => Number(row.rating)).filter((value) => value > 0);
@@ -248,10 +257,10 @@ export default function PlayerPage() {
     const country = resolvePlayerCountry({ player: state.player, club: state.club, league: league.competition });
     const latestPerformances = state.performances.filter((performance) => {
       const match = matchMap[performance.match_id];
-      return match && (!latestSeason || matchSeasonYear(match) === latestSeason);
+      return match && (!latestSeason || campaignYear(match) === latestSeason);
     });
     const seasonLabel = latestSeason ? `${latestSeason}-${latestSeason + 1}` : null;
-    return { latestSeason, seasonLabel, latestStats, latestPerformances, totals, country, upcoming, performanceRows, clubMemberships, careerStints: careerStints(clubMemberships, state.currentClubId), international, primaryCompetitionId, primarySeason: primaryStat?.season || (latestSeason ? `${latestSeason}-${latestSeason + 1}` : "2026-2027"), ratingCompetition: state.competitions[primaryCompetitionId]?.name || "Compétition principale" };
+    return { latestSeason, seasonLabel, latestStats, latestPerformances, totals, matchSheetFloor: clubLatestStats.some((row) => row.matchSheetFloor), country, upcoming, performanceRows, clubMemberships, careerStints: careerStints(clubMemberships, state.currentClubId), international, primaryCompetitionId, primarySeason: primaryStat?.season || (latestSeason ? `${latestSeason}-${latestSeason + 1}` : "2026-2027"), ratingCompetition: state.competitions[primaryCompetitionId]?.name || "Compétition principale" };
   }, [state]);
 
   const openEditor = async () => {
@@ -360,6 +369,7 @@ export default function PlayerPage() {
           <div><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Saison {view.seasonLabel || "non précisée"} · compétitions de club</p><div className="grid grid-cols-2 gap-2 sm:w-64"><div className="rounded-2xl border border-line/10 bg-black/15 p-3"><b className="block text-2xl">{view.totals.goals}</b><span className="text-[10px] uppercase tracking-wider text-muted">Buts</span></div><div className="rounded-2xl border border-line/10 bg-black/15 p-3"><b className="block text-2xl">{view.totals.assists}</b><span className="text-[10px] uppercase tracking-wider text-muted">Passes</span></div><div className="rounded-2xl border border-line/10 bg-black/15 p-3"><b className="block text-2xl">{view.totals.appearances}</b><span className="text-[10px] uppercase tracking-wider text-muted">Matchs</span></div><div className="rounded-2xl border border-line/10 bg-black/15 p-3"><b className={`inline-flex min-w-12 justify-center rounded-lg px-2 py-1 text-xl ${view.totals.rating != null ? ratingTone(view.totals.rating) : "text-muted"}`}>{view.totals.rating?.toFixed(1) || "—"}</b><span className="mt-1 block truncate text-[9px] uppercase tracking-wider text-muted" title={view.ratingCompetition}>Note · {view.ratingCompetition}</span></div></div></div>
         </div>
       </section>
+      {view.matchSheetFloor && <p className="mt-2 text-xs text-muted">Bilan de saison rapproché des feuilles de match disponibles. Certains chiffres représentent un minimum connu, la couverture peut être partielle.</p>}
 
       {isAdmin && <section className="mt-4 rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-4">
         <div className="flex flex-wrap items-center gap-2"><div className="mr-auto"><div className="text-[10px] font-black uppercase tracking-[.18em] text-amber-200">Outils administrateur</div><p className="mt-1 text-xs text-muted">Corrige l’identité sportive ou actualise uniquement l’histoire de ce joueur.</p></div><button type="button" onClick={openEditor} disabled={adminBusy} className="inline-flex items-center gap-2 rounded-xl border border-line/15 bg-surface px-3 py-2 text-xs font-bold disabled:opacity-50"><Pencil className="h-3.5 w-3.5" />Modifier la fiche</button><button type="button" onClick={refreshCareer} disabled={adminBusy || !view.primaryCompetitionId} className="inline-flex items-center gap-2 rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs font-bold text-amber-100 disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${adminBusy ? "animate-spin" : ""}`} />Carrière + stats</button></div>
