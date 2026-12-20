@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { dueLeague, followBelgiansAbroad, followTargets, scanIntervalDays, scanStep } from "@/modules/football/belgiansAbroadFollow";
+import { verifiedHistoricalFixtures } from "@/modules/football/abroadCalendarAudit";
 import { registerProvider } from "@/modules/football/providers";
 import { preflightJobs, requiredMigrationsForJob } from "@/lib/jobPreflight";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
@@ -41,6 +42,16 @@ describe("suivi des Belges à l'étranger : cadence", () => {
     expect(targets.map((target) => [target.id, [...target.clubs]])).toEqual([["88", ["194"]], ["90", ["194"]], ["89", ["425"]]]);
     expect(followTargets([{ ...players[0], club_id: "former" }], clubs, NOW).some((t) => t.clubs.has("425"))).toBe(false);
     expect(followTargets(players, clubs, new Date("2027-08-01")).some((t) => t.clubs.has("425"))).toBe(false);
+  });
+  it("ne compte qu'une fois le derby Jong PSV – Jong Ajax audité des deux côtés", () => {
+    const shared = { external_id: "derby", home_ext: "411", away_ext: "425", status: "finished", kickoff: "2026-08-31T18:00:00Z", home_score: 1, away_score: 1 };
+    const before = Date.parse("2026-12-18T14:00:00Z");
+    for (const clubs of [["425"], ["411"], ["425", "411"]]) {
+      const result = verifiedHistoricalFixtures({ id: "89", clubs: new Set(clubs) }, 2026, [shared], before);
+      expect(result.fixtures).toEqual([shared]);
+      expect(result.unmatched).toBe(clubs.length === 2 ? 27 : clubs[0] === "425" ? 16 : 11);
+    }
+    expect(verifiedHistoricalFixtures({ id: "89", clubs: new Set(["411"]) }, 2027, [shared], before).fixtures).toEqual([]);
   });
   it("cycles de balayage : premier passage sans relancer, cycle en cours poursuivi, nouveau cycle à l'échéance", () => {
     expect(scanStep(null, NOW)).toEqual({ run: false, next: { leagueIndex: 0, page: 1, cycleStartedAt: NOW.toISOString(), cycleCompletedAt: NOW.toISOString() } });
