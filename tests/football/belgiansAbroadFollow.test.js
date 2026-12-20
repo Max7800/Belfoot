@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { dueLeague, followBelgiansAbroad, followTargets, scanIntervalDays, scanStep } from "@/modules/football/belgiansAbroadFollow";
 import { verifiedHistoricalFixtures } from "@/modules/football/abroadCalendarAudit";
+import { EERSTE_DIVISIE_2026_MISSING } from "@/modules/football/audits/eersteDivisie2026";
 import { registerProvider } from "@/modules/football/providers";
 import { preflightJobs, requiredMigrationsForJob } from "@/lib/jobPreflight";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
@@ -52,6 +53,21 @@ describe("suivi des Belges à l'étranger : cadence", () => {
       expect(result.unmatched).toBe(clubs.length === 2 ? 27 : clubs[0] === "425" ? 16 : 11);
     }
     expect(verifiedHistoricalFixtures({ id: "89", clubs: new Set(["411"]) }, 2027, [shared], before).fixtures).toEqual([]);
+  });
+  it("catalogue complet : 113 absences distinctes, 85 de plus que l'audit des deux réserves", () => {
+    expect(EERSTE_DIVISIE_2026_MISSING).toHaveLength(113);
+    expect(new Set(EERSTE_DIVISIE_2026_MISSING.map(([, home, away]) => `${home}:${away}`)).size).toBe(113);
+    expect(EERSTE_DIVISIE_2026_MISSING.filter(([, home, away]) => ["425", "411"].includes(home) || ["425", "411"].includes(away))).toHaveLength(28);
+  });
+  it("rattrape les autres clubs suivis, mais ne traite ni les résultats sans lien ni les correspondances ambiguës", () => {
+    const mvv = { external_id: "mvv", home_ext: "412", away_ext: "419", status: "finished", kickoff: "2026-09-11T18:00:00Z", home_score: 0, away_score: 4 };
+    const external = { external_id: "external", home_ext: "417", away_ext: "203", status: "finished", kickoff: "2026-09-04T18:00:00Z", home_score: 4, away_score: 2 };
+    const target = { id: "89", clubs: new Set(["412", "419"]) };
+    const before = Date.parse("2026-12-18T14:00:00Z");
+    expect(verifiedHistoricalFixtures(target, 2026, [external, mvv], before).fixtures).toEqual([mvv]);
+    expect(verifiedHistoricalFixtures(target, 2026, [mvv, { ...mvv, external_id: "duplicate" }], before).fixtures).toEqual([]);
+    expect(verifiedHistoricalFixtures(target, 2026, [mvv, { ...mvv, home_score: 1 }], before).fixtures).toEqual([]);
+    expect(verifiedHistoricalFixtures(target, 2026, [{ ...mvv, home_score: "" }], before).fixtures).toEqual([]);
   });
   it("cycles de balayage : premier passage sans relancer, cycle en cours poursuivi, nouveau cycle à l'échéance", () => {
     expect(scanStep(null, NOW)).toEqual({ run: false, next: { leagueIndex: 0, page: 1, cycleStartedAt: NOW.toISOString(), cycleCompletedAt: NOW.toISOString() } });
@@ -228,6 +244,7 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     const state = db.rows("site_settings")[0].data.football_abroad_follow_state;
     const queued = db.rows("matches").filter((m) => state.recoveries[m.id]).map((m) => m.external_id).sort();
     expect(queued).toEqual(["heracles", "rkc", "utrecht"]);
+    expect(state.leagues["89"].verifiedAudit).toMatchObject({ matched: 5, remainingToQueue: 1, checkedAt: now.toISOString() });
     expect(db.rows("match_player_stats")).toHaveLength(0);
     expect(db.rows("players")[0].club_id).toBe("k-ajax");
     const later = new Date(now.getTime() + 21 * H);
@@ -238,6 +255,7 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     expect(calls).toEqual(["fixtures:89:2026"]);
     expect(db.rows("matches").map((m) => m.external_id).sort()).toEqual(["az", "bosch", "heracles", "rkc", "utrecht"]);
     expect(db.rows("site_settings")[0].data.football_abroad_follow_state.leagues["89"].verifiedBackfillIds).toHaveLength(5);
+    expect(db.rows("site_settings")[0].data.football_abroad_follow_state.leagues["89"].verifiedAudit).toMatchObject({ matched: 5, remainingToQueue: 0 });
   });
   it("passage suivant (1 h plus tard) : rien à refaire, aucun appel", async () => {
     const db = seed();
