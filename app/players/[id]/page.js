@@ -131,7 +131,7 @@ export default function PlayerPage() {
     const [playerResult, membershipResult, statsResult, performancesResult] = await Promise.all([
       supabase.from("players").select("*").eq("id", id).maybeSingle(),
       supabase.from("player_team_seasons").select("*").eq("player_id", id).order("season_start_year", { ascending: false, nullsFirst: false }),
-      supabase.from("player_season_stats").select("*").eq("player_id", id).order("season", { ascending: false }),
+      supabase.from("public_player_season_stats").select("*").eq("player_id", id).order("season", { ascending: false }),
       readAll(() => supabase.from("match_player_stats").select("*").eq("player_id", id)),
     ]);
     const { data: player, error: playerError } = playerResult;

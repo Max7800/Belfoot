@@ -70,7 +70,7 @@ describe("chargement de la relève", () => {
   it("conserve les profils si les matchs sont indisponibles et complète la liste officielle", async () => {
     const data = {
       players: [player("belge", "2007-01-01"), { ...player("sélectionné", "2007-01-01"), nationality: "France" }],
-      player_season_stats: [stat("belge", "local", 600)],
+      public_player_season_stats: [stat("belge", "local", 600)],
       player_team_seasons: [],
       national_team_callups: [{ id: "conv-1", player_id: "sélectionné", national_team_id: "u21", active: true, source: "rbfa" }],
       competitions: [],

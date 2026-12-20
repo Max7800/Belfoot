@@ -16,10 +16,16 @@ describe("statistiques des saisons récentes seulement", () => {
     expect((await loadPlayerStatsForPlayers(db, ["p1", "p2"], { sinceSeason: 2025 })).map((row) => row.id).sort()).toEqual(["a", "b", "c", "d"]);
     expect(await loadPlayerStatsForPlayers(db, ["p1", "p2"])).toHaveLength(5);
   });
+  it("inclut les feuilles de coupe pour les pages qui les demandent", async () => {
+    const cup = { id: "cup", player_id: "p1", season: "2026-2027", minutes: 90 };
+    const db = createFakeSupabase({ player_season_stats: rows, public_player_season_stats: [...rows, cup] });
+    const totals = await loadPlayerStatsForPlayers(db, ["p1"], { sinceSeason: 2026, includeCupSheets: true });
+    expect(totals.map(({ id }) => id).sort()).toEqual(["a", "b", "cup"]);
+  });
   it("accueil : saison en cours, lue en même temps que les matchs ; page Belges : en cours et précédente", () => {
     const home = fs.readFileSync("app/HomeClient.js", "utf8");
     expect(home).toContain("{ sinceSeason: currentSeasonStart() }");
     expect(home).toContain("const [statsResult, ...carouselMatchResults] = await Promise.all([statsPromise,");
-    expect(fs.readFileSync("lib/abroadForm.js", "utf8")).toContain("{ sinceSeason: currentSeasonStart() - 1 }");
+    expect(fs.readFileSync("lib/abroadForm.js", "utf8")).toContain("{ sinceSeason: currentSeasonStart() - 1, includeCupSheets: true }");
   });
 });

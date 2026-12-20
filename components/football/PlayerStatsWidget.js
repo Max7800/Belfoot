@@ -47,6 +47,7 @@ export default function PlayerStatsWidget({ stats = [], performances = [], match
         <SeasonStat value={tab.rating == null ? "—" : tab.rating.toFixed(1)} label="Note moyenne" />
         <SeasonStat value={`${tab.yellow} / ${tab.red}`} label="Cartons" detail="Jaunes / rouges" />
       </dl>
+      {tab.fromMatchSheets && <p className="mt-3 text-xs text-muted">Bilan calculé à partir des feuilles de match disponibles.</p>}
       {details ? <>
         <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2"><h4 className="text-base font-black">Détail des matchs</h4><p className="text-xs text-muted">Données disponibles pour {details.matches} match{details.matches > 1 ? "s" : ""} dans cette compétition.</p></div>
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
