@@ -4,6 +4,8 @@ import { BRIEF_LABELS, DEFAULT_RUBRICS, NEWS_TYPES, newsBriefLabel, newsRubric, 
 import { mediaFocal, safeImageUrl } from "@/lib/articleMedia";
 import HomeCarouselCover from "@/components/HomeCarouselCover";
 import CategoryField from "@/components/ui/CategoryField";
+import ImageField from "@/components/ui/ImageField";
+import { shareImageSource } from "@/lib/articleShareImage";
 
 const FIELD = "mt-1 block w-full rounded border border-line/15 bg-surface2 px-2 py-1.5 text-sm text-content";
 
@@ -70,7 +72,7 @@ export function ArticleHomeTopic({ value, onChange }) {
   </details>;
 }
 
-export default function ArticleEditorialFields({ entry, onChange, rubrics = DEFAULT_RUBRICS }) {
+export default function ArticleEditorialFields({ entry, onChange, rubrics = DEFAULT_RUBRICS, uploadScope = "admin" }) {
   const data = entry.data || {};
   const rubric = newsRubric(entry, rubrics);
   const image = safeImageUrl(entry.cover_url);
@@ -80,6 +82,15 @@ export default function ArticleEditorialFields({ entry, onChange, rubrics = DEFA
         <option value="">{rubric?.id === "cafe-belfoot" ? "Automatique · bandeau Café Belfoot" : "Automatique · proportions d’origine"}</option><option value="original">Proportions d’origine</option><option value="banner">Bandeau éditorial</option><option value="standard">Image standard</option><option value="large">Grande illustration</option>
       </select>
     </label>
+    <fieldset className="space-y-2 rounded-lg border border-line/15 p-2">
+      <legend className="px-1 text-sm font-bold">Image de partage · Facebook / X</legend>
+      <p className="text-xs text-muted">1200 × 630 px idéalement. Sans visuel dédié, la couverture est adaptée sans recadrage. Une image externe non hébergée sur Belfoot ne peut pas être adaptée automatiquement.</p>
+      <ImageField value={data.shareImageUrl || ""} onChange={(value) => onChange("shareImageUrl", value)} uploadScope={uploadScope} />
+      {data.shareImageUrl && !shareImageSource(data.shareImageUrl) && <p role="status" className="text-xs text-amber-400">Source non compatible avec la génération automatique : importe le fichier sur Belfoot.</p>}
+      <div className="flex aspect-[1200/630] w-full max-w-md items-center justify-center overflow-hidden rounded-lg bg-[#10151d]">
+        {(shareImageSource(data.shareImageUrl) ? safeImageUrl(data.shareImageUrl) : shareImageSource(entry.cover_url) ? image : null) ? <img src={shareImageSource(data.shareImageUrl) ? safeImageUrl(data.shareImageUrl) : image} alt="Aperçu du partage" className="h-full w-full object-contain" /> : <div className="p-5 font-bold text-white"><span className="block text-xs text-amber-400">BELFOOT</span>{entry.title || "Titre de l’article"}</div>}
+      </div>
+    </fieldset>
     {image && <>
       <div className="grid gap-2 sm:grid-cols-2">
         <Focal title="Cadrage sur l’accueil" image={image} value={data.homeFocal} onChange={(value) => onChange("homeFocal", value)}
