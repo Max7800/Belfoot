@@ -30,6 +30,7 @@ export const FIXTURES_EVERY_HOURS = 20;
 export const FIXTURES_RETRY_HOURS = 2;
 export const DETAIL_MATCHES_PER_RUN = 2;
 export const DETAIL_LOOKBACK_DAYS = 21;
+const RECOVERY_ATTEMPT_CAP = 6;
 export const SCAN_PAGES_PER_FOLLOW = 3;
 const DAY = 86400000;
 
@@ -98,7 +99,8 @@ export function scanStep(scan = null, now = new Date()) {
   return { run: false, next: scan };
 }
 
-async function importFixtures(db, provider, target, now, ctx, initial = false) {
+async function importFixtures(db, provider, target, now, ctx, previous = {}) {
+  const initial = previous.matches == null;
   const season = scanSeason(target, now);
   // Saison complète du championnat (même appel que la synchro des résultats) puis
   // fenêtre filtrée ici : l'appel par dates (from/to) est refusé par l'API avec
@@ -108,7 +110,25 @@ async function importFixtures(db, provider, target, now, ctx, initial = false) {
   // fenêtre de feuilles existante, sans appel fournisseur supplémentaire.
   const from = now.getTime() - (target.type === "cup" ? (initial ? DETAIL_LOOKBACK_DAYS : 7) : 2) * DAY;
   const to = now.getTime() + 7 * DAY;
-  const relevant = fixtures.filter((match) => (target.clubs.has(String(match.home_ext)) || target.clubs.has(String(match.away_ext))) && Date.parse(match.kickoff || "") >= from && Date.parse(match.kickoff || "") <= to);
+  // Le fournisseur renvoie déjà la saison entière : réconcilier aussi les
+  // anciens matchs en base dont le statut est resté bloqué après une fenêtre
+  // manquée. Ne pas importer pour autant l'intégralité des anciens calendriers.
+  const competitionId = previous.competitionId;
+  const seasonStart = `${season}-${target.calendar ? "01" : "07"}-01T00:00:00.000Z`;
+  const { data: stale, error: staleError } = competitionId
+    ? await db.from("matches").select("id,external_id,kickoff").eq("competition_id", competitionId)
+      .eq("source", "apifootball").eq("locked", false).in("status", ["scheduled", "live", "postponed"])
+      .not("external_id", "is", null).gte("kickoff", seasonStart).lt("kickoff", new Date(from).toISOString())
+      .order("kickoff", { ascending: false }).limit(100)
+    : { data: [], error: null };
+  if (staleError) throw staleError;
+  const staleIds = new Map((stale || []).map((match) => [String(match.external_id), match.id]));
+  const relevant = fixtures.filter((match) => {
+    if (!target.clubs.has(String(match.home_ext)) && !target.clubs.has(String(match.away_ext))) return false;
+    const kickoff = Date.parse(match.kickoff || "");
+    return (kickoff >= from && kickoff <= to)
+      || (staleIds.has(String(match.external_id)) && match.status === "finished" && Number.isFinite(kickoff) && kickoff <= now.getTime());
+  });
   if (!relevant.length) return { season, imported: 0, competitionId: null };
   const competitions = await ensureCompetitions(db, "apifootball", [{ external_id: target.id, name: target.name, logo_url: target.logo, competition_type: target.type || "league", competition_scope: "etranger", ext: { country: target.country, season: String(season), imported_for: "belgians-abroad" } }]);
   const competition = competitions.get(target.id);
@@ -125,7 +145,10 @@ async function importFixtures(db, provider, target, now, ctx, initial = false) {
   const clubMap = await idMapByExternalIds(db, "clubs", "apifootball", missing.map((club) => club.external_id));
   const rows = resolveMatches(relevant, competition.id, seasonRow.id, clubMap);
   await upsertExternal(db, "matches", "apifootball", rows, ["competition_id", "season_id", "home_club_id", "away_club_id", "home_score", "away_score", "status", "minute", "kickoff", "matchday", "round_raw", "phase", "round_number"]);
-  return { season, imported: rows.length, competitionId: competition.id };
+  const recovered = rows.filter((match) => match.status === "finished" && staleIds.has(String(match.external_id)));
+  return { season, imported: rows.length, competitionId: competition.id, recovered: recovered.map((match) => ({
+    id: staleIds.get(String(match.external_id)), kickoff: match.kickoff,
+  })) };
 }
 
 export async function followBelgiansAbroad(db, ctx = {}) {
@@ -136,6 +159,7 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   if (settingsError) throw settingsError;
   const state = { leagues: {}, ...(settings?.data?.football_abroad_follow_state || {}) };
   const notes = [];
+  const recoveries = { ...(state.recoveries || {}) };
 
   // Belges trouvés par le balayage et leurs clubs.
   const { data: players, error: playersError } = await readAll(() => db.from("players").select("id,club_id,ext").eq("tracked", true).eq("active", true).not("ext->league_stats", "is", null));
@@ -149,7 +173,12 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   const target = dueLeague(targets, state.leagues, now.getTime());
   if (target && Date.now() < deadline) {
     try {
-      const result = await importFixtures(db, provider, target, now, ctx, state.leagues[target.id]?.matches == null);
+      const result = await importFixtures(db, provider, target, now, ctx, state.leagues[target.id]);
+      for (const match of result.recovered || []) {
+        // Les dates encore dans la fenêtre normale passent par la file existante.
+        if (Date.parse(match.kickoff) < now.getTime() - DETAIL_LOOKBACK_DAYS * DAY) recoveries[match.id] = match.kickoff;
+      }
+      if (result.recovered?.length) notes.push(`${result.recovered.length} ancien(s) statut(s) réconcilié(s)`);
       // Compétition mémorisée : elle peut exister avant le suivi (créée par les carrières).
       state.leagues = { ...state.leagues, [target.id]: { fixturesAt: now.toISOString(), matches: result.imported, competitionId: result.competitionId || state.leagues[target.id]?.competitionId || null } };
       notes.push(`${target.name} : ${result.imported} match(s) de Belges`);
@@ -171,17 +200,29 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   const nowMs = now.getTime();
   const oldest = nowMs - DETAIL_LOOKBACK_DAYS * DAY;
   const failures = Object.fromEntries(Object.entries(state.failures || {})
-    .filter(([, failure]) => failure && typeof failure === "object" && Date.parse(failure.kickoff) >= oldest));
+    .filter(([id, failure]) => failure && typeof failure === "object" && (Date.parse(failure.kickoff) >= oldest || recoveries[id])));
   const delayed = Object.entries(failures).filter(([, failure]) => Date.parse(failure.retryAt) > nowMs).map(([id]) => id);
   const callsLeft = () => (Number(ctx.requestLimit) || 12) - (Number(ctx.requestTracker?.count) || 0);
   let detailed = 0;
   for (let step = 0; step < DETAIL_MATCHES_PER_RUN && (abroadCompetitions || []).length && Date.now() < deadline && callsLeft() >= 4; step++) {
-    const { data: pending, error: pendingError } = await db.from("matches")
+    const basePending = () => db.from("matches")
       .select("id,competition_id,season_id,kickoff,player_stats_synced_at,events_synced_at")
       .in("competition_id", abroadCompetitions.map((competition) => competition.id)).eq("status", "finished")
-      .or("player_stats_synced_at.is.null,events_synced_at.is.null").gte("kickoff", new Date(oldest).toISOString())
-      .not("id", "in", `(${["00000000-0000-0000-0000-000000000000", ...delayed].join(",")})`)
-      .order("kickoff", { ascending: false }).limit(1);
+      .or("player_stats_synced_at.is.null,events_synced_at.is.null")
+      .not("id", "in", `(${["00000000-0000-0000-0000-000000000000", ...delayed].join(",")})`);
+    // Un ancien match réconcilié conserve sa place dans une file spécifique.
+    // Un seul sur les deux lots habituels : les matchs récents ne sont pas affamés.
+    const queued = step === 0 ? Object.keys(recoveries).filter((id) => !delayed.includes(id)).slice(0, 100) : [];
+    let recovery = null;
+    if (queued.length) {
+      const { data, error } = await basePending().in("id", queued).order("kickoff", { ascending: true }).limit(1);
+      if (error) throw error;
+      recovery = data?.[0] || null;
+      if (!recovery) for (const id of queued) { delete recoveries[id]; delete failures[id]; }
+    }
+    const { data: pending, error: pendingError } = recovery
+      ? { data: [recovery], error: null }
+      : await basePending().gte("kickoff", new Date(oldest).toISOString()).order("kickoff", { ascending: false }).limit(1);
     if (pendingError) throw pendingError;
     const match = pending?.[0];
     if (!match) break;
@@ -203,17 +244,23 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     if (readError) throw readError;
     if (updated?.player_stats_synced_at && updated.events_synced_at) {
       delete failures[match.id];
+      delete recoveries[match.id];
       detailed++;
     } else {
       const count = (failures[match.id]?.count || 0) + 1;
       const waitHours = Math.min(24, 2 ** count);
       failures[match.id] = { count, kickoff: match.kickoff, retryAt: new Date(nowMs + waitHours * 3600000).toISOString() };
       delayed.push(match.id);
+      if (recoveries[match.id] && count >= RECOVERY_ATTEMPT_CAP) {
+        delete recoveries[match.id];
+        notes.push("ancienne feuille non fournie après six tentatives, à qualifier");
+      }
       if (errors.length) notes.push(`feuille à reprendre (${errors[0]})`);
     }
   }
   if (detailed) notes.push(`${detailed} feuille(s) de match`);
   state.failures = failures;
+  state.recoveries = recoveries;
 
   // 3. Balayage continu.
   const scan = scanStep(state.scan, now);

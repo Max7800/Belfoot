@@ -153,6 +153,37 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     expect(byExternal["194"].name).toBe("Ajax"); // nom existant conservé
     expect(byExternal["197"]).toMatchObject({ source: "apifootball", name: "Club 197", logo_url: "https://media/197.png" });
   });
+  it("réconcilie un match ancien déjà importé, reprend sa feuille, sans importer tous les anciens matchs", async () => {
+    const db = seed();
+    const settings = db.rows("site_settings")[0].data.football_abroad_follow_state;
+    settings.leagues["88"] = { fixturesAt: new Date(NOW.getTime() - 25 * H).toISOString(), competitionId: "league", matches: 1 };
+    db.rows("competitions").push({ id: "league", external_id: "88", provider: "apifootball", source: "apifootball", name: "Eredivisie", competition_scope: "etranger", public_visible: false });
+    db.rows("seasons").push({ id: "season", competition_id: "league", label: "2026-2027" });
+    db.rows("clubs").push({ id: "opponent", source: "apifootball", external_id: "197", name: "Adversaire", locked: false });
+    db.rows("matches").push(
+      { id: "old-match", competition_id: "league", season_id: "season", external_id: "4999", source: "apifootball", locked: false, status: "scheduled", kickoff: "2026-10-01T18:00:00Z", home_club_id: "k-ajax", away_club_id: "opponent" },
+      { id: "locked-match", competition_id: "league", season_id: "season", external_id: "4997", source: "apifootball", locked: true, status: "scheduled", kickoff: "2026-10-01T18:00:00Z", home_club_id: "k-ajax", away_club_id: "opponent" },
+    );
+    register({ async fetchMatches(competition, ctx) {
+      calls.push(`fixtures:${competition.external_id}:${ctx.season}`);
+      return [
+        fixture("4999", "194", "197", "finished", "2026-10-01T18:00:00Z"),
+        fixture("4998", "194", "197", "finished", "2026-10-01T18:00:00Z"),
+        fixture("4997", "194", "197", "finished", "2026-10-01T18:00:00Z"),
+        fixture("5001", "194", "197", "finished", "2026-10-27T18:00:00Z"),
+      ];
+    } });
+    const result = await followBelgiansAbroad(db, { now: NOW });
+    expect(calls.filter((call) => call.startsWith("fixtures:"))).toEqual(["fixtures:88:2026"]);
+    expect(db.rows("matches").find((m) => m.id === "old-match")).toMatchObject({ status: "finished", player_stats_synced_at: expect.any(String), events_synced_at: expect.any(String) });
+    expect(db.rows("matches").find((m) => m.id === "locked-match").status).toBe("scheduled");
+    expect(db.rows("matches").find((m) => m.external_id === "4998")).toBeUndefined();
+    expect(db.rows("match_player_stats")).toContainEqual(expect.objectContaining({ match_id: "old-match", player_id: "p-1", minutes: 90 }));
+    expect(calls).toContain("players:5001");
+    expect(result.detail).toContain("1 ancien(s) statut(s) réconcilié(s)");
+    expect(db.rows("site_settings")[0].data.football_abroad_follow_state.recoveries).toEqual({});
+  });
+
   it("passage suivant (1 h plus tard) : rien à refaire, aucun appel", async () => {
     const db = seed();
     await followBelgiansAbroad(db, { now: NOW });
