@@ -147,12 +147,17 @@ async function importFixtures(db, provider, target, now, ctx, previous = {}) {
   // À la reprise après interruption, une rencontre ajoutée mais pas encore
   // enregistrée dans la file peut être reprise aussi, une seule fois.
   const processed = new Set(previous.verifiedBackfillIds || []);
-  const selectedAudit = audit.fixtures.filter((match) => {
+  const eligibleAudit = audit.fixtures.filter((match) => {
     const id = String(match.external_id);
     const existing = knownAudit.get(id);
     return !processed.has(id) && (!existing || (!existing.locked && existing.competition_id === competitionId
       && existing.status === "finished" && (!existing.player_stats_synced_at || !existing.events_synced_at)));
-  }).slice(0, VERIFIED_BACKFILL_PER_CALENDAR);
+  });
+  const selectedAudit = eligibleAudit.slice(0, VERIFIED_BACKFILL_PER_CALENDAR);
+  const auditProgress = (queued = 0) => (audit.fixtures.length || audit.unmatched) ? {
+    matched: audit.fixtures.length, unmatched: audit.unmatched,
+    remainingToQueue: eligibleAudit.length - queued,
+  } : null;
   const newAuditIds = new Set(selectedAudit.filter((match) => !knownAudit.has(String(match.external_id))).map((match) => String(match.external_id)));
   const relevant = fixtures.filter((match) => {
     if (!target.clubs.has(String(match.home_ext)) && !target.clubs.has(String(match.away_ext))) return false;
@@ -160,7 +165,7 @@ async function importFixtures(db, provider, target, now, ctx, previous = {}) {
     return (kickoff >= from && kickoff <= to) || newAuditIds.has(String(match.external_id))
       || (staleIds.has(String(match.external_id)) && match.status === "finished" && Number.isFinite(kickoff) && kickoff <= now.getTime());
   });
-  if (!relevant.length && !selectedAudit.length) return { season, imported: 0, competitionId: null, verifiedBackfillIds: [...processed], auditUnmatched: audit.unmatched };
+  if (!relevant.length && !selectedAudit.length) return { season, imported: 0, competitionId: null, verifiedBackfillIds: [...processed], auditUnmatched: audit.unmatched, auditProgress: auditProgress() };
   const competitions = await ensureCompetitions(db, "apifootball", [{ external_id: target.id, name: target.name, logo_url: target.logo, competition_type: target.type || "league", competition_scope: "etranger", ext: { country: target.country, season: String(season), imported_for: "belgians-abroad" } }]);
   const competition = competitions.get(target.id);
   if (target.type === "cup" && (competition.competition_type !== "cup" || competition.competition_scope !== "etranger")) {
@@ -185,7 +190,7 @@ async function importFixtures(db, provider, target, now, ctx, previous = {}) {
     backfilled.push({ id: match.id, kickoff: match.kickoff });
   }
   const recovered = rows.filter((match) => match.status === "finished" && staleIds.has(String(match.external_id)));
-  return { season, imported: rows.length, competitionId: competition.id, backfilled, verifiedBackfillIds: [...processed], auditUnmatched: audit.unmatched, recovered: recovered.map((match) => ({
+  return { season, imported: rows.length, competitionId: competition.id, backfilled, verifiedBackfillIds: [...processed], auditUnmatched: audit.unmatched, auditProgress: auditProgress(backfilled.length), recovered: recovered.map((match) => ({
     id: staleIds.get(String(match.external_id)), kickoff: match.kickoff,
   })) };
 }
@@ -222,7 +227,8 @@ export async function followBelgiansAbroad(db, ctx = {}) {
       if (result.auditUnmatched) notes.push(`${result.auditUnmatched} résultat(s) officiel(s) non concordant(s) avec le flux, à qualifier`);
       // Compétition mémorisée : elle peut exister avant le suivi (créée par les carrières).
       state.leagues = { ...state.leagues, [target.id]: { fixturesAt: now.toISOString(), matches: result.imported, competitionId: result.competitionId || state.leagues[target.id]?.competitionId || null,
-        ...(result.verifiedBackfillIds?.length ? { verifiedBackfillIds: result.verifiedBackfillIds } : {}) } };
+        ...(result.verifiedBackfillIds?.length ? { verifiedBackfillIds: result.verifiedBackfillIds } : {}),
+        ...(result.auditProgress ? { verifiedAudit: { ...result.auditProgress, checkedAt: now.toISOString() } } : {}) } };
       notes.push(`${target.name} : ${result.imported} match(s) de Belges`);
     } catch (error) {
       if (isLeaseLost(error)) throw error;
