@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { readAll } from "@/lib/readAll";
-import { loadMatchesByIds } from "@/lib/publicFootballData";
+import { loadGoalEventsForMatches, loadMatchesByIds } from "@/lib/publicFootballData";
 import { confirmationText, launchJob } from "@/lib/adminJobs";
 import { useLabels } from "@/lib/labels";
 import DiscussButton from "@/components/forum/DiscussButton";
@@ -14,7 +14,8 @@ import BackButton from "@/components/BackButton";
 import { playerAge } from "@/lib/playerAge";
 import { birthPlaceLabel } from "@/lib/frenchPlaces";
 import { preferAssignedPlayerStats } from "@/lib/playerStats";
-import { finishedPlayerPerformances, isTrackedBelgianAbroad, reconcileAbroadSeasonStats } from "@/lib/abroadSeasonReconciliation";
+import { finishedPlayerPerformances, reconcileAbroadSeasonStats } from "@/lib/abroadSeasonReconciliation";
+import { reconcileFinalPlayerStats } from "@/lib/finalMatchSeasonStats";
 import { resolvePlayerCountry, resolvePlayerLeague } from "@/lib/playerSnapshot";
 import { competitionHrefs } from "@/lib/competitionLinks";
 import { NATIONAL_TEAM_CATALOG, isNationalSelectionClub, nationalityBadges, ratingTone } from "@/lib/nationalities";
@@ -129,11 +130,12 @@ export default function PlayerPage() {
   const [showAllPerformances, setShowAllPerformances] = useState(false);
 
   useEffect(() => { let alive = true; (async () => {
-    const [playerResult, membershipResult, statsResult, performancesResult] = await Promise.all([
+    const [playerResult, membershipResult, statsResult, performancesResult, lockResult] = await Promise.all([
       supabase.from("players").select("*").eq("id", id).maybeSingle(),
       supabase.from("player_team_seasons").select("*").eq("player_id", id).order("season_start_year", { ascending: false, nullsFirst: false }),
       supabase.from("public_player_season_stats").select("*").eq("player_id", id).order("season", { ascending: false }),
       readAll(() => supabase.from("match_player_stats").select("*").eq("player_id", id)),
+      readAll(() => supabase.from("player_season_stats").select("id,locked").eq("player_id", id)),
     ]);
     const { data: player, error: playerError } = playerResult;
     if (playerError) throw playerError;
@@ -150,7 +152,7 @@ export default function PlayerPage() {
     const [clubResult, nationalTeamResult, clubMatchesResult] = await Promise.all([
       currentClubId ? supabase.from("clubs").select("id,name,logo_url,city,team_type,parent_club_id,national_category,ext").eq("id", currentClubId).maybeSingle() : Promise.resolve({ data: null }),
       player.national_team_id ? supabase.from("clubs").select("id,name,short_name,logo_url,team_type,national_category").eq("id", player.national_team_id).maybeSingle() : Promise.resolve({ data: null }),
-      relevantTeamIds.length ? supabase.from("matches").select("id,competition_id,season_id,home_club_id,away_club_id,home_score,away_score,kickoff,status").or(`home_club_id.in.(${relevantTeamIds.join(",")}),away_club_id.in.(${relevantTeamIds.join(",")})`).order("kickoff", { ascending: false }).limit(120) : Promise.resolve({ data: [] }),
+      relevantTeamIds.length ? supabase.from("matches").select("id,competition_id,season_id,home_club_id,away_club_id,home_score,away_score,kickoff,status,ext,player_stats_synced_at,lineups_synced_at,events_synced_at").or(`home_club_id.in.(${relevantTeamIds.join(",")}),away_club_id.in.(${relevantTeamIds.join(",")})`).order("kickoff", { ascending: false }).limit(120) : Promise.resolve({ data: [] }),
     ]);
     if (statsResult.error) throw statsResult.error;
     if (performancesResult.error) throw performancesResult.error;
@@ -171,15 +173,23 @@ export default function PlayerPage() {
       clubIds.length ? supabase.from("clubs").select("id,name,logo_url,team_type,national_category,ext").in("id", clubIds) : Promise.resolve({ data: [] }),
       competitionIds.length ? supabase.from("competitions").select("id,name,slug,public_visible,logo_url,provider,external_id,competition_scope,competition_type,ext").in("id", competitionIds) : Promise.resolve({ data: [] }),
       competitionIds.length ? supabase.from("competitions").select("id,name,slug") : Promise.resolve({ data: [] }),
-      isTrackedBelgianAbroad(player) && seasonIds.length ? supabase.from("seasons").select("id,label").in("id", seasonIds) : Promise.resolve({ data: [] }),
+      seasonIds.length ? supabase.from("seasons").select("id,label").in("id", seasonIds) : Promise.resolve({ data: [] }),
     ]);
     if (!alive) return;
     // Chiffres du balayage (championnat non importé) : une ligne de saison de plus.
     const withLeague = withLeagueStats(statsRows, player, Object.fromEntries((competitionsResult.data || []).map((row) => [row.id, row])));
     const performances = finishedPlayerPerformances(performancesResult.data || [], matches, player.id);
     const seasons = seasonResult.error ? [] : (seasonResult.data || []);
-    const assigned = dedupeSeasonStats(withLeague.stats, withLeague.competitions);
-    const reconciled = reconcileAbroadSeasonStats({ stats: assigned, player, competitions: withLeague.competitions, seasons, matches, performances });
+    const locks = new Map((lockResult.data || []).map((row) => [row.id, row.locked]));
+    const assigned = dedupeSeasonStats(withLeague.stats, withLeague.competitions).map((row) => ({ ...row, player_id: row.player_id || player.id, locked: locks.get(row.id) }));
+    const latestYear = Math.max(0, ...assigned.map((row) => Number(String(row.season || "").slice(0, 4)) || 0), ...seasons.map((row) => Number(String(row.label || "").slice(0, 4)) || 0));
+    const currentSeasonIds = new Set(seasons.filter((row) => Number(String(row.label || "").slice(0, 4)) === latestYear).map((row) => row.id));
+    const proLeagueIds = matches.filter((match) => currentSeasonIds.has(match.season_id) && String(withLeague.competitions[match.competition_id]?.external_id) === "144" && match.status === "finished" && match.events_synced_at && match.player_stats_synced_at).map((match) => match.id);
+    const ownMatches = new Set((performancesResult.data || []).map((row) => row.match_id));
+    const scoringEvents = await loadGoalEventsForMatches(supabase, proLeagueIds.filter((matchId) => ownMatches.has(matchId))).catch(() => []);
+    if (!alive) return;
+    const finalStats = lockResult.error ? assigned : reconcileFinalPlayerStats({ stats: assigned, player, competitions: withLeague.competitions, seasons, matches, performances: performancesResult.data || [], events: scoringEvents });
+    const reconciled = lockResult.error ? finalStats : reconcileAbroadSeasonStats({ stats: finalStats, player, competitions: withLeague.competitions, seasons, matches, performances });
     setState({
       player,
       club: clubResult.data || null,
@@ -389,7 +399,7 @@ export default function PlayerPage() {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3"><div className="mr-auto"><div className="text-[10px] font-black uppercase tracking-[.18em] text-accent">Saison {view.seasonLabel || "en cours"}</div><p className="mt-1 text-xs text-muted">Dernière saison connue : compétitions officielles de club importées.</p></div><div className="flex gap-5 text-center"><div><b className="block text-xl">{view.totals.minutes}</b><span className="text-[9px] font-bold uppercase tracking-wider text-muted">Minutes</span></div><div><b className="block text-xl">{view.totals.appearances ? Math.round(view.totals.minutes / view.totals.appearances) : 0}</b><span className="text-[9px] font-bold uppercase tracking-wider text-muted">Min./match</span></div></div>{p.synced_at && <span className="w-full border-t border-line/10 pt-2 text-[10px] text-muted sm:ml-auto sm:w-auto sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">Actualisé le {new Date(p.synced_at).toLocaleDateString("fr-BE", { day: "numeric", month: "long" })}</span>}</div>
       </section>}
 
-      {profileSection === "stats" && <section className="mt-5"><div className="mb-3 flex items-center gap-2"><Sparkles className="h-5 w-5 text-accent" /><h2 className="text-lg font-black">Statistiques {view.seasonLabel ? `${view.seasonLabel}` : "de la saison"}</h2></div><PlayerStatsWidget stats={view.latestStats} performances={view.latestPerformances} matches={state.matches} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} goalkeeper={/^(g|gk|goalkeeper|gardien)$/i.test(String(p.position || "").trim())} /></section>}
+      {profileSection === "stats" && <section className="mt-5"><div className="mb-3 flex items-center gap-2"><Sparkles className="h-5 w-5 text-accent" /><h2 className="text-lg font-black">Statistiques {view.seasonLabel ? `${view.seasonLabel}` : "de la saison"}</h2></div><PlayerStatsWidget player={p} stats={view.latestStats} performances={view.latestPerformances} matches={state.matches} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} goalkeeper={/^(g|gk|goalkeeper|gardien)$/i.test(String(p.position || "").trim())} /></section>}
 
       {state.stats.length > 0 && <section hidden={profileSection !== "stats"} className="mt-5"><h2 className="mb-3 text-sm font-black uppercase tracking-wider text-muted">Saison par saison</h2><SeasonStats stats={state.stats} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} /></section>}
 

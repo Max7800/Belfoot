@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { playerStatsRetryAt } from "@/modules/football/matchDetailRequests";
+import { changedFinalMatchIds, confirmedCleanSheets, finalMatchStatVersion, reconcileFinalCompetitionStats, reconcileFinalPlayerStats } from "@/lib/finalMatchSeasonStats";
+const competition = { id: "league", external_id: "145", provider: "apifootball", competition_scope: "belgique", competition_type: "league" };
+const player = { id: "p", source: "apifootball", external_id: "1", tracked: true, active: true, nationality: "Belgium", country: "France" };
+const match = (id, extra = {}) => ({ id, competition_id: "league", season_id: "s", home_club_id: "home", away_club_id: "away", status: "finished", home_score: 1, away_score: 0, player_stats_synced_at: "final", lineups_synced_at: "final", ...extra });
+const row = (id, extra = {}) => ({ match_id: id, player_id: "p", club_id: "home", competition_id: "league", source: "apifootball", player_external_id: "1", position: "G", minutes: 90, starter: true, goals: 1, assists: 1, yellow: 1, red: 0, rating: 7, goals_conceded: 0, ...extra });
+const stat = (extra = {}) => ({ id: "season-row", player_id: "p", club_id: "home", competition_id: "league", season: "2026-2027", source: "apifootball", appearances: 1, lineups: 1, minutes: 45, goals: 1, assists: 1, yellow: 1, rating: 6, ...extra });
+const reconcile = (stats, rows, matches, comp = competition, person = player) => reconcileFinalCompetitionStats({ stats, rows, matches, players: [person], competition: comp, season: "2026-2027" });
+describe("actualisation à partir des feuilles finales", () => {
+  it("rapproche les totaux sans les additionner, y compris les notes si toutes les apparitions sont connues", () => {
+    const before = [stat()];
+    const result = reconcile(before, [row("a"), row("b", { rating: 9 })], [match("a"), match("b")]);
+    expect(result[0]).toMatchObject({ appearances: 2, lineups: 2, minutes: 180, goals: 2, assists: 2, yellow: 2, rating: 8, matchSheetFloor: true });
+    expect(reconcile(result, [row("a"), row("b", { rating: 9 })], [match("a"), match("b")])).toBe(result);
+  });
+  it("conserve le bilan plus complet et les lignes verrouillées", () => {
+    const full = [stat({ appearances: 8, minutes: 700, yellow: 4, goals: 6, assists: 6, lineups: 8, red: 1 })];
+    expect(reconcile(full, [row("a")], [match("a")])).toBe(full);
+    const locked = [stat({ locked: true })];
+    expect(reconcile(locked, [row("a")], [match("a")])).toBe(locked);
+  });
+  it("ignore les feuilles live, incomplètes, alias, identités ambiguës et autres équipes", () => {
+    const result = reconcile([], [row("a"), row("b"), row("c", { identity_superseded_by: "x" }), row("d"), row("d", { club_id: "away" }), row("e", { club_id: "wrong" }), row("f", { player_external_id: "wrong" }), row("g")], [match("a", { status: "live" }), match("b", { player_stats_synced_at: null }), match("c"), match("d"), match("e"), match("f"), match("g")]);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ appearances: 1, minutes: 90 });
+  });
+  it("ne relève pas les buts et passes Pro League sans vérification indépendante", () => {
+    const result = reconcile([stat({ goals: 0, assists: 0 })], [row("a"), row("b", { verified_goal_source: "official", verified_goals: 1, verified_assist_source: "official", verified_assists: 1 })], [match("a"), match("b")], { ...competition, external_id: "144" });
+    expect(result[0]).toMatchObject({ appearances: 2, goals: 1, assists: 1 });
+  });
+  it("relève les buts et passes Pro League concordants avec le score et les identifiants des événements", () => {
+    const matches = [match("a", { events_synced_at: "final" })];
+    const events = [{ match_id: "a", source: "apifootball", type: "goal", club_id: "home", detail: "Normal Goal", provider_player_id: "1", provider_assist_id: "2" }];
+    const options = { stats: [stat({ goals: 0, assists: 0 })], rows: [row("a")], matches, players: [player], competition: { ...competition, external_id: "144" }, season: "2026-2027", events };
+    expect(reconcileFinalCompetitionStats(options)[0]).toMatchObject({ goals: 1, assists: 0 });
+    expect(reconcileFinalCompetitionStats({ ...options, events: [...events, ...events] })[0]).toMatchObject({ goals: 0, assists: 0 });
+  });
+  it("restreint l’étranger aux joueurs belges suivis, mais couvre aussi les coupes d’Europe", () => {
+    expect(reconcile([], [row("a")], [match("a")], { ...competition, competition_scope: "etranger" }, { ...player, tracked: false })).toEqual([]);
+    expect(reconcile([], [row("a")], [match("a")], { ...competition, competition_scope: "europe" }, { ...player, tracked: false })).toHaveLength(1);
+    expect(reconcileFinalPlayerStats({ stats: [stat()], player, competitions: { league: competition }, seasons: [{ id: "s", label: "2026-2027" }], matches: [match("a"), match("b")], performances: [row("a"), row("b")] })[0]).toMatchObject({ appearances: 2 });
+  });
+  it("n'attribue pas un clean sheet à un remplaçant, une équipe ayant encaissé ou une feuille non finalisée", () => {
+    expect(confirmedCleanSheets([row("a"), row("b", { minutes: 45 }), row("c"), row("d"), row("e")], [match("a"), match("b"), match("c", { away_score: 1 }), match("d", { player_stats_synced_at: null }), match("e", { ext: { status_short: "AET" } })], [player])).toEqual({ p: 1 });
+  });
+  it("ne relit que les nouveaux marqueurs de statistiques finales", () => {
+    expect(changedFinalMatchIds([match("a"), match("b"), match("c", { status: "live" }), match("d", { player_stats_synced_at: null })], new Map([["a", finalMatchStatVersion(match("a"))]]))).toEqual(["b"]);
+  });
+});
+
+it("retente une seule fois rapidement après le match puis revient à la temporisation existante", () => {
+  const now = Date.parse("2026-12-20T20:00:00Z");
+  const fixture = { kickoff: "2026-12-20T18:00:00Z" };
+  expect(playerStatsRetryAt(fixture, now)).toBe("2026-12-20T21:00:00.000Z");
+  expect(playerStatsRetryAt({ ...fixture, player_stats_retry_at: "2026-12-20T20:00:00Z" }, now)).toBe("2026-12-21T20:00:00.000Z");
+  expect(playerStatsRetryAt({ kickoff: "2026-12-01T18:00:00Z" }, now)).toBe("2026-12-27T20:00:00.000Z");
+});

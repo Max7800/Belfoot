@@ -71,8 +71,10 @@ describe("détail d'une saison à l'écran", () => {
   });
   it("fiche : doublons traités une fois pour toute la fiche, signalés, hors des chiffres de la saison en cours", () => {
     const page = fs.readFileSync("app/players/[id]/page.js", "utf8");
-    expect(page).toContain("const assigned = dedupeSeasonStats(withLeague.stats, withLeague.competitions);");
-    expect(page).toContain("reconcileAbroadSeasonStats({ stats: assigned,");
+    expect(page).toContain("const assigned = dedupeSeasonStats(withLeague.stats, withLeague.competitions).map(");
+    expect(page).toContain("locked: locks.get(row.id)");
+    expect(page).toContain("reconcileFinalPlayerStats({ stats: assigned,");
+    expect(page).toContain("reconcileAbroadSeasonStats({ stats: finalStats,");
     expect(page).toContain("stats: reconciled,");
     expect(page).toContain(".filter((row) => !row.duplicateOf);");
     expect(page).toContain("doublon probable de la source, non compté");

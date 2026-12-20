@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { competitionTabs, displaySeason, matchDetails, share } from "@/lib/playerSeasonWidget";
 import SeasonStat from "./SeasonStat";
 import { shareTone } from "@/lib/playerSeasons";
+import { confirmedCleanSheets, finalizedPlayerRows } from "@/lib/finalMatchSeasonStats";
 
 // Statistiques d'un joueur par compétition (esprit widget API-Sports) :
 // pastilles de compétitions, chiffres clés, puis détail des
@@ -15,12 +16,18 @@ function Card({ title, ring, ringLabel, ringTone, rows }) {
   </section>;
 }
 
-export default function PlayerStatsWidget({ stats = [], performances = [], matches = [], competitions = {}, clubs = {}, competitionLinks = {}, goalkeeper = false }) {
+export default function PlayerStatsWidget({ player, stats = [], performances = [], matches = [], competitions = {}, clubs = {}, competitionLinks = {}, goalkeeper = false }) {
   const tabs = useMemo(() => competitionTabs(stats), [stats]);
   const [selected, setSelected] = useState(null);
   const tab = tabs.find((item) => item.competitionId === selected) || tabs[0];
   const details = useMemo(() => {
-    if (!tab) return null;
+    const cleanSheets = useMemo(() => {
+    if (!goalkeeper || !player || !tab) return null;
+    const fixtures = matches.filter((match) => match.competition_id === tab.competitionId);
+    if (!finalizedPlayerRows(performances, fixtures, [player]).length) return null;
+    return confirmedCleanSheets(performances, fixtures, [player])[player.id] || 0;
+  }, [goalkeeper, player, tab, performances, matches]);
+  if (!tab) return null;
     const competitionOf = Object.fromEntries(matches.map((match) => [match.id, match.competition_id]));
     return matchDetails(performances.filter((row) => String(competitionOf[row.match_id] ?? row.competition_id) === String(tab.competitionId)));
   }, [tab, performances, matches]);
@@ -51,7 +58,7 @@ export default function PlayerStatsWidget({ stats = [], performances = [], match
       {details ? <>
         <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2"><h4 className="text-base font-black">Détail des matchs</h4><p className="text-xs text-muted">Données disponibles pour {details.matches} match{details.matches > 1 ? "s" : ""} dans cette compétition.</p></div>
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {goalkeeper && <Card title="Gardien" rows={[["Arrêts", details.goalkeeper.saves], ["Buts encaissés", details.goalkeeper.conceded]]} />}
+          {goalkeeper && <Card title="Gardien" rows={[["Arrêts", details.goalkeeper.saves], ["Buts encaissés", details.goalkeeper.conceded], ["Clean sheets confirmées", cleanSheets ?? "—"]]} />}
           <Card title="Tirs" ring={share(details.shots.on, details.shots.total)} ringTone={shareTone("shots", share(details.shots.on, details.shots.total))} ringLabel="cadrés" rows={[["Tirs", details.shots.total], ["Cadrés", details.shots.on], ["Penaltys marqués", details.penalties.scored]]} />
           <Card title="Passes" ring={share(details.passes.accurate, details.passes.total)} ringTone={shareTone("passes", share(details.passes.accurate, details.passes.total))} ringLabel="réussies" rows={[["Passes", details.passes.total], ["Réussies", details.passes.accurate], ["Passes clés", details.passes.key]]} />
           <Card title="Duels" ring={share(details.duels.won, details.duels.total)} ringTone={shareTone("duels", share(details.duels.won, details.duels.total))} ringLabel="gagnés" rows={[["Duels", details.duels.total], ["Gagnés", details.duels.won]]} />
