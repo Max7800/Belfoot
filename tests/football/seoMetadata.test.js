@@ -144,7 +144,7 @@ describe("articles, partage et données structurées", () => {
     expect(url).toBe(absoluteUrl("/actus/%C3%A9dition%20%231"));
     expect(metadata.alternates.canonical).toBe(url);
     expect(metadata.openGraph).toMatchObject({ type: "article", url, title: "Le Fil Belfoot SEO", publishedTime: "2026-12-17T17:37:00.000Z" });
-    expect(metadata.twitter).toMatchObject({ card: "summary_large_image", images: [absoluteUrl(entry.cover_url)] });
+    expect(metadata.twitter).toMatchObject({ card: "summary_large_image", images: [absoluteUrl(`/api/article-share/%C3%A9dition%20%231/${Date.parse(entry.updated_at)}`)] });
     expect(structured).toMatchObject({ "@type": "NewsArticle", mainEntityOfPage: url, headline: entry.title, datePublished: "2026-12-17T17:37:00.000Z", dateModified: "2026-12-17T17:42:00.000Z", publisher: { name: "Belfoot" } });
     expect(structured).not.toHaveProperty("author");
   });
@@ -154,7 +154,7 @@ describe("articles, partage et données structurées", () => {
     expect(structured.datePublished).toBe("2026-12-17");
     expect(structured.dateModified).toBeUndefined();
     expect(structured.image).toBeUndefined();
-    expect(metadata.twitter.card).toBe("summary");
+    expect(metadata.twitter.card).toBe("summary_large_image");
   });
 
   it("conserve un titre SEO déjà signé sans ajouter Belfoot une seconde fois", () => {
