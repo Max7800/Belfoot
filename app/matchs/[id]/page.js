@@ -51,16 +51,15 @@ function EventList({ events, players, clubs, homeId, awayId, rows = [], empty, l
     const side = matchEventSide(event, homeId, awayId);
     const home = side === "home";
     const minute = matchEventMinute(event);
-    const fact = <span className={`flex min-w-0 items-start gap-2 ${home ? "flex-row-reverse text-right" : ""}`}>
+    const fact = <span className={`flex min-w-0 items-start gap-2 ${home ? "sm:flex-row-reverse sm:text-right" : ""}`}>
       <span className="shrink-0">{/missed penalty/i.test(event.detail || "") ? "❌" : eventIcon(event.type)}</span>
-      <span className="min-w-0"><span className={event.type === "sub" ? "block text-xs" : "block truncate font-medium"}>{line}</span>{sub && <span className="block truncate text-xs text-muted">{sub}</span>}</span>
-      {clubs[event.club_id]?.logo_url && <img src={clubs[event.club_id].logo_url} className="mt-0.5 h-4 w-4 shrink-0 object-contain sm:hidden" alt="" />}
+      <span className="min-w-0 break-words"><span className={event.type === "sub" ? "block text-xs" : "block font-medium"}>{line}</span>{sub && <span className="block text-xs text-muted">{sub}</span>}</span>
+      {clubs[event.club_id]?.logo_url && <img src={clubs[event.club_id].logo_url} className="ml-auto mt-0.5 h-5 w-5 shrink-0 object-contain sm:hidden" alt={clubs[event.club_id].name || ""} />}
     </span>;
     if (!side) return <div key={event.id || index} className="flex items-center justify-center gap-2 px-3 py-2 text-sm"><span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-bold text-muted">{minute}</span>{fact}<span className="text-xs text-muted">Équipe non précisée</span></div>;
-    return <div key={event.id || index} className="grid grid-cols-[1fr_3rem_1fr] items-center gap-2 px-3 py-2 text-sm">
-      <div className="min-w-0">{home && fact}</div>
-      <span className="justify-self-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-bold tabular-nums text-muted">{minute}</span>
-      <div className="min-w-0">{!home && fact}</div>
+    return <div key={event.id || index} className="grid grid-cols-[2.4rem_minmax(0,1fr)] items-center gap-2 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]">
+      <span className="col-start-1 row-start-1 justify-self-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-bold tabular-nums text-muted sm:col-start-2">{minute}</span>
+      <div className={`col-start-2 row-start-1 min-w-0 ${home ? "sm:col-start-1" : "sm:col-start-3"}`}>{fact}</div>
     </div>;
   })}</div>;
 }
@@ -184,7 +183,7 @@ export default function MatchPage() {
   const emptyTeamStats = status.key === "scheduled" ? "Les statistiques collectives seront disponibles après le coup d’envoi." : "Statistiques collectives pas encore disponibles.";
 
   return <div className="mx-auto max-w-5xl">
-    <div className="mb-2 flex items-center justify-center gap-2 text-xs uppercase tracking-wider text-muted">
+    <div className="mb-2 flex flex-wrap items-center justify-center gap-2 text-center text-xs uppercase tracking-wider text-muted">
       {comp ? <Link href={competitionMatchPath(comp, m)} className="inline-flex items-center gap-1.5 rounded-full border border-line/15 bg-surface px-3 py-1 font-bold text-content transition hover:border-accent/40 hover:text-accent">{comp.logo_url && <img src={comp.logo_url} className="h-4 w-4 object-contain" alt="" />}{comp.name}<span aria-hidden>→</span></Link> : null}
       {roundLabel ? <span className="font-bold">{roundLabel}</span> : null}
     </div>
@@ -197,7 +196,11 @@ export default function MatchPage() {
     {(venue || referee) && <div className="mb-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-muted">{venue && <span className="inline-flex items-center gap-1"><MapPin size={12} />{venue}</span>}{referee && <span className="inline-flex items-center gap-1"><UserRound size={12} />{referee}</span>}</div>}
     <div className="mb-5 flex flex-wrap items-center justify-center gap-2 text-[10px] text-muted"><span className={`h-1.5 w-1.5 rounded-full ${realtime === "connected" ? "bg-green-400" : realtime === "fallback" ? "bg-amber-400" : "bg-muted"}`} />{status.live ? (realtime === "connected" ? "Connexion au direct active" : realtime === "fallback" ? "Actualisation automatique" : "Connexion au direct…") : "Informations du match"}{lastUpdated && <span>· Score consulté à {lastUpdated.toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>}<button type="button" onClick={() => { refreshScore(); refreshEvents(); refreshDetails(); }} aria-label="Actualiser le match" className="rounded p-1 hover:bg-surface"><RefreshCw size={11} /></button><DiscussButton refType="match" refId={id} title={`Discussion : ${home.name || "?"} - ${away.name || "?"}`} label="Discuter" /></div>
 
-    <nav className="mb-5 flex overflow-x-auto rounded-2xl border border-line/10 bg-surface/70" aria-label="Contenu du match">{tabs.map(([key, label, count, Icon]) => <button key={key} type="button" onClick={() => setActiveTab(key)} aria-current={activeTab === key ? "page" : undefined} className={`flex shrink-0 items-center gap-1.5 border-b-2 px-4 py-3 text-[11px] font-black uppercase tracking-[0.12em] transition sm:flex-1 sm:justify-center ${activeTab === key ? "border-accent bg-accent/10 text-accent" : "border-transparent text-muted hover:bg-white/[0.04] hover:text-content"}`}><Icon size={14} aria-hidden />{label}{count > 0 && <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 text-[9px] tracking-normal">{count}</span>}</button>)}</nav>
+    <nav className="mb-5 flex flex-wrap gap-1 rounded-2xl border border-line/10 bg-surface/70 p-1" aria-label="Contenu du match">
+      {tabs.map(([key, label, count, Icon]) => <button key={key} type="button" onClick={() => setActiveTab(key)} aria-pressed={activeTab === key} className={`flex min-h-11 min-w-0 basis-[30%] grow items-center justify-center gap-1.5 rounded-xl border-b-2 px-1 text-[11px] font-black transition sm:basis-auto sm:px-3 sm:uppercase sm:tracking-wide ${activeTab === key ? "border-accent bg-accent/10 text-accent" : "border-transparent text-muted hover:bg-white/[0.04] hover:text-content"}`}>
+        <Icon size={14} className="shrink-0" aria-hidden />{label}{count > 0 && <span className="hidden rounded-full bg-white/[0.07] px-1.5 py-0.5 text-[9px] tracking-normal sm:inline">{count}</span>}
+      </button>)}
+    </nav>
 
     {activeTab === "summary" && <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
       {!scheduled && <>

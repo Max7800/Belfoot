@@ -1,17 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { ExternalLink, Play, X } from "lucide-react";
 import { isTrustedArticleImage, mediaSourceLink } from "@/lib/articleMedia";
+import { MEDIA_PROVIDERS, setMediaChoice, useMediaChoices } from "@/lib/mediaConsent";
 
 const WIDTH = { small: "w-full max-w-[18rem]", medium: "w-full max-w-[29rem]", full: "w-full" };
 const ALIGN = { left: "mr-auto", center: "mx-auto", right: "ml-auto" };
 
 export default function ArticleMedia({ media }) {
   const [consent, setConsent] = useState(null);
+  const choices = useMediaChoices();
+  const provider = MEDIA_PROVIDERS[media.kind];
   const localImage = media.kind === "image" && isTrustedArticleImage(media.original);
-  const consentKey = media.embed || media.original;
-  const active = localImage || consent === consentKey;
+  const active = localImage || (provider ? Boolean(choices[media.kind]) : consent === media.original);
   const sourceUrl = mediaSourceLink(media.source);
   const video = media.kind === "youtube";
   const getty = media.kind === "getty";
@@ -25,11 +28,22 @@ export default function ArticleMedia({ media }) {
         allow={getty ? undefined : "encrypted-media; picture-in-picture; fullscreen"} allowFullScreen={!getty}
         style={getty ? { aspectRatio: media.width && media.height ? `${media.width} / ${media.height}` : "4 / 3" } : undefined}
         className={`block w-full rounded-xl border border-line/15 bg-surface ${getty ? "" : video ? "aspect-video min-h-[200px]" : media.kind === "x" ? "h-[370px] sm:h-[480px]" : "h-[440px] sm:h-[580px]"}`} />
-      : <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-line/15 bg-surface px-4 py-6 text-center">
-        <p className="text-sm text-muted">L’affichage de ce contenu permet au site d’origine de recevoir des données et d’utiliser des cookies.</p>
-        <button type="button" onClick={() => setConsent(consentKey)} className="inline-flex items-center gap-2 rounded-lg border border-accent/35 px-3 py-1.5 text-sm font-bold text-content hover:bg-accent/10">
-          <Play aria-hidden size={15} />{media.kind === "image" ? "Afficher l’image externe" : `Afficher sur Belfoot · ${media.label}`}
+      : provider ? <details className="text-sm">
+        <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-lg border border-line/20 bg-surface px-3 font-semibold text-content hover:border-accent/50 [&::-webkit-details-marker]:hidden">
+          <Play aria-hidden size={14} /> Afficher · {provider.label}
+        </summary>
+        <div className="mt-2 max-w-lg rounded-xl border border-line/15 bg-surface px-3 py-2.5">
+          <p className="text-sm text-muted">Le lecteur {provider.label} reçoit votre adresse IP et peut utiliser des cookies et d’autres traceurs. Ce choix s’applique à tous ses médias sur Belfoot dans ce navigateur.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <button type="button" onClick={() => setMediaChoice(media.kind, true)} className="min-h-11 rounded-lg border border-accent/35 px-3 font-bold text-content hover:bg-accent/10">Autoriser {provider.label}</button>
+            <Link prefetch={false} href="/confidentialite#medias-externes" className="py-2 text-xs underline">Gérer les préférences</Link>
+          </div>
+        </div>
+      </details> : <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setConsent(media.original)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line/20 bg-surface px-3 text-sm font-semibold text-content hover:border-accent/50">
+          <Play aria-hidden size={14} /> Afficher l’image externe
         </button>
+        <span className="text-xs text-muted">Le site d’origine reçoit votre adresse IP.</span>
       </div>}
     {(media.caption || media.credit || media.source) && <figcaption className="mt-2 text-sm text-muted">
       {media.caption && <span className="block">{media.caption}</span>}
@@ -38,11 +52,11 @@ export default function ArticleMedia({ media }) {
         {media.source && (sourceUrl ? <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Source</a> : <span>Source · {media.source}</span>)}
       </span>}
     </figcaption>}
-    {!localImage && <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+    {!localImage && !getty && <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
       <a href={media.original} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1">
-        {getty ? "Voir l’original sur Getty Images" : "Voir l’original"} <ExternalLink aria-hidden size={12} />
+        Voir l’original <ExternalLink aria-hidden size={12} />
       </a>
-      {active && <button type="button" onClick={() => setConsent(null)} className="inline-flex items-center gap-1 text-muted hover:text-content"><X aria-hidden size={12} /> Masquer le média</button>}
+      {active && !provider && <button type="button" onClick={() => setConsent(null)} className="inline-flex items-center gap-1 text-muted hover:text-content"><X aria-hidden size={12} /> Masquer le média</button>}
     </div>}
   </figure>;
 }

@@ -52,9 +52,9 @@ export default function NoyauHome() {
         <div className="mt-5 flex flex-wrap gap-2 text-[11px] font-bold"><span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5">{categories.length} espaces</span><span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5">{topics.length} discussion{topics.length > 1 ? "s" : ""}</span><span className="rounded-full border border-emerald-400/20 bg-emerald-400/[0.07] px-3 py-1.5 text-emerald-300">Lecture publique · participation membre</span></div>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="space-y-3">
-        <div className="flex items-center justify-between"><h2 className="text-sm font-black uppercase tracking-[.14em]">Les espaces du Noyau</h2><span className="text-[10px] text-muted">Choisis ta tribune</span></div>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-black uppercase tracking-[.14em]">Les espaces du Noyau</h2><span className="text-[10px] text-muted">Choisis ta tribune</span></div>
         {categories.map((cat) => {
           const list = byCat[cat.id] || [];
           const last = list[0];
@@ -64,7 +64,7 @@ export default function NoyauHome() {
               <div className="flex items-start gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/15 bg-accent/[0.07] text-accent"><Icon className="h-5 w-5" /></div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 font-black"><span>{cat.name}</span><ArrowRight className="h-3.5 w-3.5 text-muted transition group-hover:translate-x-1 group-hover:text-accent" /></div>
+                  <div className="flex items-center gap-2 font-black"><span className="min-w-0 break-words">{cat.name}</span><ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted transition group-hover:translate-x-1 group-hover:text-accent" /></div>
                   {cat.description && <div className="mt-0.5 text-sm text-muted">{forumDescriptionParagraphs(cat.description)[0]}</div>}
                 </div>
                 <div className="flex-shrink-0 text-right text-xs text-muted">{list.length} sujet{list.length > 1 ? "s" : ""}</div>

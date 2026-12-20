@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Calendar, CalendarDays, List } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import MatchRow from "@/components/football/MatchRow";
 import SeasonCalendar from "@/components/football/SeasonCalendar";
@@ -102,6 +102,7 @@ function matchStatsByPlayer(rows) {
 
 export default function CompetitionPage() {
   const { slug } = useParams();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const L = useLabels();
   const [comp, setComp] = useState(undefined);
@@ -511,7 +512,13 @@ export default function CompetitionPage() {
       <CompetitionHeader comp={comp} seasonLabel={seasonLabel} kicker={L("comp.kicker", "Compétitions")} />
       {competitions.length > 1 && (
         <div className="-mt-2 mb-5 flex justify-center">
-          <div className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-line/10 bg-surface2/80 p-1 shadow-[0_12px_30px_-20px_rgba(0,0,0,0.9)] backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <select aria-label="Changer de compétition" value={comp.id} onChange={(event) => {
+            const item = competitions.find(({ id }) => id === event.target.value);
+            if (item) router.push(`${competitionPath(item)}?tab=${tab === "palmares" && !competitionHonours(item) ? "overview" : tab}`);
+          }} className="min-h-11 w-full rounded-xl border border-line/15 bg-surface2 px-3 text-base font-semibold sm:hidden">
+            {competitions.map((item) => <option key={item.id} value={item.id}>{formatCompetitionName(item.header_title?.trim() || item.name)}</option>)}
+          </select>
+          <div className="hidden max-w-full flex-wrap justify-center gap-1 rounded-2xl border border-line/10 bg-surface2/80 p-1 shadow-[0_12px_30px_-20px_rgba(0,0,0,0.9)] backdrop-blur sm:flex">
             {competitions.map((item) => {
               const active = item.id === comp.id;
               return <Link key={item.id} href={`${competitionPath(item)}?tab=${tab === "palmares" && !competitionHonours(item) ? "overview" : tab}`} aria-current={active ? "page" : undefined} className={`group flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-4 ${active ? "bg-accent text-white shadow-[0_5px_18px_-8px_rgba(239,68,68,0.9)]" : "text-muted hover:bg-white/[0.05] hover:text-content"}`}>{item.logo_url && <img src={item.logo_url} className="h-5 w-5 object-contain" alt="" />}<span>{formatCompetitionName(item.header_title?.trim() || item.name)}</span></Link>;
@@ -519,13 +526,14 @@ export default function CompetitionPage() {
           </div>
         </div>
       )}
-      <div className="mb-6 border-b border-line/10">
-        <div className="flex items-center gap-2">
-          <div className="-mx-1 min-w-0 flex-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"><div className="flex w-max gap-1">{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`shrink-0 px-3 py-2 text-sm ${tab === k ? "border-b-2 border-accent font-bold text-content" : "text-muted hover:text-content"}`}>{l}</button>)}</div></div>
-          {tab !== "palmares" && seasons.length > 0 && <select value={seasonLabel} onChange={(e) => { setSeasonLabel(e.target.value); setPhase(null); setRound("all"); }} className="hidden shrink-0 rounded border border-line/10 bg-surface px-2 py-1 text-xs sm:block">{seasons.map((s) => <option key={s.id}>{s.label}</option>)}</select>}
+      <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-line/10 pb-2">
+        <nav aria-label="Sections de la compétition" className="grid w-full min-w-0 grid-cols-3 gap-1 sm:flex sm:w-auto sm:flex-1 sm:flex-wrap">
+          {TABS.map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)} className={`min-h-11 min-w-0 rounded-md border-b-2 px-1 text-xs leading-tight sm:px-2 sm:text-sm ${tab === key ? "border-accent bg-accent/10 font-bold text-content" : "border-transparent text-muted hover:text-content"}`}>{label}</button>)}
+        </nav>
+        <div className="flex w-full min-w-0 items-center gap-2 empty:hidden sm:w-auto">
+          {tab !== "palmares" && seasons.length > 0 && <select aria-label="Saison" value={seasonLabel} onChange={(e) => { setSeasonLabel(e.target.value); setPhase(null); setRound("all"); }} className="min-h-11 min-w-0 flex-1 rounded-xl border border-line/15 bg-surface px-3 text-base sm:text-sm">{seasons.map((s) => <option key={s.id}>{s.label}</option>)}</select>}
           <CompetitionSyncButton competition={comp} season={seasonLabel || null} />
         </div>
-        {tab !== "palmares" && seasons.length > 0 && <select value={seasonLabel} onChange={(e) => { setSeasonLabel(e.target.value); setPhase(null); setRound("all"); }} className="mb-3 mt-2 w-full rounded-xl border border-line/10 bg-surface px-3 py-2 text-sm sm:hidden">{seasons.map((s) => <option key={s.id}>{s.label}</option>)}</select>}
       </div>
 
       {tab !== "palmares" && <SeasonNotice unpublished={unpublishedSeasons} season={activeSeason} matchCount={matches.length} loading={seasonLoading} error={dataError} />}
