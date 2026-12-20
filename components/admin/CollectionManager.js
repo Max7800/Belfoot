@@ -157,7 +157,7 @@ export default function CollectionManager({ collectionKey }) {
             </div> : input;
           })}
           {collectionKey === "news" && <>
-            <ArticleEditorialFields entry={editing} rubrics={rubrics} onChange={(key, value) => setEditing((entry) => setVal(entry, key, value))} />
+            <ArticleEditorialFields entry={editing} rubrics={rubrics} uploadScope={editorialOnly ? "contributions" : "admin"} onChange={(key, value) => setEditing((entry) => setVal(entry, key, value))} />
             <ArticlePreview entry={editing} rubrics={rubrics} />
           </>}
         </div>
