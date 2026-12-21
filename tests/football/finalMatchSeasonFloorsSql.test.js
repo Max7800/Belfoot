@@ -17,9 +17,9 @@ beforeAll(async()=>{
     "create table players(id uuid primary key, source text, external_id text, tracked boolean, active boolean, nationality text, country text);",
     "create table clubs(id uuid primary key);",
     "create table competitions(id uuid primary key,provider text,external_id text,name text,competition_type text,competition_scope text,public_visible boolean default false);",
-    "create table seasons(id uuid primary key,competition_id uuid);",
+    "create table seasons(id uuid primary key,competition_id uuid,label text default '2026');",
     "create table matches(id uuid primary key,competition_id uuid,season_id uuid,status text,source text default 'apifootball',external_id text default gen_random_uuid()::text,home_club_id uuid,away_club_id uuid,home_score integer,away_score integer,ext jsonb not null default '{}',player_stats_synced_at timestamptz,lineups_synced_at timestamptz,events_synced_at timestamptz);",
-    "create table match_player_stats(id uuid primary key default gen_random_uuid(),match_id uuid,competition_id uuid,club_id uuid,player_id uuid,player_external_id text,source text default 'apifootball',identity_superseded_by uuid,minutes integer,starter boolean,goals integer,assists integer,yellow integer,red integer,rating numeric,goals_conceded integer,position text,verified_goal_source text,verified_goals integer,verified_assist_source text,verified_assists integer);",
+    "create table match_player_stats(id uuid primary key default gen_random_uuid(),match_id uuid,competition_id uuid,club_id uuid,player_id uuid,player_external_id text,source text default 'apifootball',identity_superseded_by uuid,minutes integer,starter boolean,goals integer,assists integer,yellow integer,red integer,rating numeric,goals_conceded integer,position text,verified_goal_source text,verified_goals integer,verified_assist_source text,verified_assists integer,synced_at timestamptz default now());",
     "create table match_events(match_id uuid,club_id uuid,player_id uuid,provider_player_id text,provider_assist_id text,source text default 'apifootball',type text,detail text);",
     "create table player_season_stats(id uuid primary key,player_id uuid,club_id uuid,competition_id uuid,season_id uuid,season text,source text default 'apifootball',locked boolean,identity_superseded_by uuid,appearances integer,lineups integer,minutes integer,goals integer,assists integer,yellow integer,red integer,rating numeric);",
     "create index on match_player_stats(player_id,match_id); create index on match_player_stats(match_id,club_id); create index on match_events(match_id);",
@@ -163,4 +163,41 @@ it("étend la file aux sélections avec une vraie feuille et ignore les réponse
   // L'ancien périmètre étranger privé reste limité aux Belges suivis.
   expect(await refresh(foreignMatch)).toBe(0);
   expect(await floor(foreign,abroad)).toBeUndefined();
+});
+
+it("publie seulement des bornes fraîchement vérifiées, garde les imports et ne révèle pas les preuves",async()=>{
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261219095319_public_player_season_stats_cup_sheets.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../../supabase/final_season_publication_proposal.sql",import.meta.url),"utf8"));
+  await db.exec("grant select on players,clubs,competitions,seasons,matches,match_player_stats,match_events,player_season_stats to anon,authenticated");
+  const readPublic=async(id,view="public_reconciled_player_season_imports")=>{
+    await db.exec("set role anon");
+    try {return await rows(`select * from public.${view} where player_id=$1 order by competition_id`,[id]);}
+    finally {await db.exec("reset role");}
+  };
+  expect(await rows("select count(*)::int as n from belfoot_projection.final_player_season_public")).toEqual([{n:0}]);
+  await refresh(second);
+  const projected=(await readPublic(player)).find(r=>r.competition_id===league);
+  expect(projected).toMatchObject({id:baseId,appearances:1,minutes:90,assists:4,goals:1});
+  expect((await readPublic(teammate)).find(r=>r.competition_id===league)).toMatchObject({id:lockedId,appearances:0,minutes:0});
+  expect((await rows("select has_table_privilege('anon','public.final_player_season_floors','select') as ok,has_column_privilege('anon','belfoot_projection.final_player_season_public','proof','select') as proof,has_table_privilege('anon','belfoot_projection.final_player_season_public','insert') as writes"))[0]).toEqual({ok:false,proof:false,writes:false});
+  await db.query("update match_events set provider_player_id='21' where match_id=$1",[second]);
+  expect((await readPublic(player)).find(r=>r.competition_id===league)).toMatchObject({id:baseId,minutes:45,goals:0});
+  await db.query("update match_events set provider_player_id=null where match_id=$1",[second]);
+  expect((await readPublic(player)).find(r=>r.competition_id===league)).toMatchObject({id:baseId,minutes:90,goals:1});
+  // Direct correction without a final-match marker: old cache falls out of the
+  // public result immediately, even though no queue worker has run yet.
+  await db.query("update match_player_stats set minutes=50,goals=0 where match_id=$1 and player_id=$2",[second,player]);
+  expect((await readPublic(player)).find(r=>r.competition_id===league)).toMatchObject({id:baseId,minutes:45,goals:0});
+  await refresh(second);
+  expect((await readPublic(player)).find(r=>r.competition_id===league)).toMatchObject({id:baseId,minutes:50,goals:0});
+  // Replaying the same data does not write another aggregation.
+  expect(await refresh(second)).toBe(0);
+  // A new season row based on sheets is projected for an international player.
+  await refresh(euroMatch);
+  expect((await readPublic(foreign)).find(r=>r.competition_id===europe)).toMatchObject({appearances:1,minutes:90,source:"match-sheets"});
+  // Legacy cup rows remain visible exactly once and keep their original totals.
+  await refresh(foreignMatch);
+  const cups=(await readPublic(player,"public_reconciled_player_season_stats")).filter(r=>r.competition_id===abroad);
+  expect(cups).toHaveLength(1);
+  expect(cups[0]).toMatchObject({appearances:1,minutes:90,goals:2});
 });

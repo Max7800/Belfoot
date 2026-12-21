@@ -11,16 +11,39 @@ const rows = [
 ];
 describe("statistiques des saisons récentes seulement", () => {
   it("à partir de 2026 : 2026-2027 et la saison civile 2026 ; à partir de 2025 : aussi 2025 ; sans filtre : tout", async () => {
-    const db = createFakeSupabase({ player_season_stats: rows });
+    const db = createFakeSupabase({ public_reconciled_player_season_imports: rows });
     expect((await loadPlayerStatsForPlayers(db, ["p1", "p2"], { sinceSeason: 2026 })).map((row) => row.id).sort()).toEqual(["a", "b"]);
     expect((await loadPlayerStatsForPlayers(db, ["p1", "p2"], { sinceSeason: 2025 })).map((row) => row.id).sort()).toEqual(["a", "b", "c", "d"]);
     expect(await loadPlayerStatsForPlayers(db, ["p1", "p2"])).toHaveLength(5);
   });
   it("inclut les feuilles de coupe pour les pages qui les demandent", async () => {
     const cup = { id: "cup", player_id: "p1", season: "2026-2027", minutes: 90 };
-    const db = createFakeSupabase({ player_season_stats: rows, public_player_season_stats: [...rows, cup] });
+    const db = createFakeSupabase({ player_season_stats: rows, public_reconciled_player_season_stats: [...rows, cup] });
     const totals = await loadPlayerStatsForPlayers(db, ["p1"], { sinceSeason: 2026, includeCupSheets: true });
     expect(totals.map(({ id }) => id).sort()).toEqual(["a", "b", "cup"]);
+  });
+  it("repli sur une vue absente ou un timeout, mais pas sur une erreur de droits", async () => {
+    for (const code of ["PGRST205", "42P01", "57014", "42501"]) {
+      const fixture = createFakeSupabase({ public_player_season_stats: rows });
+      const calls = [];
+      const db = { from(name) {
+        calls.push(name);
+        if (name === "public_reconciled_player_season_stats") {
+          const q = { select: () => q, in: () => q, gte: () => q, order: () => q,
+            range: async () => ({ data: null, error: { code } }) };
+          return q;
+        }
+        return fixture.from(name);
+      } };
+      const pending = loadPlayerStatsForPlayers(db, ["p1"], { sinceSeason: 2026, includeCupSheets: true });
+      if (code === "42501") {
+        await expect(pending).rejects.toMatchObject({ code });
+        expect(calls).toEqual(["public_reconciled_player_season_stats"]);
+      } else {
+        expect((await pending).map((row) => row.id).sort()).toEqual(["a", "b"]);
+        expect(calls).toEqual(["public_reconciled_player_season_stats", "public_player_season_stats"]);
+      }
+    }
   });
   it("accueil : saison en cours, lue en même temps que les matchs ; page Belges : en cours et précédente", () => {
     const home = fs.readFileSync("app/HomeClient.js", "utf8");

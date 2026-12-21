@@ -56,7 +56,7 @@ describe("readAll : lecture complète malgré le plafond silencieux", () => {
   it("lecteurs par paquets : toutes les performances et statistiques, même au-delà du plafond", async () => {
     const perfs = rowsOf(2500, (i) => ({ match_id: `m${i % 10}`, player_id: `p${i}` }));
     const stats = rowsOf(1200, (i) => ({ player_id: `p${i % 3}` }));
-    const db = createFakeSupabase({ match_player_stats: perfs, player_season_stats: stats });
+    const db = createFakeSupabase({ match_player_stats: perfs, public_reconciled_player_season_imports: stats });
     expect(await loadMatchStatsForMatches(db, Array.from({ length: 10 }, (_, i) => `m${i}`))).toHaveLength(2500);
     expect(await loadPlayerStatsForPlayers(db, ["p0", "p1", "p2"])).toHaveLength(1200);
   });
