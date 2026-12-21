@@ -167,3 +167,56 @@ result="$(psql -Atc 'select count(*),sum(appearances),sum(minutes),sum(goals) fr
 [[ "$result" == "1|2|155|2" ]] || { echo "Correction perdue pendant calcul : $result"; exit 1; }
 [[ "$(psql -Atc 'select count(*) from public.final_match_season_queue')" == "0" ]] || { echo "File non vidée"; exit 1; }
 echo "File : génération concurrente conservée et double worker évité."
+
+# Le crédit du pilote est réservé avant le calcul et partagé par les
+# instances Vercel concurrentes. Base minimale de test, aucune donnée réelle.
+psql -v ON_ERROR_STOP=1 <<'SQL'
+create schema belfoot_projection;
+alter table public.competitions add column public_visible boolean default true;
+SQL
+psql -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261221095016_bound_final_match_projection_pilot.sql
+psql -v ON_ERROR_STOP=1 <<'SQL'
+insert into belfoot_projection.final_match_season_pilot(id,starts_at,expires_at,remaining_attempts)
+values(1,now(),now()+interval '23 hours',4);
+update matches set events_synced_at='2026-12-20T23:05:00Z' where id='50000000-0000-4000-8000-000000000001';
+SQL
+PGAPPNAME=pilot_reserver psql -v ON_ERROR_STOP=1 -At >"$outdir/reserver" 2>&1 <<'SQL' &
+begin;
+select public.reserve_final_match_season_pilot()->>'status';
+select pg_sleep(2);
+commit;
+SQL
+reserver_pid=$!
+for attempt in {1..30}; do
+  sleeping="$(psql -Atc "select count(*) from pg_stat_activity where application_name='pilot_reserver' and wait_event='PgSleep'")"
+  [[ "$sleeping" -gt 0 ]] && break
+  sleep 0.1
+done
+[[ "${sleeping:-0}" -gt 0 ]] || { cat "$outdir/reserver"; exit 1; }
+[[ "$(psql -Atc "select public.reserve_final_match_season_pilot()->>'status'")" == "busy" ]] || { echo "Deux réservations concurrentes"; exit 1; }
+wait "$reserver_pid" || { cat "$outdir/reserver"; exit 1; }
+[[ "$(psql -Atc 'select remaining_attempts from belfoot_projection.final_match_season_pilot')" == "3" ]] || { echo "Budget concurrent incorrect"; exit 1; }
+ticket="$(psql -Atc 'select reservation from belfoot_projection.final_match_season_pilot')"
+[[ "$(psql -Atc "select public.drain_final_match_season_pilot('$ticket')->>'status'")" == "processed" ]] || { echo "Ticket non traité"; exit 1; }
+[[ "$(psql -Atc "select public.drain_final_match_season_pilot('$ticket')->>'status'")" == "paused" ]] || { echo "Ticket rejoué"; exit 1; }
+echo "Pilote : réserve unique, compteur atomique et ticket consommé."
+
+# Même un timeout du calcul ne restitue pas le crédit déjà réservé.
+psql -v ON_ERROR_STOP=1 <<'SQL'
+update matches set events_synced_at='2026-12-20T23:06:00Z' where id='50000000-0000-4000-8000-000000000001';
+alter function public.refresh_final_match_season_floors(uuid) rename to refresh_final_match_season_floors_test_inner;
+create function public.refresh_final_match_season_floors(target_match_id uuid) returns integer language plpgsql set search_path='' as $$
+begin
+  perform pg_sleep(2);
+  return public.refresh_final_match_season_floors_test_inner(target_match_id);
+end;
+$$;
+SQL
+ticket="$(psql -Atc "select public.reserve_final_match_season_pilot()->>'ticket'")"
+if psql -v ON_ERROR_STOP=1 -c "set statement_timeout='100ms'; select public.drain_final_match_season_pilot('$ticket')" >"$outdir/timeout" 2>&1; then
+  echo "Le calcul aurait dû expirer"; exit 1
+fi
+grep -q 'statement timeout' "$outdir/timeout" || { cat "$outdir/timeout"; exit 1; }
+[[ "$(psql -Atc 'select remaining_attempts from belfoot_projection.final_match_season_pilot')" == "2" ]] || { echo "Le timeout a restitué le crédit"; exit 1; }
+[[ "$(psql -Atc 'select count(*) from public.final_match_season_queue')" == "1" ]] || { echo "Le timeout a perdu la tâche"; exit 1; }
+echo "Pilote : timeout isolé, crédit dépensé et tâche conservée."

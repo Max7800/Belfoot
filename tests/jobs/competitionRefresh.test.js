@@ -458,28 +458,36 @@ describe("cron competition-refresh — passage dédié aux détails (?pass=detai
     ]);
     expect(settingsData().football_match_details_last.startMs).toEqual(expect.any(Number));
   });
-  it("projection activée : un RPC privé dans le passage dédié, jamais dans le principal ni dry-run", async () => {
+  it("pilote activé : réservation privée puis un calcul dans le passage dédié, jamais dans le principal ni dry-run", async () => {
     state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
     settingsData().football_final_match_queue_enabled = true;
+    settingsData().football_final_match_queue_pilot_until = new Date(NOW + 24 * H).toISOString();
     const original = state.db.rpc.bind(state.db);
+    const reserve = vi.fn(() => ({ abortSignal: async () => ({ data: { status: "reserved", ticket: "private", remaining: 3 } }) }));
     const queue = vi.fn(() => ({ abortSignal: async () => ({ data: { status: "processed", changed: 4 } }) }));
-    state.db.rpc = (name, ...args) => name === "drain_final_match_season_queue" ? queue() : original(name, ...args);
+    state.db.rpc = (name, ...args) => name === "reserve_final_match_season_pilot" ? reserve() : name === "drain_final_match_season_pilot" ? queue() : original(name, ...args);
     await tick(true);
     await tick();
     expect(queue).not.toHaveBeenCalled();
+    expect(reserve).not.toHaveBeenCalled();
     const body = await detailsTick();
     expect(queue).toHaveBeenCalledTimes(1);
-    expect(body.projection).toEqual({ status: "processed", changed: 4 });
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(body.projection).toEqual({ status: "processed", changed: 4, remaining: 3 });
     expect(settingsData().football_match_details_last.projection).toEqual(body.projection);
   });
   it("échec de la projection : les détails continuent", async () => {
     state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
     settingsData().football_final_match_queue_enabled = true;
+    settingsData().football_final_match_queue_pilot_until = new Date(NOW + 24 * H).toISOString();
     const original = state.db.rpc.bind(state.db);
-    state.db.rpc = (name, ...args) => name === "drain_final_match_season_queue" ? { abortSignal: async () => { throw new Error("indisponible"); } } : original(name, ...args);
+    state.db.rpc = (name, ...args) => name === "reserve_final_match_season_pilot" ? { abortSignal: async () => { throw new Error("indisponible"); } } : original(name, ...args);
     const body = await detailsTick();
     expect(body).toMatchObject({ ok: true, failed: 0, projection: { status: "error" } });
     expect(detailRuns()).toEqual([["football.lineups", "c-144"], ["football.events", "c-144"]]);
+    const next = await detailsTick();
+    expect(next.projection).toBeUndefined();
+    expect(settingsData().football_match_details_last.projectionPilot.status).toBe("error");
   });
   it("jusqu'à 12 lots par passage dédié (6 au passage principal)", async () => {
     state.detailResults["football.lineups"] = { complete: false, detail: "1 match(s) restant(s)" };

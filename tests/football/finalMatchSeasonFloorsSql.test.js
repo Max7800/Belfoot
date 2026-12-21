@@ -202,3 +202,43 @@ it("publie seulement des bornes fraîchement vérifiées, garde les imports et n
   expect(cups).toHaveLength(1);
   expect(cups[0]).toMatchObject({appearances:1,minutes:90,goals:2});
 });
+
+it("pilote fermé par défaut, quatre réservations maximum, ticket privé et non rejouable",async()=>{
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221095016_bound_final_match_projection_pilot.sql",import.meta.url),"utf8"));
+  const reserve=async()=>(await rows("select public.reserve_final_match_season_pilot() as r"))[0].r;
+  const drain=async(ticket)=>(await rows("select public.drain_final_match_season_pilot($1) as r",[ticket]))[0].r;
+  await db.exec("delete from public.final_match_season_queue");
+  expect(await reserve()).toEqual({status:"paused"});
+  await db.query("update matches set events_synced_at='2026-12-21T01:00:00Z' where id=$1",[other]);
+  expect(await rows("select * from public.final_match_season_queue")).toEqual([]);
+  expect((await rows("select has_table_privilege('anon','belfoot_projection.final_match_season_pilot','select') as ok,has_function_privilege('anon','public.reserve_final_match_season_pilot()','execute') as reserve,has_function_privilege('authenticated','public.drain_final_match_season_pilot(uuid)','execute') as drain"))[0]).toEqual({ok:false,reserve:false,drain:false});
+  await db.exec("insert into belfoot_projection.final_match_season_pilot(id,starts_at,expires_at,remaining_attempts) values(1,clock_timestamp(),clock_timestamp()+interval '23 hours',4)");
+  expect(await reserve()).toEqual({status:"empty"});
+  expect((await rows("select remaining_attempts from belfoot_projection.final_match_season_pilot"))[0]).toEqual({remaining_attempts:4});
+  for(let i=0;i<4;i++){
+    await db.query("update matches set events_synced_at=clock_timestamp() where id=$1",[other]);
+    await db.exec("set role service_role");
+    let ticket;
+    try {
+      ticket=await reserve();
+      expect(ticket).toMatchObject({status:"reserved",remaining:3-i});
+      if(i<3) expect(await reserve()).toEqual({status:"busy"});
+      expect(await drain(ticket.ticket)).toMatchObject({status:"processed"});
+      expect(await drain(ticket.ticket)).toEqual({status:"paused"});
+    } finally {await db.exec("reset role");}
+  }
+  expect(await reserve()).toEqual({status:"paused"});
+  await db.query("update matches set events_synced_at=clock_timestamp() where id=$1",[other]);
+  expect(await rows("select * from public.final_match_season_queue")).toEqual([]);
+  // Un ticket abandonné (ex. timeout) reste comptabilisé. L'expiration ferme
+  // également le producteur ; aucune ancienne tâche n'est lancée.
+  await db.exec("update belfoot_projection.final_match_season_pilot set remaining_attempts=1");
+  await db.query("update matches set events_synced_at=clock_timestamp() where id=$1",[other]);
+  const ticket=await reserve();
+  expect(ticket).toMatchObject({status:"reserved",remaining:0});
+  await db.exec("update belfoot_projection.final_match_season_pilot set starts_at=clock_timestamp()-interval '2 hours',expires_at=clock_timestamp()-interval '1 hour'");
+  expect(await reserve()).toEqual({status:"paused"});
+  expect(await drain(ticket.ticket)).toEqual({status:"paused"});
+  expect((await rows("select remaining_attempts from belfoot_projection.final_match_season_pilot"))[0]).toEqual({remaining_attempts:0});
+  expect(await rows("select match_id from public.final_match_season_queue")).toEqual([{match_id:other}]);
+});
