@@ -40,7 +40,7 @@ beforeAll(async()=>{
   await db.query("insert into player_season_stats(id,player_id,club_id,competition_id,season_id,season,locked,appearances,lineups,minutes,goals,assists,yellow,red,rating) values($1,$2,$3,$4,$5,'2026',false,1,1,45,0,4,0,0,6),($6,$7,$3,$4,$5,'2026',true,0,0,0,0,0,0,0,null)",[baseId,player,home,league,season,lockedId,teammate]);
   await db.query("insert into match_events(match_id,club_id,player_id,type,detail) values($1,$2,$3,'goal','Normal Goal')",[second,home,player]);
   await db.exec(await readFile(new URL("../../supabase/migrations/20261220230545_final_match_season_floors_shadow.sql",import.meta.url),"utf8"));
-  await db.exec(await readFile(new URL("../../supabase/final_match_season_floors_proposal.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221002639_optimize_final_match_season_floors.sql",import.meta.url),"utf8"));
 });
 afterAll(async()=>{await db?.close();});
 

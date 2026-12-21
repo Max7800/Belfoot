@@ -1,3 +1,4 @@
+set local lock_timeout = '3s';
 -- Optimisation du pilote Westerlo-Gand, à appliquer après validation CI.
 -- Ne crée aucune table, ne modifie aucun agrégat source et ne réactive pas le trigger.
 create or replace function public.refresh_final_match_season_floors(target_match_id uuid)
