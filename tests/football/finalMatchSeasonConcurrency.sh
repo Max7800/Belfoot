@@ -83,7 +83,7 @@ echo "Projection : deux fins de match concurrentes et rejeu vérifiés."
 
 # Test de contention de la file : on bloque volontairement le verrou de
 # campagne, puis une nouvelle version de la feuille réinitialise le report.
-psql -v ON_ERROR_STOP=1 -1 -f supabase/final_match_season_queue_proposal.sql
+psql -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261221004241_final_match_season_queue_shadow.sql
 psql -v ON_ERROR_STOP=1 <<'SQL'
 alter table public.matches enable trigger final_match_season_floor;
 update matches set events_synced_at='2026-12-20T23:00:00Z' where id='50000000-0000-4000-8000-000000000001';

@@ -1,3 +1,4 @@
+set local lock_timeout = '3s';
 -- Proposition : isoler le recalcul statistique des transactions de résultat.
 -- Ne pas activer le trigger ni le consommateur avant validation de la file.
 create table public.final_match_season_queue (

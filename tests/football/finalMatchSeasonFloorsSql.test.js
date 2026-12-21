@@ -99,7 +99,7 @@ it("aucun accès client aux projections/RPC, service rôle autorisé",async()=>{
 });
 
 it("file privée : coalesce les marqueurs successifs sans recalcul dans la transaction du résultat",async()=>{
-  await db.exec(await readFile(new URL("../../supabase/final_match_season_queue_proposal.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221004241_final_match_season_queue_shadow.sql",import.meta.url),"utf8"));
   expect((await rows("select tgenabled from pg_trigger where tgname='final_match_season_floor'"))[0].tgenabled).toBe("D");
   await db.exec("alter table matches enable trigger final_match_season_floor");
   await db.query("update matches set status='finished',player_stats_synced_at='2026-12-20T23:00:00Z' where id=$1",[other]);
