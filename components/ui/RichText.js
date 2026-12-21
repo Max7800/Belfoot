@@ -32,7 +32,7 @@ export default function RichText({ value, onChange, uploadScope = "admin", edito
     content: value || "",
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
     editorProps: {
-      attributes: { class: "rich min-h-[160px] focus:outline-none", role: "textbox", "aria-multiline": "true", "aria-label": "Corps de l’article" },
+      attributes: { class: `rich${editorial ? " article-editor" : ""} min-h-[160px] focus:outline-none`, role: "textbox", "aria-multiline": "true", "aria-label": "Corps de l’article" },
       handlePaste(view, event, slice) {
         if (!editorial) return false;
         let nativeTable = false;

@@ -7,7 +7,7 @@ export default function ArticleShare({ title, url }) {
   const [feedback, setFeedback] = useState("");
   const x = `https://twitter.com/intent/tweet?${new URLSearchParams({ text: title, url })}`;
   const facebook = `https://www.facebook.com/sharer/sharer.php?${new URLSearchParams({ u: url })}`;
-  const style = "inline-flex items-center gap-1.5 rounded-lg border border-line/20 px-2.5 py-1.5 font-bold text-content hover:border-accent/50";
+  const style = "inline-flex items-center gap-1.5 rounded-lg border border-line/20 px-2.5 py-1.5 font-bold text-content hover:border-line/40 hover:bg-surface";
 
   async function copyLink() {
     try {
