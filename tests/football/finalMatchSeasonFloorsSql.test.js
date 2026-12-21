@@ -167,7 +167,7 @@ it("étend la file aux sélections avec une vraie feuille et ignore les réponse
 
 it("publie seulement des bornes fraîchement vérifiées, garde les imports et ne révèle pas les preuves",async()=>{
   await db.exec(await readFile(new URL("../../supabase/migrations/20261219095319_public_player_season_stats_cup_sheets.sql",import.meta.url),"utf8"));
-  await db.exec(await readFile(new URL("../../supabase/final_season_publication_proposal.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221083742_publish_verified_final_season_projections.sql",import.meta.url),"utf8"));
   await db.exec("grant select on players,clubs,competitions,seasons,matches,match_player_stats,match_events,player_season_stats to anon,authenticated");
   const readPublic=async(id,view="public_reconciled_player_season_imports")=>{
     await db.exec("set role anon");

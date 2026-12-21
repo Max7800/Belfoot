@@ -35,11 +35,15 @@ create or replace function belfoot_projection.final_season_projection_proof(
     ) as data
     from (
       select * from public.match_player_stats
-      where player_id=target_player and competition_id=target_competition offset 0
+      where player_id=target_player and competition_id=target_competition
+        and source='apifootball' and identity_superseded_by is null offset 0
     ) r join public.matches m on m.id=r.match_id
     where m.competition_id=target_competition and m.season_id=target_season
       and m.status='finished' and m.player_stats_synced_at is not null
-      and exists(select 1 from scope)
+      and m.source='apifootball' and m.external_id is not null
+      and coalesce(m.ext->>'status_short','') not in ('WO','AWD')
+      and r.club_id in (m.home_club_id,m.away_club_id)
+      and exists(select 1 from scope where player_external=nullif(r.player_external_id,''))
   ), events as (
     select jsonb_build_array(e.match_id,e.club_id,e.player_id,e.provider_player_id,e.provider_assist_id,e.source,e.type,e.detail) as data
     from public.match_events e
