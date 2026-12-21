@@ -9,7 +9,7 @@ import { absoluteUrl } from "@/lib/siteUrl";
 export const revalidate = 300;
 export const metadata = { alternates: { canonical: "/" } };
 
-const NEWS_COLUMNS = "id,slug,title,excerpt,category,cover_url,published_at,created_at,rubric:data->>rubric,contentType:data->>contentType,homeFocal:data->homeFocal,homeCoverFit:data->>homeCoverFit";
+const NEWS_COLUMNS = "id,slug,title,excerpt,category,cover_url,published_at,created_at,rubric:data->>rubric,contentType:data->>contentType";
 const publicNews = () => supabase.from("entries").select(NEWS_COLUMNS)
   .eq("collection", "news").eq("published", true).is("deleted_at", null);
 
@@ -28,7 +28,7 @@ async function readHomeNews(settingsPromise) {
     selectedRows = selected || [];
   }
   const entries = [...rows, ...selectedRows].sort(compareNewsPublication)
-    .map(({ rubric, contentType, homeFocal, homeCoverFit, ...entry }) => ({ ...entry, data: { rubric, contentType, homeFocal, homeCoverFit } }));
+    .map(({ rubric, contentType, ...entry }) => ({ ...entry, data: { rubric, contentType } }));
   const sorted = entries.filter(({ id }) => recentIds.has(id) || id === settings.featuredId);
   // Ne sérialise que les articles affichables sur l’accueil.
   const filters = [null, ...settings.tabs.map(({ filter }) => filter)];

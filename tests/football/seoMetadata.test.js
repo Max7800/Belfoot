@@ -144,7 +144,8 @@ describe("articles, partage et données structurées", () => {
     expect(url).toBe(absoluteUrl("/actus/%C3%A9dition%20%231"));
     expect(metadata.alternates.canonical).toBe(url);
     expect(metadata.openGraph).toMatchObject({ type: "article", url, title: "Le Fil Belfoot SEO", publishedTime: "2026-12-17T17:37:00.000Z" });
-    expect(metadata.twitter).toMatchObject({ card: "summary_large_image", images: [absoluteUrl(`/api/article-share/%C3%A9dition%20%231/${Date.parse(entry.updated_at)}`)] });
+    expect(metadata.twitter).toMatchObject({ card: "summary_large_image", images: [{ url: absoluteUrl(`/api/article-share/%C3%A9dition%20%231/v2-${Date.parse(entry.updated_at)}.jpg`), width: 1200, height: 630, alt: entry.title, type: "image/jpeg" }] });
+    expect(metadata.openGraph.images).toEqual(metadata.twitter.images);
     expect(structured).toMatchObject({ "@type": "NewsArticle", mainEntityOfPage: url, headline: entry.title, datePublished: "2026-12-17T17:37:00.000Z", dateModified: "2026-12-17T17:42:00.000Z", publisher: { name: "Belfoot" } });
     expect(structured).not.toHaveProperty("author");
   });

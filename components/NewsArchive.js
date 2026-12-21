@@ -28,7 +28,7 @@ export default function NewsArchive({ entries, settings, rubricId, tag, page, un
     {(rubricId || tag) && <Link href="/actus" className="mb-2 inline-flex items-center gap-1 text-sm font-bold text-muted hover:text-content"><ArrowLeft aria-hidden size={14} /> Toutes les actus</Link>}
     <h1 id="archive-title" className="mb-4 text-3xl font-black">{rubric?.label || (tag ? titleTag || tag : "Actualités")}</h1>
     {rubric?.description && <p className="mb-5 max-w-3xl text-muted">{rubric.description}</p>}
-    {rubricCover && <img src={rubricCover} alt="" decoding="async" className="mb-6 aspect-[5/2] w-full max-w-3xl rounded-xl object-contain" />}
+    {rubricCover && <img src={rubricCover} alt="" decoding="async" className="editorial-natural-cover mb-6 w-full max-w-3xl rounded-xl" />}
     {!rubricId && !tag && <nav aria-label="Rubriques rédactionnelles" className="mb-5 flex flex-wrap gap-2">
       {settings.rubrics.map(({ id, label }) => <Link key={id} href={newsArchivePath("rubrique", id)} prefetch={false} className="rounded-full border border-line/15 px-3 py-1 text-sm font-bold text-muted hover:border-accent/40 hover:text-content">{label}</Link>)}
     </nav>}
@@ -43,7 +43,7 @@ export default function NewsArchive({ entries, settings, rubricId, tag, page, un
         const cover = safeImageUrl(entry.cover_url) || safeImageUrl(series?.coverUrl);
         return <article key={entry.id} className="min-w-0 overflow-hidden rounded-xl border border-line/10 bg-surface transition hover:border-accent/40 focus-within:border-accent/60">
           <Link href={articlePath(entry.slug)} prefetch={false} className="flex h-full flex-col focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-accent">
-            {cover && <img src={cover} alt="" loading="lazy" decoding="async" className="aspect-[5/2] w-full border-b border-line/10 bg-bg object-contain" />}
+            {cover && <img src={cover} alt="" loading="lazy" decoding="async" className="editorial-natural-cover w-full shrink-0 border-b border-line/10 bg-bg" />}
             <div className={cover ? "p-4" : "flex flex-1 flex-col justify-center border-l-2 border-accent/35 p-4 sm:p-5"}>
               <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted">
                 <span className="font-bold text-accent">{series?.label || entry.category || type.label}</span>

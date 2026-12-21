@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { ImageResponse } from "next/og";
 import { createElement as h } from "react";
 import { getEntry } from "@/lib/entries";
-import { shareImageSource, shareImagePath, SHARE_WIDTH, SHARE_HEIGHT } from "@/lib/articleShareImage";
+import { shareImageSource, shareImagePath, SHARE_WIDTH, SHARE_HEIGHT, SHARE_SAFE_HEIGHT, SHARE_BACKGROUND } from "@/lib/articleShareImage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,32 +31,43 @@ async function imageBytes(source) {
 
 export async function GET(_request, { params }) {
   const { slug, version } = await params;
-  if (!slug || slug.length > 240 || !/^\d{1,15}$/.test(version)) return new Response(null, { status: 404 });
+  if (!slug || slug.length > 240 || !/^(?:\d{1,15}|v\d{1,2}-\d{1,15}\.jpg)$/.test(version)) return new Response(null, { status: 404 });
   const entry = await getEntry("news", slug);
   if (!entry?.published) return new Response(null, { status: 404 });
   const expected = shareImagePath(entry).split("/").at(-1);
   if (version !== expected) return new Response(null, { status: 307, headers: { Location: shareImagePath(entry), "Cache-Control": "no-store" } });
   const headers = { "Cache-Control": CACHE };
-  const sources = [entry.data?.shareImageUrl, entry.cover_url].map((value) => shareImageSource(value)).filter(Boolean);
+  const sources = [entry.data?.shareImageUrl, entry.cover_url].flatMap((value, index) => {
+    const source = shareImageSource(value);
+    return source ? [{ ...source, dedicated: index === 0 }] : [];
+  });
   const tried = new Set();
   for (const source of sources) {
     const key = source.local || source.remote;
     if (tried.has(key)) continue;
     tried.add(key);
     try {
-      const image = await sharp(await imageBytes(source), { limitInputPixels: 24_000_000, animated: false })
-        .rotate().resize(SHARE_WIDTH, SHARE_HEIGHT, { fit: "contain", background: "#10151d" })
-        .flatten({ background: "#10151d" }).jpeg({ quality: 90 }).toBuffer();
+      const contentHeight = source.dedicated ? SHARE_HEIGHT : SHARE_SAFE_HEIGHT;
+      const pipeline = sharp(await imageBytes(source), { limitInputPixels: 24_000_000, animated: false })
+        .rotate().resize(SHARE_WIDTH, contentHeight, { fit: "contain", background: SHARE_BACKGROUND });
+      const verticalPadding = (SHARE_HEIGHT - contentHeight) / 2;
+      if (verticalPadding) pipeline.extend({ top: verticalPadding, bottom: verticalPadding, background: SHARE_BACKGROUND });
+      const image = await pipeline.flatten({ background: SHARE_BACKGROUND }).jpeg({ quality: 90 }).toBuffer();
       return new Response(image, { headers: { ...headers, "Content-Type": "image/jpeg" } });
     } catch { /* une illustration défectueuse ne doit pas casser la carte */ }
   }
   // Repli sans lecture d'un site externe et sans exposer de brouillon.
   const title = String(entry.title || "Belfoot");
   const headline = title.length > 220 ? `${title.slice(0, 217)}…` : title;
-  return new ImageResponse(h("div", { style: { width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", background: "#10151d", color: "#f5f2eb", padding: 70 } },
+  const fallback = new ImageResponse(h("div", { style: { width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", background: "#10151d", color: "#f5f2eb", padding: 70 } },
     h("div", { style: { display: "flex", alignItems: "center", fontSize: 28, fontWeight: 700, marginBottom: 32 } },
       h("div", { style: { width: 10, height: 32, background: "#f5ca45", marginRight: 7 } }),
       h("div", { style: { width: 10, height: 32, background: "#e30613", marginRight: 18 } }), "BELFOOT"),
     h("div", { style: { display: "flex", fontSize: headline.length > 140 ? 42 : headline.length > 85 ? 54 : 67, fontWeight: 700, lineHeight: 1.14, overflowWrap: "break-word" } }, headline)),
-  { width: SHARE_WIDTH, height: SHARE_HEIGHT, headers: sources.length ? { "Cache-Control": "public, max-age=60, s-maxage=300" } : headers });
+  { width: SHARE_WIDTH, height: SHARE_HEIGHT });
+  const image = await sharp(Buffer.from(await fallback.arrayBuffer())).jpeg({ quality: 90 }).toBuffer();
+  return new Response(image, { headers: {
+    ...(sources.length ? { "Cache-Control": "public, max-age=60, s-maxage=300" } : headers),
+    "Content-Type": "image/jpeg",
+  } });
 }

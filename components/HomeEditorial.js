@@ -86,7 +86,7 @@ function NewsCarousel({ entries, settings, fallback }) {
         onClickCapture={(event) => { if (Date.now() - swipeAt.current < 400) event.preventDefault(); }}>
         <Link href={articlePath(lead.slug)} prefetch={false} className="group block focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-amber-300">
           {slides.map((slide, position) => <div key={slide.id} hidden={position !== index}>
-            <HomeCarouselCover src={slide.cover_url} focal={slide.data?.homeFocal} fit={slide.data?.homeCoverFit} priority={tab.id === "all" && position === 0} />
+            <HomeCarouselCover src={slide.cover_url} priority={tab.id === "all" && position === 0} />
           </div>)}
           <div className="flex h-[164px] flex-col px-3 pb-2 pt-3 sm:h-[140px] sm:px-4">
             <p className="h-4 shrink-0 truncate text-[11px] font-black uppercase tracking-wider text-amber-300">{newsRubric(lead, settings.rubrics)?.label || lead.category}</p>
@@ -121,7 +121,7 @@ export function HomeDossier({ entry, settings }) {
     <h2 id="home-dossier" className="mb-2.5 text-lg font-black tracking-tight">Dossier</h2>
     <Link href={articlePath(entry.slug)} prefetch={false}
       className="group block overflow-hidden rounded-2xl border border-amber-500/25 bg-surface transition hover:border-amber-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
-      {cover && <img src={cover} loading="lazy" decoding="async" alt="" className="aspect-[5/2] w-full bg-black/10 object-contain" />}
+      {cover && <img src={cover} loading="lazy" decoding="async" alt="" className="editorial-natural-cover w-full bg-black/10" />}
       <div className="p-3 sm:p-4">
         {rubric && <p className="text-[11px] font-bold text-muted">{rubric.label}</p>}
         <h3 className="mt-0.5 text-base font-black leading-snug">{entry.title}</h3>
