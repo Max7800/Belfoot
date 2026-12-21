@@ -5,6 +5,7 @@ import { JOB_CATALOG } from "@/lib/jobCatalog";
 import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, refreshTargets, refreshPriority, liveResultsFirst, statsDeferralStreak } from "@/lib/competitionRefresh";
 import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
+import { drainFinalMatchQueue } from "@/lib/finalMatchQueue";
 import { readAll } from "@/lib/readAll";
 import { confirmedCompletedSquadCycle, EUROPEAN_MAIN_SWEEP_INTERVAL_MS, europeanCorrectedClubs, europeanResultSnapshot, optimizeEuropeanDetails } from "@/modules/football/europeDetailScope";
 
@@ -434,6 +435,13 @@ export async function GET(request) {
 
     // ── Détails après match (après les statistiques, qui gardent leur priorité) ──
     const details = [];
+    // Le passage dédié a sa propre enveloppe : une seule projection en attente,
+    // avant les lots qui pourraient la priver durablement de temps. Aucun appel
+    // en mode normal/dry-run, pas de nouveau cron, et activation explicite.
+    const projection = detailsOnly ? await drainFinalMatchQueue(db, {
+      enabled: settings?.data?.football_final_match_queue_enabled === true,
+      deadline: startedAt + DEDICATED_DETAIL_START_BEFORE_MS,
+    }) : null;
     // Durées par lot (ms) : 2 lots en 52 s au premier passage dédié (28/10/2026),
     // trace pour savoir où part le temps (compositions, faits, préparation).
     const detailTimings = [];
@@ -491,7 +499,7 @@ export async function GET(request) {
     if (detailsOnly) {
       // Trace lisible sans l'historique des jobs ; le passage principal s'y fie
       // pour laisser les détails au passage dédié.
-      const last = { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, steps: details.length, failed: details.filter((item) => !item.ok).length, startMs: detailsStartMs, timings: detailTimings };
+      const last = { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, steps: details.length, failed: details.filter((item) => !item.ok).length, startMs: detailsStartMs, timings: detailTimings, ...(projection ? { projection } : {}) };
       await updateSiteSettings(db, { football_match_details_last: last });
       return Response.json({ ok: details.length === 0 || details.some((item) => item.ok), pass: "details", ...last, details }, { status: details.length === 0 || details.some((item) => item.ok) ? 200 : 500 });
     }

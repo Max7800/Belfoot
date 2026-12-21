@@ -97,3 +97,44 @@ it("aucun accès client aux projections/RPC, service rôle autorisé",async()=>{
   await db.exec("set role service_role");
   try { expect(await refresh(foreignMatch)).toBe(0); } finally { await db.exec("reset role"); }
 });
+
+it("file privée : coalesce les marqueurs successifs sans recalcul dans la transaction du résultat",async()=>{
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221004241_final_match_season_queue_shadow.sql",import.meta.url),"utf8"));
+  expect((await rows("select tgenabled from pg_trigger where tgname='final_match_season_floor'"))[0].tgenabled).toBe("D");
+  await db.exec("alter table matches enable trigger final_match_season_floor");
+  await db.query("update matches set status='finished',player_stats_synced_at='2026-12-20T23:00:00Z' where id=$1",[other]);
+  const firstVersion=(await rows("select version from public.final_match_season_queue where match_id=$1",[other]))[0].version;
+  await db.query("update matches set events_synced_at='2026-12-20T23:01:00Z' where id=$1",[other]);
+  const queue=await rows("select * from public.final_match_season_queue");
+  expect(queue).toHaveLength(1);
+  expect(queue[0].version).not.toBe(firstVersion);
+  expect(await floor(unrelated)).toBeUndefined();
+  expect((await rows("select public.drain_final_match_season_queue() as result"))[0].result).toMatchObject({status:"processed",changed:1,match_id:other});
+  expect(await floor(unrelated)).toMatchObject({appearances:1,minutes:90});
+  expect(await rows("select * from public.final_match_season_queue")).toEqual([]);
+  expect((await rows("select public.drain_final_match_season_queue() as result"))[0].result).toEqual({status:"empty"});
+});
+
+it("échec du calcul isolé : résultat conservé, retry borné, aucun appel fournisseur",async()=>{
+  await db.query("update matches set status='finished',player_stats_synced_at='2026-12-20T23:02:00Z' where id=$1",[second]);
+  await db.exec("alter table public.final_player_season_floors add constraint test_projection_failure check(minutes=0) not valid");
+  try {
+    expect((await rows("select public.drain_final_match_season_queue() as result"))[0].result).toMatchObject({status:"retry",error:"23514"});
+    expect((await rows("select status,player_stats_synced_at is not null as synced from matches where id=$1",[second]))[0]).toEqual({status:"finished",synced:true});
+    const pending=(await rows("select attempts,last_error,next_attempt_at>clock_timestamp() as deferred from public.final_match_season_queue where match_id=$1",[second]))[0];
+    expect(pending).toEqual({attempts:1,last_error:"23514",deferred:true});
+    expect(await floor(player)).toBeUndefined();
+    expect((await rows("select public.drain_final_match_season_queue() as result"))[0].result).toEqual({status:"empty"});
+  } finally { await db.exec("alter table public.final_player_season_floors drop constraint test_projection_failure"); }
+  await db.query("update public.final_match_season_queue set next_attempt_at=clock_timestamp() where match_id=$1",[second]);
+  expect((await rows("select public.drain_final_match_season_queue() as result"))[0].result).toMatchObject({status:"processed",changed:1});
+  expect(await floor(player)).toMatchObject({appearances:1,goals:1,minutes:90});
+});
+
+it("file et worker réservés au service",async()=>{
+  expect((await rows("select has_table_privilege('authenticated','public.final_match_season_queue','select') as ok"))[0].ok).toBe(false);
+  expect((await rows("select has_function_privilege('anon','public.drain_final_match_season_queue()','execute') as ok"))[0].ok).toBe(false);
+  await db.exec("set role service_role");
+  try { expect((await rows("select public.drain_final_match_season_queue() as result"))[0].result).toEqual({status:"empty"}); }
+  finally { await db.exec("reset role"); }
+});

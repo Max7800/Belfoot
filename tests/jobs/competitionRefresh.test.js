@@ -458,6 +458,29 @@ describe("cron competition-refresh — passage dédié aux détails (?pass=detai
     ]);
     expect(settingsData().football_match_details_last.startMs).toEqual(expect.any(Number));
   });
+  it("projection activée : un RPC privé dans le passage dédié, jamais dans le principal ni dry-run", async () => {
+    state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
+    settingsData().football_final_match_queue_enabled = true;
+    const original = state.db.rpc.bind(state.db);
+    const queue = vi.fn(() => ({ abortSignal: async () => ({ data: { status: "processed", changed: 4 } }) }));
+    state.db.rpc = (name, ...args) => name === "drain_final_match_season_queue" ? queue() : original(name, ...args);
+    await tick(true);
+    await tick();
+    expect(queue).not.toHaveBeenCalled();
+    const body = await detailsTick();
+    expect(queue).toHaveBeenCalledTimes(1);
+    expect(body.projection).toEqual({ status: "processed", changed: 4 });
+    expect(settingsData().football_match_details_last.projection).toEqual(body.projection);
+  });
+  it("échec de la projection : les détails continuent", async () => {
+    state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
+    settingsData().football_final_match_queue_enabled = true;
+    const original = state.db.rpc.bind(state.db);
+    state.db.rpc = (name, ...args) => name === "drain_final_match_season_queue" ? { abortSignal: async () => { throw new Error("indisponible"); } } : original(name, ...args);
+    const body = await detailsTick();
+    expect(body).toMatchObject({ ok: true, failed: 0, projection: { status: "error" } });
+    expect(detailRuns()).toEqual([["football.lineups", "c-144"], ["football.events", "c-144"]]);
+  });
   it("jusqu'à 12 lots par passage dédié (6 au passage principal)", async () => {
     state.detailResults["football.lineups"] = { complete: false, detail: "1 match(s) restant(s)" };
     state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
