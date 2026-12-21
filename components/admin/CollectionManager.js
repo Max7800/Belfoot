@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { getCollection } from "@/config/collections";
-import { listEntries, saveEntry, saveNewsEntryChecked, deleteEntry, reorderEntries } from "@/lib/entries";
+import { listEntries, saveEntry, saveNewsEntryChecked, unpublishNewsEntryChecked, deleteEntry, reorderEntries } from "@/lib/entries";
 import { slugify } from "@/lib/slugify";
 import { newsPublishedAt } from "@/lib/newsEditorial";
 import FieldInput from "./FieldInput";
@@ -33,6 +33,8 @@ export default function CollectionManager({ collectionKey }) {
   const [saveError, setSaveError] = useState("");
   const [draftsOnly, setDraftsOnly] = useState(false);
   const [draftSaved, setDraftSaved] = useState(false);
+  const [offlineSaved, setOfflineSaved] = useState(false);
+  const [unpublishing, setUnpublishing] = useState(null);
   const [editorial, setEditorial] = useState(undefined);
   const rubrics = editorialSettings(editorial).rubrics;
   const news = collectionKey === "news";
@@ -63,19 +65,23 @@ export default function CollectionManager({ collectionKey }) {
     }
   };
 
-  async function refreshHome() {
-    const refreshed = await revalidateHomeNews(session?.access_token).catch(() => false);
-    if (!refreshed) alert("Le rafraîchissement de l’accueil a échoué. Le cache se mettra à jour automatiquement.");
+  async function refreshHome(slug, previousSlug) {
+    const refreshed = await revalidateHomeNews(session?.access_token, slug, previousSlug).catch(() => false);
+    if (!refreshed) alert("Modification enregistrée, mais le rafraîchissement des caches éditoriaux a échoué. Ils se mettront à jour automatiquement.");
   }
 
   function openEditor(entry) {
     setStatus("idle");
     setSaveError("");
     setDraftSaved(false);
+    setOfflineSaved(false);
     setEditing(entry);
   }
 
   async function save(publish = editing.published) {
+    if (news && wasPublished && !publish) {
+      if (!isAdmin || !confirm("Enregistrer les modifications et mettre l’article hors ligne ? Il redeviendra un brouillon ; la date sera définie à la nouvelle publication.")) return;
+    }
     setSaveError("");
     setStatus("saving");
     let row = { ...editing, ...(news ? { published: Boolean(publish) } : {}) };
@@ -88,6 +94,7 @@ export default function CollectionManager({ collectionKey }) {
       }
     }
     try {
+      if (news && wasPublished && !row.published) row.published_at = null;
       if (news && row.published) {
         if (!row.title?.trim() || !row.slug?.trim()) throw new Error("Renseigne un titre et une adresse pour publier l’article.");
         if (!wasPublished) row.published_at = newsPublishedAt(row.published_at);
@@ -95,8 +102,9 @@ export default function CollectionManager({ collectionKey }) {
       const saved = await (news ? saveNewsEntryChecked(row) : saveEntry(row));
       setItems((current) => current.some(({ id }) => id === saved.id)
         ? current.map((item) => item.id === saved.id ? saved : item) : [saved, ...current]);
-      if (news && (saved.published || wasPublished)) await refreshHome();
-      setDraftSaved(news && !saved.published);
+      if (news && (saved.published || wasPublished)) await refreshHome(saved.slug, items.find(({ id }) => id === saved.id)?.slug);
+      setOfflineSaved(news && wasPublished && !saved.published);
+      setDraftSaved(news && !wasPublished && !saved.published);
       setStatus("saved");
       setEditing(null);
       load();
@@ -105,23 +113,39 @@ export default function CollectionManager({ collectionKey }) {
       setSaveError(e.message || "Enregistrement impossible.");
     }
   }
+  async function unpublish(it) {
+    if (!isAdmin || !news || unpublishing || !confirm("Mettre cet article hors ligne ? Son contenu, ses médias et son adresse sont conservés. Une nouvelle date sera définie à la republication.")) return;
+    setUnpublishing(it.id);
+    setSaveError("");
+    setDraftSaved(false);
+    setOfflineSaved(false);
+    try {
+      const saved = await unpublishNewsEntryChecked(it);
+      setItems((current) => current.map((item) => item.id === saved.id ? saved : item));
+      setOfflineSaved(true);
+      await refreshHome(it.slug);
+    } catch (e) {
+      setSaveError(e.message || "La mise hors ligne a échoué.");
+    } finally { setUnpublishing(null); }
+  }
   async function remove(it) {
     if (!confirm("Supprimer cette entrée ?")) return;
     await deleteEntry(it.id);
-    if (collectionKey === "news" && it.published) await refreshHome();
+    if (collectionKey === "news" && it.published) await refreshHome(it.slug);
     load();
   }
 
   const Row = ({ it }) => (
-    <div className="flex items-center gap-3 p-3">
+    <div className="flex flex-wrap items-center gap-3 p-3">
       {col.ordered && <span className="cursor-move select-none text-muted" title="Glisser pour réordonner">⠿</span>}
       {it.cover_url && <img src={it.cover_url} alt="" className="h-10 w-14 rounded object-cover" />}
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold">{it.title || "(sans titre)"}</div>
         <div className="text-xs text-muted">{it.published ? "Publié" : "Brouillon"}{it.category ? ` · ${it.category}` : ""}</div>
       </div>
-      {(!editorialOnly || (!it.published && (role === "reviewer" || it.created_by === session?.user?.id))) && <button onClick={() => openEditor({ ...it, images: it.images || [], data: it.data || {}, seo: it.seo || {} })} className="text-sm text-muted hover:text-content">{news && !it.published ? "Reprendre" : "Éditer"}</button>}
-      {isAdmin && <button onClick={() => remove(it)} className="text-sm text-red-400">Suppr.</button>}
+      {(!editorialOnly || (!it.published && (role === "reviewer" || it.created_by === session?.user?.id))) && <button disabled={Boolean(unpublishing)} onClick={() => openEditor({ ...it, images: it.images || [], data: it.data || {}, seo: it.seo || {} })} className="text-sm text-muted hover:text-content">{news && !it.published ? "Reprendre" : "Éditer"}</button>}
+      {news && isAdmin && it.published && <button type="button" disabled={Boolean(unpublishing)} onClick={() => unpublish(it)} className="rounded border border-amber-400/40 px-2 py-1 text-sm font-semibold text-amber-400 disabled:opacity-50">{unpublishing === it.id ? "Retrait…" : "Mettre hors ligne"}</button>}
+      {isAdmin && <button disabled={Boolean(unpublishing)} onClick={() => remove(it)} className="text-sm text-red-400">Suppr.</button>}
     </div>
   );
 
@@ -135,14 +159,17 @@ export default function CollectionManager({ collectionKey }) {
             <button onClick={() => setEditing(null)} disabled={status === "saving"} className="text-sm text-muted">Annuler</button>
             {news && !wasPublished ? <>
               <button onClick={() => save(false)} disabled={status === "saving"} className="rounded border border-accent/50 px-3 py-1 text-sm font-bold text-content">Enregistrer le brouillon</button>
-              {isAdmin && <button onClick={() => save(true)} disabled={status === "saving"} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Publier</button>}
-            </> : <button onClick={() => save()} disabled={status === "saving"} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Enregistrer</button>}
+              {isAdmin && <button onClick={() => save(true)} disabled={status === "saving"} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Publier maintenant</button>}
+            </> : <>
+              {news && isAdmin && wasPublished && <button type="button" onClick={() => save(false)} disabled={status === "saving"} className="rounded border border-amber-400/40 px-3 py-1 text-sm font-bold text-amber-400">Mettre hors ligne</button>}
+              <button onClick={() => save()} disabled={status === "saving"} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">Enregistrer</button>
+            </>}
           </div>
         </div>
         {saveError && <p role="alert" className="mb-3 text-sm text-red-400">{saveError}</p>}
         <div className="space-y-4" inert={status === "saving"}>
           {fields.filter(([key]) => {
-            if (news && key === "published") return isAdmin && wasPublished;
+            if (news && key === "published") return false;
             return key !== "published_at" || !editorialOnly;
           }).map(([key, field]) => {
             if (collectionKey === "news" && key === "category") {
@@ -175,14 +202,16 @@ export default function CollectionManager({ collectionKey }) {
           <button onClick={() => fileRef.current?.click()} className="rounded border border-line/20 px-2 py-1 text-xs text-muted hover:text-content">Import</button>
           <input ref={fileRef} type="file" accept="application/json" onChange={doImport} className="hidden" />
           </>}
-          {(isAdmin || role === "writer") && <button onClick={() => openEditor({ collection: col.key, images: [], data: {}, seo: {}, published: false, position: 0 })} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ Nouveau</button>}
+          {(isAdmin || role === "writer") && <button disabled={Boolean(unpublishing)} onClick={() => openEditor({ collection: col.key, images: [], data: {}, seo: {}, published: false, position: 0 })} className="rounded bg-accent px-3 py-1 text-sm font-bold text-white">+ Nouveau</button>}
         </div>
       </div>
       {collectionKey === "news" && isAdmin && editorial !== undefined && <EditorialSettingsPanel value={editorial} entries={items} token={session?.access_token} onSaved={setEditorial} />}
       {news && <div className="mb-2 flex flex-wrap items-center gap-3">
         <button type="button" aria-pressed={draftsOnly} onClick={() => setDraftsOnly(!draftsOnly)} className={`rounded border px-3 py-1 text-sm font-bold ${draftsOnly ? "border-accent/50 text-content" : "border-line/20 text-muted"}`}>Brouillons</button>
         {draftSaved && <p role="status" className="text-sm text-muted">Brouillon enregistré.</p>}
+        {offlineSaved && <p role="status" className="text-sm text-muted">Article mis hors ligne. Il est disponible dans les brouillons.</p>}
       </div>}
+      {saveError && <p role="alert" className="mb-3 text-sm text-red-400">{saveError}</p>}
       <div className="divide-y divide-line/10 rounded-xl border border-line/10">
         {col.ordered
           ? <SortableList items={items} getId={(it) => it.id} onReorder={(next) => { setItems(next); reorderEntries(next.map((x) => x.id)); }}>{(it) => <Row it={it} />}</SortableList>

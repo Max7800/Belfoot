@@ -2,6 +2,14 @@
 
 Document de préparation, 6 décembre 2026. Priorité du projet : fiabiliser d'abord l'automatisation sportive ; l'archivage complet du Mondial U17 est à planifier en fin de saison, sans perturber le suivi en cours.
 
+## Médias éditoriaux — chantier à reprendre après les qualifications européennes
+
+- Uniformiser légendes et crédits pour tous les médias externes.
+- Corriger le rendu des publications X.
+- Gérer correctement les vidéos horizontales et verticales et proposer plusieurs tailles d'affichage.
+- Harmoniser les marges et espacements des médias dans les articles.
+- Vérifier sur mobile les publications contenant plusieurs médias.
+
 ## Existant vérifié dans le dépôt
 
 - La collection `news` utilise le moteur générique `entries` et son administration existante ; ses champs comprennent titre, slug, accroche, contenu, catégorie et `published`, à `false` par défaut. Le site affiche uniquement les entrées publiées. La collection `mercato` possède déjà un statut et une source.

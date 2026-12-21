@@ -25,5 +25,6 @@ export default function NewsPublicationField({ value, onChange }) {
     </div>
     {invalidTime && <p role="alert" className="text-xs text-red-400">Cette heure n’existe pas à cette date en Belgique.</p>}
     {!day && <p className="text-xs text-muted">La date et l’heure sont ajoutées à la publication.</p>}
+    <p className="text-xs text-muted">La date est éditoriale : elle ne programme pas automatiquement la mise en ligne.</p>
   </div>;
 }
