@@ -46,7 +46,7 @@ import { FIFA_U17_TEAM_ID } from "@/lib/fifaTournamentRoster";
 import { FifaTournamentSquad, useFifaTournamentSquad } from "@/components/football/FifaTournamentSquad";
 import { playerAge } from "@/lib/playerAge";
 import { preferAssignedPlayerStats } from "@/lib/playerStats";
-import { changedFinalMatchIds, confirmedCleanSheets, finalMatchStatVersion, reconcileFinalCompetitionStats } from "@/lib/finalMatchSeasonStats";
+import { changedFinalEventIds, changedFinalMatchIds, confirmedCleanSheets, finalMatchEventVersion, finalMatchStatVersion, hasFinalMatchEvents, hasFinalPlayerStats, preferEventRanking, reconcileFinalCompetitionStats, supportsFinalMatchCompetition, usesEventRankings } from "@/lib/finalMatchSeasonStats";
 import { nationalityBadges } from "@/lib/nationalities";
 import AdminHint from "@/components/AdminHint";
 import { readAll } from "@/lib/readAll";
@@ -120,6 +120,7 @@ export default function CompetitionPage() {
   const [matches, setMatches] = useState([]);
   const [clubsMap, setClubsMap] = useState({});
   const finalSheetsLoaded = useRef(new Map());
+  const finalEventsLoaded = useRef(new Map());
   const latestMatches = useRef([]);
   const [players, setPlayers] = useState([]); const [playerStats, setPlayerStats] = useState([]); const [playerMemberships, setPlayerMemberships] = useState([]);
   const [transfers, setTransfers] = useState([]);
@@ -185,6 +186,7 @@ export default function CompetitionPage() {
   })().catch(() => { if (alive) setComp(null); }); return () => { alive = false; }; }, [slug]);
 
   const activeSeason = seasons.find((season) => season.label === seasonLabel) || null;
+  const useEventRankings = usesEventRankings(comp);
   const matchLoadKey = comp?.id ? `${comp.id}:${activeSeason?.id || "sans-saison"}` : null;
   const matchesReady = Boolean(matchLoadKey && matchesReadyFor === matchLoadKey);
   const { showLoader, showMatchData } = competitionTabLoading({ tab, seasonLoading, matchesReady, dataError });
@@ -239,8 +241,7 @@ export default function CompetitionPage() {
       loadMatchStatsForMatches(supabase, seasonMatches.filter((match) => ["finished", "live"].includes(match.status)).map((match) => match.id)),
     ]);
     if (!alive) return;
-    const useEvents = comp.ext?.coverage?.players === false && comp.ext?.coverage?.top_scorers === false && comp.ext?.coverage?.top_assists === false;
-    const events = useEvents || String(comp.external_id) === "144" ? await loadGoalEventsForMatches(supabase, seasonMatches.filter((match) => match.status === "finished").map((match) => match.id)) : [];
+    const events = useEventRankings || String(comp.external_id) === "144" ? await loadGoalEventsForMatches(supabase, seasonMatches.filter((match) => match.status === "finished").map((match) => match.id)) : [];
     const missingPlayerIds = missingMatchPlayerIds(loadedPlayers, exactMatchStats);
     let playerRows = missingPlayerIds.length ? [...loadedPlayers, ...await loadPlayersByIds(supabase, missingPlayerIds)] : loadedPlayers;
     if (!playerRows.length && clubIds.length) {
@@ -251,28 +252,44 @@ export default function CompetitionPage() {
     const competitionClubIds = new Set(clubIds);
     const transferRows = transferResult.error ? [] : dedupeTransfers((transferResult.data || []).filter((transfer) => competitionClubIds.has(transfer.from_club_id) || competitionClubIds.has(transfer.to_club_id))).slice(0, 5);
     if (!alive) return;
-    finalSheetsLoaded.current = new Map(seasonMatches.map((match) => [match.id, finalMatchStatVersion(match)]));
+    finalSheetsLoaded.current = new Map(seasonMatches.filter(hasFinalPlayerStats).map((match) => [match.id, finalMatchStatVersion(match)]));
+    finalEventsLoaded.current = new Map(seasonMatches.filter(hasFinalMatchEvents).map((match) => [match.id, finalMatchEventVersion(match)]));
     setPlayers(playerRows); setPlayerStats(statsRows); setPlayerMemberships(membershipRows); setTransfers(transferRows); setMatchPlayerStats(exactMatchStats); setGoalEvents(events); setSeasonLoading(false);
-  })().catch((loadError) => { if (alive) { setSeasonLoading(false); setDataError(loadError.message || String(loadError)); } }); return () => { alive = false; }; }, [comp?.id, comp?.external_id, comp?.ext?.coverage?.players, comp?.ext?.coverage?.top_assists, comp?.ext?.coverage?.top_scorers, activeSeason, seasons, seasonsReadyFor, unpublishedSeasons, matchLoadKey]);
+  })().catch((loadError) => { if (alive) { setSeasonLoading(false); setDataError(loadError.message || String(loadError)); } }); return () => { alive = false; }; }, [comp?.id, comp?.external_id, useEventRankings, activeSeason, seasons, seasonsReadyFor, unpublishedSeasons, matchLoadKey]);
 
-  const finalVersionKey = matches.filter((match) => match.status === "finished" && match.player_stats_synced_at).map((match) => `${match.id}:${finalMatchStatVersion(match)}`).join(";");
+  // Les coupes sans statistiques individuelles peuvent recevoir les événements
+  // finaux plus tard. Leur classement doit bouger sans relire les feuilles.
+  const finalVersionKey = matches.filter((match) => hasFinalPlayerStats(match) || hasFinalMatchEvents(match))
+    .map((match) => `${match.id}:${finalMatchStatVersion(match)}`).join(";");
   useEffect(() => { latestMatches.current = matches; }, [matches]);
   useEffect(() => {
     if (!matchesReady || seasonLoading || dataError || !comp?.id) return;
     const snapshot = latestMatches.current;
     const ids = changedFinalMatchIds(snapshot, finalSheetsLoaded.current);
-    if (!ids.length) return;
+    const needEvents = String(comp.external_id) === "144" || usesEventRankings(comp);
+    const eventIds = needEvents ? changedFinalEventIds(snapshot, finalEventsLoaded.current) : [];
+    if (!ids.length && !eventIds.length) return;
     let alive = true;
-    const needEvents = String(comp.external_id) === "144" || (comp.ext?.coverage?.players === false && comp.ext?.coverage?.top_scorers === false && comp.ext?.coverage?.top_assists === false);
-    Promise.all([loadMatchStatsForMatches(supabase, ids), needEvents ? loadGoalEventsForMatches(supabase, ids) : Promise.resolve([])]).then(async ([rows, events]) => {
+    const affected = new Set(ids), affectedEvents = new Set(eventIds);
+    const sheetReads = snapshot.filter((match) => affected.has(match.id) && hasFinalPlayerStats(match)).map((match) => match.id);
+    const eventReads = snapshot.filter((match) => affectedEvents.has(match.id) && hasFinalMatchEvents(match)).map((match) => match.id);
+    Promise.all([loadMatchStatsForMatches(supabase, sheetReads), loadGoalEventsForMatches(supabase, eventReads)]).then(async ([rows, events]) => {
       if (!alive) return;
       const missing = missingMatchPlayerIds(players, rows);
       const extra = missing.length ? await loadPlayersByIds(supabase, missing) : [];
       if (!alive) return;
-      const affected = new Set(ids);
-      for (const match of snapshot) if (affected.has(match.id)) finalSheetsLoaded.current.set(match.id, finalMatchStatVersion(match));
-      setMatchPlayerStats((previous) => [...previous.filter((row) => !affected.has(row.match_id)), ...rows]);
-      if (needEvents) setGoalEvents((previous) => [...previous.filter((row) => !affected.has(row.match_id)), ...events]);
+      for (const match of snapshot) {
+        if (affected.has(match.id)) {
+          if (hasFinalPlayerStats(match)) finalSheetsLoaded.current.set(match.id, finalMatchStatVersion(match));
+          else finalSheetsLoaded.current.delete(match.id);
+        }
+        if (affectedEvents.has(match.id)) {
+          if (hasFinalMatchEvents(match)) finalEventsLoaded.current.set(match.id, finalMatchEventVersion(match));
+          else finalEventsLoaded.current.delete(match.id);
+        }
+      }
+      if (ids.length) setMatchPlayerStats((previous) => [...previous.filter((row) => !affected.has(row.match_id)), ...rows]);
+      if (eventIds.length) setGoalEvents((previous) => [...previous.filter((row) => !affectedEvents.has(row.match_id)), ...events]);
       if (extra.length) setPlayers((previous) => [...new Map([...previous, ...extra].map((row) => [row.id, row])).values()]);
     }).catch(() => { /* conserver les données existantes ; nouvelle lecture à la prochaine notification */ });
     return () => { alive = false; };
@@ -283,7 +300,7 @@ export default function CompetitionPage() {
     const rows = activeSeason ? playerStats.filter((stat) => seasonKey(stat.season) === activeSeason) : playerStats;
     const reconciled = reconcileFinalCompetitionStats({ stats: rows, rows: matchPlayerStats, matches, players, competition: comp, season: seasonLabel, events: goalEvents });
     const seasonTotals = statsByPlayer(reconciled);
-    const scoped = comp?.provider === "apifootball" && ["belgique", "europe", "etranger"].includes(comp.competition_scope) && ["league", "cup", "hybrid"].includes(comp.competition_type);
+    const scoped = supportsFinalMatchCompetition(comp);
     const matchTotals = scoped ? {} : matchStatsByPlayer(matchPlayerStats.filter((row) => !row.identity_superseded_by));
     // Le bilan agrégé reste prioritaire sauf minimum attesté plus élevé.
     // Hors périmètre, conserver le repli historique sur les feuilles.
@@ -366,7 +383,11 @@ export default function CompetitionPage() {
   const matchRosters = useMemo(() => matchRosterByTeam(matchPlayerStats, players), [matchPlayerStats, players]);
   const withStats = visiblePlayers.map((p) => ({ p, st: pss[p.id] })).filter((x) => x.st);
   const topBy = (key) => withStats.filter((x) => x.st[key] != null).sort((a, b) => (b.st[key] || 0) - (a.st[key] || 0)).slice(0, 10);
-  const fromEvents = comp?.ext?.coverage?.players === false && comp?.ext?.coverage?.top_scorers === false && comp?.ext?.coverage?.top_assists === false;
+  const eventFallback = {
+    scorers: preferEventRanking(comp, "scorers", withStats.some((x) => Number(x.st.goals) > 0)),
+    assists: preferEventRanking(comp, "assists", withStats.some((x) => Number(x.st.assists) > 0)),
+  };
+  const fromEvents = eventFallback.scorers || eventFallback.assists;
   const eventLeaders = eventRankings(goalEvents);
   const maxApp = Math.max(0, ...withStats.map((x) => x.st.appearances || 0));
   const ratingThreshold = comp?.rating_min ?? Math.max(5, Math.round(maxApp * 0.4));
@@ -492,7 +513,7 @@ export default function CompetitionPage() {
   }
 
   function StatsBlock({ section }) {
-    if (fromEvents && ["scorers", "assists"].includes(section.key)) {
+    if (eventFallback[section.key]) {
       const rows = eventLeaders[section.key];
       return <div id={section.key === "scorers" ? "buteurs" : "passeurs"} className="rounded-2xl border border-line/10 bg-surface p-4"><h3 className="font-black">{section.label}</h3><p className="mt-1 text-xs text-muted">Classement indicatif calculé à partir des événements disponibles, potentiellement incomplet.</p><ol className="mt-3 space-y-2">{rows.map((row, index) => <li key={row.key} className="flex items-center gap-2 text-sm"><span className="text-muted">{index + 1}.</span><span className="min-w-0 flex-1">{row.name}<span className="block text-xs text-muted">{clubsMap[row.clubId]?.name || "Sélection"}</span></span><b>{row.total}</b></li>)}</ol>{!rows.length && <p className="mt-3 text-sm text-muted">Aucun événement exploitable.</p>}</div>;
     }
@@ -650,7 +671,17 @@ export default function CompetitionPage() {
           <div>
             <div className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-muted"><span className="h-3 w-1 rounded bg-accent" />{L("comp.leaders", "Les leaders")}</div>
             {seasonLoading ? <p className="rounded-xl border border-line/10 bg-surface p-4 text-sm text-muted" role="status">Chargement des statistiques des joueurs…</p> : dataError ? <p className="rounded-xl border border-line/10 bg-surface p-4 text-sm text-muted">Statistiques des joueurs indisponibles pour le moment.</p> : <><div className="grid gap-3 sm:grid-cols-3">
-              {fromEvents ? ["scorers", "assists"].map((key) => { const row = eventLeaders[key][0]; const variant = key === "scorers" ? "topscorer" : "topassist"; return <LeaderCard key={key} title={key === "scorers" ? "Buteurs · indicatif" : "Passeurs · indicatif"} x={row ? { p: { name: row.name, club_id: row.clubId }, st: {} } : null} unit={row?.total} onClick={() => goStats(key === "scorers" ? "buteurs" : "passeurs")} variant={variant} />; }) : <><LeaderCard title={L("comp.topscorer", "Meilleur buteur")} x={topScorer} unit={topScorer?.st.goals} onClick={() => goStats("buteurs")} variant="topscorer" /><LeaderCard title={L("comp.topassist", "Meilleur passeur")} x={topAssist} unit={topAssist?.st.assists} onClick={() => goStats("passeurs")} variant="topassist" /></>}
+              {["scorers", "assists"].map((key) => {
+                const scorer = key === "scorers";
+                const variant = scorer ? "topscorer" : "topassist";
+                const onClick = () => goStats(scorer ? "buteurs" : "passeurs");
+                if (eventFallback[key]) {
+                  const row = eventLeaders[key][0];
+                  return <LeaderCard key={key} title={scorer ? "Buteurs · indicatif" : "Passeurs · indicatif"} x={row ? { p: { name: row.name, club_id: row.clubId }, st: {} } : null} unit={row?.total} onClick={onClick} variant={variant} />;
+                }
+                const leader = scorer ? topScorer : topAssist;
+                return <LeaderCard key={key} title={scorer ? L("comp.topscorer", "Meilleur buteur") : L("comp.topassist", "Meilleur passeur")} x={leader} unit={scorer ? leader?.st.goals : leader?.st.assists} onClick={onClick} variant={variant} />;
+              })}
               <LeaderCard title={L("comp.cleansheets", "Matchs sans encaisser")} x={topCS} unit={topCS?.v} onClick={() => goStats("cleansheets")} variant="cleansheet" />
             </div>
             {fromEvents ? <p className="mt-2 rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs text-muted">Classements indicatifs issus des événements enregistrés, susceptibles d’être incomplets. Les buts contre leur camp sont exclus.</p> : !withStats.length && <p className="mt-2 rounded-xl border border-dashed border-line/15 bg-surface/30 px-3 py-2 text-xs text-muted">Les fonds personnalisés restent visibles. Les noms et chiffres apparaîtront après l’import des effectifs et des statistiques.</p>}</>}

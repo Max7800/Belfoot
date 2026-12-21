@@ -15,7 +15,7 @@ import { playerAge } from "@/lib/playerAge";
 import { birthPlaceLabel } from "@/lib/frenchPlaces";
 import { preferAssignedPlayerStats } from "@/lib/playerStats";
 import { finishedPlayerPerformances, reconcileAbroadSeasonStats } from "@/lib/abroadSeasonReconciliation";
-import { applyFinalPlayerMatch, finalMatchStatVersion, playerMatchToRefresh, reconcileFinalPlayerStats } from "@/lib/finalMatchSeasonStats";
+import { applyFinalPlayerMatch, finalMatchStatVersion, finalMatchTeamIds, hasFinalPlayerStats, playerMatchToRefresh, reconcileFinalPlayerStats } from "@/lib/finalMatchSeasonStats";
 import { resolvePlayerCountry, resolvePlayerLeague } from "@/lib/playerSnapshot";
 import { competitionHrefs } from "@/lib/competitionLinks";
 import { NATIONAL_TEAM_CATALOG, isNationalSelectionClub, nationalityBadges, ratingTone } from "@/lib/nationalities";
@@ -153,7 +153,7 @@ export default function PlayerPage() {
     const [clubResult, nationalTeamResult, clubMatchesResult] = await Promise.all([
       currentClubId ? supabase.from("clubs").select("id,name,logo_url,city,team_type,parent_club_id,national_category,ext").eq("id", currentClubId).maybeSingle() : Promise.resolve({ data: null }),
       player.national_team_id ? supabase.from("clubs").select("id,name,short_name,logo_url,team_type,national_category").eq("id", player.national_team_id).maybeSingle() : Promise.resolve({ data: null }),
-      relevantTeamIds.length ? supabase.from("matches").select("id,competition_id,season_id,home_club_id,away_club_id,home_score,away_score,kickoff,status,ext,player_stats_synced_at,lineups_synced_at,events_synced_at").or(`home_club_id.in.(${relevantTeamIds.join(",")}),away_club_id.in.(${relevantTeamIds.join(",")})`).order("kickoff", { ascending: false }).limit(120) : Promise.resolve({ data: [] }),
+      relevantTeamIds.length ? supabase.from("matches").select("id,source,external_id,competition_id,season_id,home_club_id,away_club_id,home_score,away_score,kickoff,status,ext,player_stats_synced_at,lineups_synced_at,events_synced_at").or(`home_club_id.in.(${relevantTeamIds.join(",")}),away_club_id.in.(${relevantTeamIds.join(",")})`).order("kickoff", { ascending: false }).limit(120) : Promise.resolve({ data: [] }),
     ]);
     if (statsResult.error) throw statsResult.error;
     if (performancesResult.error) throw performancesResult.error;
@@ -215,10 +215,11 @@ export default function PlayerPage() {
   })().catch((error) => alive && setState((current) => ({ ...current, player: null, error: error.message || String(error) }))); return () => { alive = false; }; }, [id, refreshKey]);
 
   useEffect(() => { latestPlayerState.current = state; }, [state]);
-  const watchedClub = state.currentClubId;
+  const watchedTeamsKey = finalMatchTeamIds(state).sort().join(",");
   const watchedPlayer = state.player?.id;
   useEffect(() => {
-    if (!watchedClub || !watchedPlayer || watchedPlayer !== id) return;
+    if (!watchedTeamsKey || !watchedPlayer || watchedPlayer !== id) return;
+    const watchedTeams = watchedTeamsKey.split(",");
     let alive = true;
     const pending = new Map();
     const onMatch = async ({ new: update }) => {
@@ -230,7 +231,7 @@ export default function PlayerPage() {
       if (pending.get(match.id) === version) return;
       pending.set(match.id, version);
       try {
-        const result = await readAll(() => supabase.from("match_player_stats").select("*").eq("match_id", match.id).eq("player_id", watchedPlayer));
+        const result = hasFinalPlayerStats(match) ? await readAll(() => supabase.from("match_player_stats").select("*").eq("match_id", match.id).eq("player_id", watchedPlayer)) : { data: [], error: null };
         if (result.error) throw result.error;
         const needEvents = String(snapshot.competitions[match.competition_id]?.external_id) === "144" && match.events_synced_at && result.data?.length;
         const events = needEvents ? await loadGoalEventsForMatches(supabase, [match.id]) : [];
@@ -239,12 +240,13 @@ export default function PlayerPage() {
       } catch { /* ne pas remplacer une feuille correcte sur une erreur réseau */ }
       finally { if (pending.get(match.id) === version) pending.delete(match.id); }
     };
-    const channel = supabase.channel(`player-final-matches-${watchedPlayer}-${watchedClub}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches", filter: `home_club_id=eq.${watchedClub}` }, onMatch)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches", filter: `away_club_id=eq.${watchedClub}` }, onMatch)
-      .subscribe();
+    const channel = supabase.channel(`player-final-matches-${watchedPlayer}-${watchedTeamsKey}`);
+    for (const teamId of watchedTeams) for (const field of ["home_club_id", "away_club_id"]) {
+      channel.on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches", filter: `${field}=eq.${teamId}` }, onMatch);
+    }
+    channel.subscribe();
     return () => { alive = false; supabase.removeChannel(channel); };
-  }, [watchedClub, watchedPlayer, id, refreshKey]);
+  }, [watchedTeamsKey, watchedPlayer, id, refreshKey]);
 
   const competitionLinks = useMemo(() => competitionHrefs(state.competitions, state.competitionRoutes), [state.competitions, state.competitionRoutes]);
   const view = useMemo(() => {

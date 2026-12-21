@@ -16,7 +16,7 @@ beforeAll(async()=>{
     "create role anon; create role authenticated; create role service_role bypassrls;",
     "create table players(id uuid primary key, source text, external_id text, tracked boolean, active boolean, nationality text, country text);",
     "create table clubs(id uuid primary key);",
-    "create table competitions(id uuid primary key,provider text,external_id text,name text,competition_type text,competition_scope text);",
+    "create table competitions(id uuid primary key,provider text,external_id text,name text,competition_type text,competition_scope text,public_visible boolean default false);",
     "create table seasons(id uuid primary key,competition_id uuid);",
     "create table matches(id uuid primary key,competition_id uuid,season_id uuid,status text,source text default 'apifootball',external_id text default gen_random_uuid()::text,home_club_id uuid,away_club_id uuid,home_score integer,away_score integer,ext jsonb not null default '{}',player_stats_synced_at timestamptz,lineups_synced_at timestamptz,events_synced_at timestamptz);",
     "create table match_player_stats(id uuid primary key default gen_random_uuid(),match_id uuid,competition_id uuid,club_id uuid,player_id uuid,player_external_id text,source text default 'apifootball',identity_superseded_by uuid,minutes integer,starter boolean,goals integer,assists integer,yellow integer,red integer,rating numeric,goals_conceded integer,position text,verified_goal_source text,verified_goals integer,verified_assist_source text,verified_assists integer);",
@@ -26,7 +26,7 @@ beforeAll(async()=>{
     "grant select on players,clubs,competitions,seasons,matches,match_player_stats,match_events,player_season_stats to service_role; grant update,delete on matches to service_role;",
   ].join("\n"));
   for (const id of [home,away]) await db.query("insert into clubs(id) values($1)",[id]);
-  for (const [id,external,name,type,scope] of [[league,"144","Pro League","league","belgique"],[abroad,"66","Coupe de France","cup","etranger"],[europe,"2","C1","cup","europe"]]) await db.query("insert into competitions values($1,'apifootball',$2,$3,$4,$5)",[id,external,name,type,scope]);
+  for (const [id,external,name,type,scope] of [[league,"144","Pro League","league","belgique"],[abroad,"66","Coupe de France","cup","etranger"],[europe,"2","C1","cup","europe"]]) await db.query("insert into competitions(id,provider,external_id,name,competition_type,competition_scope) values($1,'apifootball',$2,$3,$4,$5)",[id,external,name,type,scope]);
   for(const [id,comp] of [[season,league],[foreignSeason,abroad],[euroSeason,europe]]) await db.query("insert into seasons values($1,$2)",[id,comp]);
   for(const [id,ext,tracked,nation,country] of [[player,"20",true,"Belgium","France"],[teammate,"21",false,"Belgium","Belgium"],[foreign,"22",true,"France","France"],[unrelated,"23",true,"Belgium","Belgium"]]) await db.query("insert into players values($1,'apifootball',$2,$3,true,$4,$5)",[id,ext,tracked,nation,country]);
   for(const [id,comp,s,status,score] of [[first,league,season,"finished",1],[second,league,season,"finished",1],[other,league,season,"finished",0],[foreignMatch,abroad,foreignSeason,"finished",2],[euroMatch,europe,euroSeason,"finished",0],[live,league,season,"live",0]]) await db.query("insert into matches(id,competition_id,season_id,status,home_club_id,away_club_id,home_score,away_score,player_stats_synced_at,lineups_synced_at,events_synced_at) values($1,$2,$3,$4,$5,$6,$7,0,now(),now(),now())",[id,comp,s,status,home,away,score]);
@@ -137,4 +137,30 @@ it("file et worker réservés au service",async()=>{
   await db.exec("set role service_role");
   try { expect((await rows("select public.drain_final_match_season_queue() as result"))[0].result).toEqual({status:"empty"}); }
   finally { await db.exec("reset role"); }
+});
+
+it("étend la file aux sélections avec une vraie feuille et ignore les réponses vides",async()=>{
+  await db.exec(await readFile(new URL("../../supabase/final_match_scope_proposal.sql",import.meta.url),"utf8"));
+  const national=key(101), nationals=key(102), nationalMatch=key(103), noStats=key(104);
+  await db.query("insert into competitions(id,provider,external_id,name,competition_type,competition_scope,public_visible) values($1,'apifootball','587','Mondial U17','hybrid','international',true)",[national]);
+  await db.query("insert into seasons values($1,$2)",[nationals,national]);
+  // Pas d'appel provider ni de tâche si la feuille est absente.
+  await db.query("insert into matches(id,competition_id,season_id,status,home_club_id,away_club_id,home_score,away_score,player_stats_synced_at,events_synced_at) values($1,$2,$3,'finished',$4,$5,0,0,now(),now())",[noStats,national,nationals,home,away]);
+  expect(await rows("select * from public.final_match_season_queue")).toEqual([]);
+  await db.query("insert into matches(id,competition_id,season_id,status,home_club_id,away_club_id,home_score,away_score) values($1,$2,$3,'finished',$4,$5,0,0)",[nationalMatch,national,nationals,home,away]);
+  // Un joueur étranger non suivi peut contribuer à une compétition publique.
+  await db.query("insert into match_player_stats(match_id,competition_id,club_id,player_id,player_external_id,minutes,starter,goals,assists,yellow,red,rating,goals_conceded,position) values($1,$2,$3,$4,'22',90,true,0,0,0,0,7,0,'G')",[nationalMatch,national,home,foreign]);
+  await db.query("update matches set player_stats_synced_at=now(),lineups_synced_at=now() where id=$1",[nationalMatch]);
+  expect(await rows("select match_id from public.final_match_season_queue")).toEqual([{match_id:nationalMatch}]);
+  expect((await rows("select public.drain_final_match_season_queue() as result"))[0].result).toMatchObject({status:"processed",changed:1});
+  expect(await floor(foreign,national)).toMatchObject({appearances:1,minutes:90,clean_sheets:1});
+  // En cas de correction/suppression de l'ancienne feuille, ne pas ignorer la
+  // tâche sous prétexte qu'aucune minute ne subsiste.
+  await db.query("delete from match_player_stats where match_id=$1",[nationalMatch]);
+  await db.query("update matches set player_stats_synced_at='2026-12-20T23:59:00Z' where id=$1",[nationalMatch]);
+  expect((await rows("select public.drain_final_match_season_queue() as result"))[0].result).toMatchObject({status:"processed",changed:1});
+  expect(await floor(foreign,national)).toBeUndefined();
+  // L'ancien périmètre étranger privé reste limité aux Belges suivis.
+  expect(await refresh(foreignMatch)).toBe(0);
+  expect(await floor(foreign,abroad)).toBeUndefined();
 });

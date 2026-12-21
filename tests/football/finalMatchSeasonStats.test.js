@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { playerStatsRetryAt } from "@/modules/football/matchDetailRequests";
-import { applyFinalPlayerMatch, playerMatchToRefresh, changedFinalMatchIds, confirmedCleanSheets, finalMatchStatVersion, reconcileFinalCompetitionStats, reconcileFinalPlayerStats } from "@/lib/finalMatchSeasonStats";
+import { applyFinalPlayerMatch, playerMatchToRefresh, changedFinalEventIds, changedFinalMatchIds, confirmedCleanSheets, finalMatchEventVersion, finalMatchStatVersion, finalMatchTeamIds, preferEventRanking, reconcileFinalCompetitionStats, reconcileFinalPlayerStats, usesEventRankings } from "@/lib/finalMatchSeasonStats";
 const competition = { id: "league", external_id: "145", provider: "apifootball", competition_scope: "belgique", competition_type: "league" };
 const player = { id: "p", source: "apifootball", external_id: "1", tracked: true, active: true, nationality: "Belgium", country: "France" };
 const match = (id, extra = {}) => ({ id, competition_id: "league", season_id: "s", home_club_id: "home", away_club_id: "away", status: "finished", home_score: 1, away_score: 0, player_stats_synced_at: "final", lineups_synced_at: "final", ...extra });
@@ -76,4 +76,48 @@ it("actualise une fiche ouverte uniquement sur le marqueur final de son club et 
   const corrected = applyFinalPlayerMatch(final, match("a", { player_stats_synced_at: "corrected" }), [row("a", { goals: 0, minutes: 45 })], []);
   expect(corrected.stats[0]).toMatchObject({ appearances: 1, minutes: 45, goals: 0 });
   expect(corrected.performances).toHaveLength(1);
+});
+
+it("étend les feuilles fiables aux sélections et aux futures compétitions publiques, sans étendre les ligues étrangères masquées", () => {
+  const unknown = { ...player, nationality: "France", tracked: false };
+  const international = { ...competition, competition_scope: "international", competition_type: "hybrid", public_visible: true };
+  expect(reconcile([], [row("a")], [match("a")], international, unknown)[0]).toMatchObject({ appearances: 1, minutes: 90 });
+  expect(reconcile([], [row("a")], [match("a")], { ...competition, competition_scope: "etranger", public_visible: true }, unknown)).toHaveLength(1);
+  expect(reconcile([], [row("a")], [match("a")], { ...competition, competition_scope: "nouveau", public_visible: true }, unknown)).toHaveLength(1);
+  expect(reconcile([], [row("a")], [match("a")], { ...competition, competition_scope: "etranger", public_visible: false }, unknown)).toEqual([]);
+  expect(reconcile([], [row("a")], [match("a", { player_stats_synced_at: null })], international)).toEqual([]);
+  expect(reconcile([], [row("a")], [match("a", { ext: { status_short: "AWD" } })], international)).toEqual([]);
+});
+
+it("les événements finaux se rafraîchissent indépendamment des feuilles et une correction invalide l'ancienne version", () => {
+  const cup = { ext: { coverage: { players: false, top_scorers: false, top_assists: false, fixtures: { events: true, statistics_players: false } } } };
+  expect(usesEventRankings(cup)).toBe(true);
+  expect(usesEventRankings({ ext: { coverage: { ...cup.ext.coverage, fixtures: { events: false } } } })).toBe(false);
+  const old = match("event", { player_stats_synced_at: null, events_synced_at: "old" });
+  const corrected = { ...old, events_synced_at: "new" };
+  expect(changedFinalMatchIds([corrected], new Map())).toEqual([]);
+  expect(changedFinalEventIds([corrected], new Map([[old.id, finalMatchEventVersion(old)]]))).toEqual(["event"]);
+  expect(changedFinalEventIds([{ ...corrected, status: "cancelled" }], new Map([[old.id, finalMatchEventVersion(old)]]))).toEqual(["event"]);
+  const completed = match("final");
+  expect(changedFinalMatchIds([{ ...completed, status: "postponed", player_stats_synced_at: null }], new Map([[completed.id, finalMatchStatVersion(completed)]]))).toEqual(["final"]);
+});
+
+it("reçoit aussi le marqueur de la sélection et retire une feuille annulée sans toucher au bilan importé", () => {
+  const international = { ...competition, competition_scope: "international", competition_type: "hybrid", public_visible: true };
+  const national = { ...player, national_team_id: "home" };
+  const state = { player: national, currentClubId: "club", nationalTeam: { id: "home" }, clubs: { home: {}, away: {}, club: {} }, competitions: { league: international }, seasonLabels: { s: "2026-2027" }, baseStats: [], stats: [], matches: [match("a", { player_stats_synced_at: null })], rawPerformances: [], scoringEvents: [], performances: [] };
+  expect(finalMatchTeamIds(state)).toEqual(["club","home"]);
+  const final = applyFinalPlayerMatch(state, match("a"), [row("a")], []);
+  expect(final.stats[0]).toMatchObject({ appearances: 1, minutes: 90 });
+  const cancelled = applyFinalPlayerMatch(final, match("a", { status: "cancelled", player_stats_synced_at: null }), [], []);
+  expect(cancelled.stats).toEqual([]);
+  expect(cancelled.performances).toEqual([]);
+});
+
+it("utilise les événements uniquement comme repli lorsque les statistiques agrégées sont disponibles", () => {
+  const qualifiers = { ext: { coverage: { players: true, top_scorers: true, top_assists: true, fixtures: { events: true, statistics_players: false } } } };
+  expect(usesEventRankings(qualifiers)).toBe(true);
+  expect(preferEventRanking(qualifiers, "scorers", true)).toBe(false);
+  expect(preferEventRanking(qualifiers, "assists", false)).toBe(true);
+  expect(preferEventRanking({ ext: { coverage: { ...qualifiers.ext.coverage, fixtures: { events: false } } } }, "assists", false)).toBe(false);
 });
