@@ -117,7 +117,8 @@ it("reçoit aussi le marqueur de la sélection et retire une feuille annulée sa
 it("utilise les événements uniquement comme repli lorsque les statistiques agrégées sont disponibles", () => {
   const qualifiers = { ext: { coverage: { players: true, top_scorers: true, top_assists: true, fixtures: { events: true, statistics_players: false } } } };
   expect(usesEventRankings(qualifiers)).toBe(true);
-  expect(preferEventRanking(qualifiers, "scorers", true)).toBe(false);
-  expect(preferEventRanking(qualifiers, "assists", false)).toBe(true);
-  expect(preferEventRanking({ ext: { coverage: { ...qualifiers.ext.coverage, fixtures: { events: false } } } }, "assists", false)).toBe(false);
+  expect(preferEventRanking({ ext: { coverage: { ...qualifiers.ext.coverage, top_scorers: false } } }, true)).toBe(false);
+  expect(preferEventRanking(qualifiers, true)).toBe(false);
+  expect(preferEventRanking(qualifiers, false)).toBe(true);
+  expect(preferEventRanking({ ext: { coverage: { ...qualifiers.ext.coverage, fixtures: { events: false } } } }, false)).toBe(false);
 });

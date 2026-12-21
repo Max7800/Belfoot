@@ -384,11 +384,12 @@ export default function CompetitionPage() {
   const withStats = visiblePlayers.map((p) => ({ p, st: pss[p.id] })).filter((x) => x.st);
   const topBy = (key) => withStats.filter((x) => x.st[key] != null).sort((a, b) => (b.st[key] || 0) - (a.st[key] || 0)).slice(0, 10);
   const eventFallback = {
-    scorers: preferEventRanking(comp, "scorers", withStats.some((x) => Number(x.st.goals) > 0)),
-    assists: preferEventRanking(comp, "assists", withStats.some((x) => Number(x.st.assists) > 0)),
+    scorers: preferEventRanking(comp, withStats.some((x) => Number(x.st.goals) > 0)),
+    assists: preferEventRanking(comp, withStats.some((x) => Number(x.st.assists) > 0)),
   };
   const fromEvents = eventFallback.scorers || eventFallback.assists;
-  const eventLeaders = eventRankings(goalEvents);
+  const finalEventMatchIds = new Set(matches.filter((match) => match.status === "finished" && !["WO", "AWD"].includes(match.ext?.status_short)).map((match) => match.id));
+  const eventLeaders = eventRankings(goalEvents.filter((row) => finalEventMatchIds.has(row.match_id)));
   const maxApp = Math.max(0, ...withStats.map((x) => x.st.appearances || 0));
   const ratingThreshold = comp?.rating_min ?? Math.max(5, Math.round(maxApp * 0.4));
   const topRating = withStats.filter((x) => x.st.rating != null && (x.st.appearances || 0) >= ratingThreshold).sort((a, b) => b.st.rating - a.st.rating).slice(0, 10);

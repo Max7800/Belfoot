@@ -140,7 +140,7 @@ it("file et worker réservés au service",async()=>{
 });
 
 it("étend la file aux sélections avec une vraie feuille et ignore les réponses vides",async()=>{
-  await db.exec(await readFile(new URL("../../supabase/final_match_scope_proposal.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261221010543_extend_final_match_season_scope.sql",import.meta.url),"utf8"));
   const national=key(101), nationals=key(102), nationalMatch=key(103), noStats=key(104);
   await db.query("insert into competitions(id,provider,external_id,name,competition_type,competition_scope,public_visible) values($1,'apifootball','587','Mondial U17','hybrid','international',true)",[national]);
   await db.query("insert into seasons values($1,$2)",[nationals,national]);

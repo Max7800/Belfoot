@@ -1,3 +1,4 @@
+set local lock_timeout = '3s';
 -- Étendre les feuilles finales aux compétitions internationales et à toute
 -- compétition publique compatible. Ne pas modifier le statut du déclencheur.
 -- Couvertures fournisseur incomplètes: uniquement des feuilles certifiées.
