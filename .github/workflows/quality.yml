@@ -37,6 +37,8 @@ jobs:
         uses: actions/checkout@v7
       - name: Tester les ecritures simultanees
         run: bash tests/football/rbfaConcurrency.sh
+      - name: Tester deux actualisations statistiques simultanées
+        run: bash tests/football/finalMatchSeasonConcurrency.sh
 
   quality:
     runs-on: ubuntu-latest
