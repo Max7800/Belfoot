@@ -20,8 +20,8 @@ describe("DELETE_IMPACT reflète TOUTES les clés étrangères des migrations", 
     for (const file of migrationFiles()) {
       let current = null;
       for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
-        const table = line.match(/(?:create table if not exists|create table|alter table(?: if exists)?(?: only)?)\s+(?:public\.)?([a-z_]+)/i);
-        if (table) current = table[1];
+        const table = line.match(/(?:create table if not exists|create table|alter table(?: if exists)?(?: only)?)\s+((?:[a-z_]+\.)?[a-z_]+)/i);
+        if (table) current = table[1].replace(/^public\./i, "");
         const reference = line.match(/([a-z_]+)\s+uuid\s+(?:not null\s+)?references\s+(?:public\.)?(competitions|seasons|clubs)\s*\(id\)(?:\s+on delete\s+(cascade|set null|restrict|no action))?/i);
         if (reference) found.push({ target: reference[2], table: current, column: reference[1], rule: (reference[3] || "no action").toLowerCase() });
       }
@@ -51,7 +51,7 @@ describe("deleteImpact", () => {
   it("compétition : compte exact par table liée, seules les tables non vides, non bloquée", async () => {
     const impact = await deleteImpact(db(), "competitions", "c1");
     expect(impact.blocked).toBe(false);
-    expect(impact.items.map((item) => [item.table, item.count])).toEqual([["seasons", 2], ["matches", 3], ["player_season_stats", 1], ["final_player_season_floors", null]]);
+    expect(impact.items.map((item) => [item.table, item.count])).toEqual([["seasons", 2], ["matches", 3], ["player_season_stats", 1], ["final_player_season_floors", null], ["belfoot_projection.final_player_season_public", null]]);
   });
   it("club joué en match : suppression bloquée (NO ACTION en base)", async () => {
     const impact = await deleteImpact(db(), "clubs", "k1");
@@ -60,13 +60,13 @@ describe("deleteImpact", () => {
   });
   it("club sans match : non bloqué, effets listés", async () => {
     const impact = await deleteImpact(db(), "clubs", "k4");
-    expect(impact).toMatchObject({ blocked: false, items: [{ table: "players", column: "club_id", count: 1 }, { table: "final_player_season_floors", count: null, privateCascade: true }] });
+    expect(impact).toMatchObject({ blocked: false, items: [{ table: "players", column: "club_id", count: 1 }, { table: "final_player_season_floors", count: null, privateCascade: true }, { table: "belfoot_projection.final_player_season_public", count: null, privateCascade: true }] });
   });
   it("projection privée : aucun accès client, cascade annoncée sans inventer un décompte", async () => {
     const fake = db();
     const from = fake.from.bind(fake);
     fake.from = (table) => {
-      if (table === "final_player_season_floors") throw new Error("table privée");
+      if (table === "final_player_season_floors" || table === "belfoot_projection.final_player_season_public") throw new Error("table privée");
       return from(table);
     };
     const impact = await deleteImpact(fake, "seasons", "s1");
