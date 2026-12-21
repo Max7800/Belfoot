@@ -65,4 +65,19 @@ describe("droits de la rédaction", () => {
     await expect(db.query("select set_profile_role($1,'writer')", [admin])).rejects.toThrow(/last admin/);
     await db.query("select set_profile_role($1,'reviewer')", [member]);
   });
+  it("réserve la mise hors ligne à l'administrateur puis masque le brouillon aux lecteurs", async () => {
+    const id = "20000000-0000-0000-0000-000000000003";
+    for (const roleId of [writer, reviewer]) {
+      await identity(roleId);
+      expect((await db.query("update entries set published=false where id=$1 returning id", [id])).rows).toHaveLength(0);
+    }
+    await identity(admin);
+    expect((await db.query("update entries set published=false where id=$1 returning id", [id])).rows).toHaveLength(1);
+    await identity(writer);
+    expect((await db.query("select id from entries where id=$1", [id])).rows).toHaveLength(0);
+    await identity(admin);
+    expect((await db.query("update entries set published=true where id=$1 returning id", [id])).rows).toHaveLength(1);
+    await identity(writer);
+    expect((await db.query("select id from entries where id=$1", [id])).rows).toHaveLength(1);
+  });
 });

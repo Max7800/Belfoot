@@ -8,6 +8,7 @@ import ImageField from "@/components/ui/ImageField";
 import ArticlePreview from "@/components/admin/ArticlePreview";
 import ArticleEditorialFields, { ArticleClassificationFields, ArticleHomeTopic } from "@/components/admin/ArticleEditorialFields";
 import { newsArticleUpdate } from "@/lib/newsEditorial";
+import { unpublishNewsEntryChecked } from "@/lib/entries";
 import { revalidateHomeNews } from "@/app/admin/revalidateHomeNews";
 
 export default function ArticleEditBoundary({ entry, rubrics, children }) {
@@ -28,7 +29,7 @@ export default function ArticleEditBoundary({ entry, rubrics, children }) {
       const { data, error: saveError } = await query.select("id").maybeSingle();
       if (saveError) throw saveError;
       if (!data) throw new Error("L’article a changé ou n’est plus accessible. Copie tes modifications puis recharge la page.");
-      const refreshed = await revalidateHomeNews(session?.access_token).catch(() => false);
+      const refreshed = await revalidateHomeNews(session?.access_token, entry.slug).catch(() => false);
       setEditing(false);
       if (!refreshed) {
         router.refresh();
@@ -38,8 +39,20 @@ export default function ArticleEditBoundary({ entry, rubrics, children }) {
     catch (e) { setError(e.message || "Enregistrement impossible."); }
     finally { setBusy(false); }
   }
+  async function unpublish() {
+    if (!isAdmin || busy || !confirm("Mettre cet article hors ligne ? Il sera conservé dans les brouillons et pourra être republié.")) return;
+    setBusy(true); setError("");
+    try {
+      await unpublishNewsEntryChecked(entry);
+      const refreshed = await revalidateHomeNews(session?.access_token, entry.slug).catch(() => false);
+      if (!refreshed) alert("Article mis hors ligne, mais le rafraîchissement des caches éditoriaux a échoué.");
+      router.replace("/admin/news");
+    } catch (e) { setError(e.message || "La mise hors ligne a échoué."); }
+    finally { setBusy(false); }
+  }
   if (!isAdmin) return children;
-  if (!editing) return <><div className="mx-auto mb-4 max-w-3xl"><button type="button" onClick={() => { setForm(entry); setEditing(true); setError(""); }} className="rounded-lg border border-accent/50 px-3 py-2 text-sm font-bold text-accent">Modifier cet article</button>
+  if (!editing) return <><div className="mx-auto mb-4 max-w-3xl"><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => { setForm(entry); setEditing(true); setError(""); }} className="rounded-lg border border-accent/50 px-3 py-2 text-sm font-bold text-accent">Modifier cet article</button>
+    <button type="button" disabled={busy} onClick={unpublish} className="rounded-lg border border-amber-400/40 px-3 py-2 text-sm font-bold text-amber-400 disabled:opacity-50">{busy ? "Retrait…" : "Mettre hors ligne"}</button></div>
     {error && <p role="status" className="mt-2 text-sm text-muted">{error}</p>}</div>{children}</>;
   return <section className="mx-auto max-w-3xl space-y-4 rounded-xl border border-line/10 bg-surface p-4">
     <h2 className="text-xl font-black">Modifier cet article</h2><p className="text-sm text-muted">Les changements seront visibles après enregistrement.</p>
