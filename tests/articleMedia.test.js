@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { articleCoverFormat, articleMediaAttributes, articleMediaFromInput, articleMediaLink, homeCoverObjectFit, mediaFocal, readArticleMediaAttributes } from "@/lib/articleMedia";
+import { articleCoverFormat, articleMediaAttributes, articleMediaFromInput, articleMediaLink, editorialCoverRatio, mediaFocal, readArticleMediaAttributes } from "@/lib/articleMedia";
 
 vi.mock("server-only", () => ({}));
 const { sanitizeRichHtml } = await import("@/lib/sanitizeRichHtml");
@@ -28,12 +28,15 @@ describe("médias rédactionnels", () => {
     expect(articleCoverFormat("original", "banner")).toBe("original");
   });
 
-  it("affiche les bannières entières et permet de choisir le cadrage d’une photo", () => {
-    expect(homeCoverObjectFit(null, 1600 / 533)).toBe("contain");
-    expect(homeCoverObjectFit(null, 1600 / 900)).toBe("cover");
-    expect(homeCoverObjectFit(null, null)).toBe("contain");
-    expect(homeCoverObjectFit("contain", 1.5)).toBe("contain");
-    expect(homeCoverObjectFit("cover", 3)).toBe("cover");
+  it("utilise le ratio réel, y compris les anciens panoramas et les photos", () => {
+    expect(editorialCoverRatio(1500, 600)).toBe(2.5);
+    expect(editorialCoverRatio(1600, 640)).toBe(2.5);
+    expect(editorialCoverRatio(780, 311)).toBe(2.5); // arrondi de l'optimiseur
+    expect(editorialCoverRatio(1600, 533)).toBeCloseTo(3, 2);
+    expect(editorialCoverRatio(1600, 900)).toBeCloseTo(16 / 9);
+    expect(editorialCoverRatio(800, 600)).toBeCloseTo(4 / 3);
+    expect(editorialCoverRatio(0, 0)).toBe(2.5);
+    expect(editorialCoverRatio(null, null)).toBe(2.5);
   });
 
   it("convertit le code officiel Getty en lecteur et conserve les proportions après assainissement", () => {

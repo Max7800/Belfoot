@@ -1,37 +1,13 @@
 "use client";
 
 import { BRIEF_LABELS, DEFAULT_RUBRICS, NEWS_TYPES, newsBriefLabel, newsRubric, newsType } from "@/lib/editorialTaxonomy";
-import { mediaFocal, safeImageUrl } from "@/lib/articleMedia";
+import { articleCoverFormat, safeImageUrl } from "@/lib/articleMedia";
 import HomeCarouselCover from "@/components/HomeCarouselCover";
 import CategoryField from "@/components/ui/CategoryField";
 import ImageField from "@/components/ui/ImageField";
-import { shareImageSource } from "@/lib/articleShareImage";
+import { shareImageSource, SHARE_SAFE_HEIGHT, SHARE_HEIGHT } from "@/lib/articleShareImage";
 
 const FIELD = "mt-1 block w-full rounded border border-line/15 bg-surface2 px-2 py-1.5 text-sm text-content";
-
-function Focal({ title, value, onChange, image, fit, onFitChange }) {
-  const point = value || { x: 50, y: 50 };
-  return <fieldset className="space-y-2 rounded-lg border border-line/15 p-2">
-    <legend className="px-1 text-sm font-bold">{title}</legend>
-    {onFitChange ? <>
-      <label className="block text-xs font-bold text-muted">Affichage dans le carrousel
-        <select className={FIELD} value={fit || ""} onChange={(event) => onFitChange(event.target.value || null)}>
-          <option value="">Automatique</option>
-          <option value="contain">Image entière</option>
-          <option value="cover">Remplir le cadre</option>
-        </select>
-      </label>
-      <div className="overflow-hidden rounded-lg"><HomeCarouselCover src={image} focal={value} fit={fit} preview /></div>
-      {fit !== "contain" && <p className="text-xs text-muted">Les curseurs agissent quand la photo remplit le cadre.</p>}
-    </> : image && <img src={image} alt="" loading="lazy" className="aspect-[3/1] w-full rounded object-cover" style={{ objectPosition: mediaFocal(point) }} />}
-    {fit !== "contain" && [["x", "Horizontal"], ["y", "Vertical"]].map(([key, label]) => <label key={key} className="flex items-center gap-2 text-xs text-muted">
-      <span className="w-16">{label}</span>
-      <input type="range" min={0} max={100} value={point[key]} onChange={(event) => onChange({ ...point, [key]: Number(event.target.value) })} className="min-w-0 flex-1 accent-accent" />
-      <span className="w-9 text-right tabular-nums">{point[key]} %</span>
-    </label>)}
-    {fit !== "contain" && value && <button type="button" onClick={() => onChange(null)} className="text-xs font-bold text-accent">Cadrage par défaut</button>}
-  </fieldset>;
-}
 
 export function ArticleClassificationFields({ entry, onChange, onCoverChange, rubrics = DEFAULT_RUBRICS }) {
   const rubric = newsRubric(entry, rubrics);
@@ -76,26 +52,35 @@ export default function ArticleEditorialFields({ entry, onChange, rubrics = DEFA
   const data = entry.data || {};
   const rubric = newsRubric(entry, rubrics);
   const image = safeImageUrl(entry.cover_url);
+  const dedicatedShare = shareImageSource(data.shareImageUrl) ? safeImageUrl(data.shareImageUrl) : null;
+  const sharePreview = dedicatedShare || (shareImageSource(entry.cover_url) ? image : null);
+  const coverFormat = articleCoverFormat(data.coverFormat, rubric?.id === "cafe-belfoot" ? "banner" : "original");
   return <section className="space-y-3 rounded-xl border border-line/15 p-3" aria-label="Présentation de l’article">
     <label className="block text-xs font-bold text-muted">Format de l’image principale
       <select className={FIELD} value={data.coverFormat || ""} onChange={(event) => onChange("coverFormat", event.target.value)}>
-        <option value="">{rubric?.id === "cafe-belfoot" ? "Automatique · bandeau Café Belfoot" : "Automatique · proportions d’origine"}</option><option value="original">Proportions d’origine</option><option value="banner">Bandeau éditorial</option><option value="standard">Image standard</option><option value="large">Grande illustration</option>
+        <option value="">{rubric?.id === "cafe-belfoot" ? "Automatique · bandeau Café Belfoot" : "Automatique · proportions d’origine"}</option><option value="original">Proportions d’origine</option><option value="banner">Bandeau éditorial (2,5:1 conseillé)</option><option value="standard">Image standard</option><option value="large">Grande illustration</option>
       </select>
     </label>
     <fieldset className="space-y-2 rounded-lg border border-line/15 p-2">
       <legend className="px-1 text-sm font-bold">Image de partage · Facebook / X</legend>
-      <p className="text-xs text-muted">1200 × 630 px idéalement. Sans visuel dédié, la couverture est adaptée sans recadrage. Une image externe non hébergée sur Belfoot ne peut pas être adaptée automatiquement.</p>
-      <ImageField value={data.shareImageUrl || ""} onChange={(value) => onChange("shareImageUrl", value)} uploadScope={uploadScope} />
+      <p className="text-xs text-muted">1200 × 630 px. Sans visuel dédié, la couverture est centrée sans recadrage dans une zone sûre pour X. Une image externe non hébergée sur Belfoot ne peut pas être adaptée automatiquement.</p>
+      <ImageField value={data.shareImageUrl || ""} onChange={(value) => onChange("shareImageUrl", value)} uploadScope={uploadScope} showPreview={false} />
       {data.shareImageUrl && !shareImageSource(data.shareImageUrl) && <p role="status" className="text-xs text-amber-400">Source non compatible avec la génération automatique : importe le fichier sur Belfoot.</p>}
       <div className="flex aspect-[1200/630] w-full max-w-md items-center justify-center overflow-hidden rounded-lg bg-[#10151d]">
-        {(shareImageSource(data.shareImageUrl) ? safeImageUrl(data.shareImageUrl) : shareImageSource(entry.cover_url) ? image : null) ? <img src={shareImageSource(data.shareImageUrl) ? safeImageUrl(data.shareImageUrl) : image} alt="Aperçu du partage" className="h-full w-full object-contain" /> : <div className="p-5 font-bold text-white"><span className="block text-xs text-amber-400">BELFOOT</span>{entry.title || "Titre de l’article"}</div>}
+        {sharePreview ? <img src={sharePreview} alt="Aperçu du partage" className="w-full object-contain" style={{ height: dedicatedShare ? "100%" : `${SHARE_SAFE_HEIGHT / SHARE_HEIGHT * 100}%` }} /> : <div className="p-5 font-bold text-white"><span className="block text-xs text-amber-400">BELFOOT</span>{entry.title || "Titre de l’article"}</div>}
       </div>
     </fieldset>
     {image && <>
       <div className="grid gap-2 sm:grid-cols-2">
-        <Focal title="Cadrage sur l’accueil" image={image} value={data.homeFocal} onChange={(value) => onChange("homeFocal", value)}
-          fit={data.homeCoverFit} onFitChange={(value) => onChange("homeCoverFit", value)} />
-        <Focal title="Cadrage dans l’article" image={image} value={data.articleFocal} onChange={(value) => onChange("articleFocal", value)} />
+        <fieldset className="min-w-0 space-y-2 rounded-lg border border-line/15 p-2">
+          <legend className="px-1 text-sm font-bold">Accueil · image entière</legend>
+          <div className="overflow-hidden rounded-lg"><HomeCarouselCover src={image} preview /></div>
+          <p className="text-xs text-muted">Le cadre s’ajuste aux proportions du visuel. Pour remplir un bandeau panoramique : 1 500 × 600 px.</p>
+        </fieldset>
+        <fieldset className="min-w-0 space-y-2 rounded-lg border border-line/15 p-2">
+          <legend className="px-1 text-sm font-bold">Article · image entière</legend>
+          <img src={image} alt="" loading="lazy" decoding="async" className={`article-cover article-cover-${coverFormat} w-full rounded-lg`} />
+        </fieldset>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         {[["coverAlt", "Texte alternatif"], ["coverCaption", "Légende"], ["coverCredit", "Crédit photographique"], ["coverSource", "Source ou lien"]].map(([key, label]) => <label key={key} className="text-xs font-bold text-muted">

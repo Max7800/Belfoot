@@ -14,7 +14,7 @@ describe("format de partage des articles", () => {
   });
   it("donne une URL versionnée selon la modification de l'article", () => {
     const entry = { slug: "édition #1", updated_at: "2026-12-20T15:00:00Z" };
-    expect(shareImagePath(entry)).toBe(`/api/article-share/%C3%A9dition%20%231/${Date.parse(entry.updated_at)}`);
+    expect(shareImagePath(entry)).toBe(`/api/article-share/%C3%A9dition%20%231/v2-${Date.parse(entry.updated_at)}.jpg`);
     expect(shareImagePath({ ...entry, updated_at: "2026-12-20T16:00:00Z" })).not.toBe(shareImagePath(entry));
   });
 });

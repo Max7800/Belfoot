@@ -1,6 +1,6 @@
 import Link from "next/link";
 import ArticleBody from "./ArticleBody";
-import { articleCoverFormat, mediaFocal, mediaSourceLink, safeImageUrl } from "@/lib/articleMedia";
+import { articleCoverFormat, mediaSourceLink, safeImageUrl } from "@/lib/articleMedia";
 import { newsArchivePath, newsBriefLabel, newsRubric, newsType } from "@/lib/editorialTaxonomy";
 import { newsPublication, newsTags } from "@/lib/newsEditorial";
 import { slugify } from "@/lib/slugify";
@@ -12,10 +12,8 @@ export function NewsArticleCover({ entry, defaultFormat }) {
   const data = entry.data || {};
   const format = articleCoverFormat(data.coverFormat, defaultFormat);
   const source = mediaSourceLink(data.coverSource);
-  const crop = data.articleFocal && format === "original" ? "standard" : format;
   return <figure className="mt-4">
-    <img src={image} alt={data.coverAlt || ""} decoding="async" className={`article-cover article-cover-${crop} w-full rounded-xl`}
-      style={{ objectPosition: mediaFocal(data.articleFocal) }} />
+    <img src={image} alt={data.coverAlt || ""} decoding="async" className={`article-cover article-cover-${format} w-full rounded-xl`} />
     {(data.coverCaption || data.coverCredit || data.coverSource) && <figcaption className="mt-2 text-sm text-muted">
       {data.coverCaption && <span className="block">{data.coverCaption}</span>}
       {(data.coverCredit || data.coverSource) && <span className="block text-xs">

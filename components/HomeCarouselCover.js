@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { homeCoverObjectFit, mediaFocal } from "@/lib/articleMedia";
+import { editorialCoverRatio, EDITORIAL_BANNER_RATIO } from "@/lib/articleMedia";
 
 function coverSource(value) {
   if (typeof value !== "string") return null;
@@ -17,19 +17,17 @@ function coverSource(value) {
   }
 }
 
-export default function HomeCarouselCover({ src, focal, fit, priority = false, preview = false }) {
+export default function HomeCarouselCover({ src, priority = false, preview = false }) {
   const image = coverSource(src);
   const [dimensions, setDimensions] = useState(null);
-  const ratio = dimensions && dimensions.src === src ? dimensions.ratio : null;
-  const crop = homeCoverObjectFit(fit, ratio) === "cover";
+  const ratio = dimensions && dimensions.src === src ? dimensions.ratio : EDITORIAL_BANNER_RATIO;
   return (
-    <div className="relative aspect-[2.25] overflow-hidden bg-[#152b23] sm:aspect-[2.45] lg:aspect-[2.65]">
+    <div className="editorial-home-cover relative w-full overflow-hidden bg-[#152b23]" style={{ aspectRatio: ratio }}>
       {image ? <Image src={image.src} alt="" fill sizes={preview ? "(max-width: 639px) 100vw, 450px" : "(max-width: 1023px) calc(100vw - 32px), 780px"}
-        className={crop ? "object-cover lg:object-[center_33%] motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.025]" : "object-contain"}
+        className="object-contain"
         unoptimized={preview || !image.optimized} loading={preview ? "lazy" : "eager"} fetchPriority={preview ? undefined : priority ? "high" : "low"}
-        style={crop && focal ? { objectPosition: mediaFocal(focal) } : undefined}
         onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
-          if (naturalHeight > 0) setDimensions({ src, ratio: naturalWidth / naturalHeight });
+          if (naturalHeight > 0) setDimensions({ src, ratio: editorialCoverRatio(naturalWidth, naturalHeight) });
         }} />
         : <div aria-hidden className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0%,transparent_10%,rgba(255,255,255,.035)_10%,rgba(255,255,255,.035)_20%)]">
           <div className="absolute inset-[12%] border border-white/35" />
