@@ -121,3 +121,49 @@ result="$(psql -Atc "select public.drain_final_match_season_queue()->>'status'")
 result="$(psql -Atc 'select count(*),sum(appearances),sum(minutes),sum(goals) from public.final_player_season_floors')"
 [[ "$result" == "1|2|165|2" ]] || { echo "Correction perdue : $result"; exit 1; }
 echo "File : contention reportée, correction source reprise sans doublon."
+
+# Simuler un calcul lent sans modifier le code de production : enveloppe
+# temporaire dans la base de test uniquement. Une correction qui arrive
+# pendant le calcul doit conserver sa génération en file.
+psql -v ON_ERROR_STOP=1 <<'SQL'
+alter function public.refresh_final_match_season_floors(uuid) rename to refresh_final_match_season_floors_test_inner;
+create function public.refresh_final_match_season_floors(target_match_id uuid) returns integer language plpgsql set search_path='' as $$
+begin
+  perform pg_sleep(3);
+  return public.refresh_final_match_season_floors_test_inner(target_match_id);
+end;
+$$;
+update matches set events_synced_at='2026-12-20T23:03:00Z' where id='50000000-0000-4000-8000-000000000001';
+SQL
+original_version="$(psql -Atc "select version from public.final_match_season_queue")"
+PGAPPNAME=projection_slow psql -v ON_ERROR_STOP=1 >"$outdir/slow" 2>&1 <<'SQL' &
+select public.drain_final_match_season_queue();
+SQL
+slow_pid=$!
+for attempt in {1..30}; do
+  sleeping="$(psql -Atc "select count(*) from pg_stat_activity where application_name='projection_slow' and wait_event='PgSleep'")"
+  [[ "$sleeping" -gt 0 ]] && break
+  sleep 0.1
+done
+[[ "${sleeping:-0}" -gt 0 ]] || { cat "$outdir/slow"; exit 1; }
+busy="$(psql -Atc "select public.drain_final_match_season_queue()->>'status'")"
+[[ "$busy" == "busy" ]] || { echo "Deux workers actifs : $busy"; exit 1; }
+# La source n'attend pas les trois secondes du travailleur.
+psql -v ON_ERROR_STOP=1 <<'SQL'
+set statement_timeout='1s';
+update match_player_stats set minutes=65 where match_id='50000000-0000-4000-8000-000000000001';
+update matches set player_stats_synced_at='2026-12-20T23:04:00Z' where id='50000000-0000-4000-8000-000000000001';
+SQL
+wait "$slow_pid" || { cat "$outdir/slow"; exit 1; }
+new_version="$(psql -Atc "select version from public.final_match_season_queue")"
+[[ -n "$new_version" && "$new_version" != "$original_version" ]] || { echo "Nouvelle génération perdue"; exit 1; }
+psql -v ON_ERROR_STOP=1 <<'SQL'
+drop function public.refresh_final_match_season_floors(uuid);
+alter function public.refresh_final_match_season_floors_test_inner(uuid) rename to refresh_final_match_season_floors;
+SQL
+result="$(psql -Atc "select public.drain_final_match_season_queue()->>'status'")"
+[[ "$result" == "processed" ]] || { echo "Nouvelle génération non traitée : $result"; exit 1; }
+result="$(psql -Atc 'select count(*),sum(appearances),sum(minutes),sum(goals) from public.final_player_season_floors')"
+[[ "$result" == "1|2|155|2" ]] || { echo "Correction perdue pendant calcul : $result"; exit 1; }
+[[ "$(psql -Atc 'select count(*) from public.final_match_season_queue')" == "0" ]] || { echo "File non vidée"; exit 1; }
+echo "File : génération concurrente conservée et double worker évité."
