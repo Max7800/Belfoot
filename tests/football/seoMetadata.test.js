@@ -36,10 +36,11 @@ describe("indexation fermée tant que le site n'a pas son domaine", () => {
     expect(siteConfig.seo.indexable).toBe(false);
   });
   it("robots.txt : exploration permise (pour lire « noindex »), aucun sitemap annoncé ; ouvert : sitemap et hôte", () => {
-    expect(robots()).toEqual({ rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] } });
+    expect(robots()).toEqual({ rules: { userAgent: "*", allow: ["/", "/api/article-share/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] } });
     siteConfig.seo.indexable = true;
     try {
       const open = robots();
+      expect(open.rules).toEqual({ userAgent: "*", allow: ["/", "/api/article-share/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] });
       expect(open.sitemap).toMatch(/\/sitemap\.xml$/);
       expect(open.host).toMatch(/^https?:\/\//);
     } finally { siteConfig.seo.indexable = false; }
@@ -146,6 +147,17 @@ describe("articles, partage et données structurées", () => {
     expect(metadata.openGraph).toMatchObject({ type: "article", url, title: "Le Fil Belfoot SEO", publishedTime: "2026-12-17T17:37:00.000Z" });
     expect(metadata.twitter).toMatchObject({ card: "summary_large_image", images: [{ url: absoluteUrl(`/api/article-share/%C3%A9dition%20%231/v2-${Date.parse(entry.updated_at)}.jpg`), width: 1200, height: 630, alt: entry.title, type: "image/jpeg" }] });
     expect(metadata.openGraph.images).toEqual(metadata.twitter.images);
+    // La règle Allow la plus spécifique doit autoriser la vraie URL de la carte,
+    // sans permettre l’exploration des autres routes de l’API.
+    const { allow, disallow } = robots().rules;
+    const mayCrawl = (pathname) => {
+      const level = (patterns) => Math.max(-1, ...patterns.filter((prefix) => pathname.startsWith(prefix)).map((prefix) => prefix.length));
+      return level(allow) >= level(disallow);
+    };
+    expect(mayCrawl(new URL(metadata.twitter.images[0].url).pathname)).toBe(true);
+    expect(mayCrawl("/api/admin")).toBe(false);
+    expect(mayCrawl("/api/article-share-private")).toBe(false);
+    expect(mayCrawl("/admin")).toBe(false);
     expect(structured).toMatchObject({ "@type": "NewsArticle", mainEntityOfPage: url, headline: entry.title, datePublished: "2026-12-17T17:37:00.000Z", dateModified: "2026-12-17T17:42:00.000Z", publisher: { name: "Belfoot" } });
     expect(structured).not.toHaveProperty("author");
   });
