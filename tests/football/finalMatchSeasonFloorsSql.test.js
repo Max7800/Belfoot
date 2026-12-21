@@ -215,8 +215,9 @@ it("pilote fermé par défaut, quatre réservations maximum, ticket privé et no
   await db.exec("insert into belfoot_projection.final_match_season_pilot(id,starts_at,expires_at,remaining_attempts) values(1,clock_timestamp(),clock_timestamp()+interval '23 hours',4)");
   expect(await reserve()).toEqual({status:"empty"});
   expect((await rows("select remaining_attempts from belfoot_projection.final_match_season_pilot"))[0]).toEqual({remaining_attempts:4});
+  // Chaque événement de test a un marqueur distinct, même lorsque PGlite exécute deux requêtes dans la même milliseconde.
   for(let i=0;i<4;i++){
-    await db.query("update matches set events_synced_at=clock_timestamp() where id=$1",[other]);
+    await db.query("update matches set events_synced_at=events_synced_at+interval '1 second' where id=$1",[other]);
     await db.exec("set role service_role");
     let ticket;
     try {
@@ -228,12 +229,12 @@ it("pilote fermé par défaut, quatre réservations maximum, ticket privé et no
     } finally {await db.exec("reset role");}
   }
   expect(await reserve()).toEqual({status:"paused"});
-  await db.query("update matches set events_synced_at=clock_timestamp() where id=$1",[other]);
+  await db.query("update matches set events_synced_at=events_synced_at+interval '1 second' where id=$1",[other]);
   expect(await rows("select * from public.final_match_season_queue")).toEqual([]);
   // Un ticket abandonné (ex. timeout) reste comptabilisé. L'expiration ferme
   // également le producteur ; aucune ancienne tâche n'est lancée.
   await db.exec("update belfoot_projection.final_match_season_pilot set remaining_attempts=1");
-  await db.query("update matches set events_synced_at=clock_timestamp() where id=$1",[other]);
+  await db.query("update matches set events_synced_at=events_synced_at+interval '1 second' where id=$1",[other]);
   const ticket=await reserve();
   expect(ticket).toMatchObject({status:"reserved",remaining:0});
   await db.exec("update belfoot_projection.final_match_season_pilot set starts_at=clock_timestamp()-interval '2 hours',expires_at=clock_timestamp()-interval '1 hour'");
