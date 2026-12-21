@@ -475,6 +475,7 @@ describe("cron competition-refresh — passage dédié aux détails (?pass=detai
     expect(reserve).toHaveBeenCalledTimes(1);
     expect(body.projection).toEqual({ status: "processed", changed: 4, remaining: 3 });
     expect(settingsData().football_match_details_last.projection).toEqual(body.projection);
+    expect(settingsData().football_match_details_last.projectionPilot.outcomes).toEqual([expect.objectContaining({ status: "processed", remaining: 3, changed: 4, elapsedMs: expect.any(Number) })]);
   });
   it("échec de la projection : les détails continuent", async () => {
     state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
@@ -488,6 +489,7 @@ describe("cron competition-refresh — passage dédié aux détails (?pass=detai
     const next = await detailsTick();
     expect(next.projection).toBeUndefined();
     expect(settingsData().football_match_details_last.projectionPilot.status).toBe("error");
+    expect(settingsData().football_match_details_last.projectionPilot.outcomes).toEqual([expect.objectContaining({ status: "error", elapsedMs: expect.any(Number) })]);
   });
   it("jusqu'à 12 lots par passage dédié (6 au passage principal)", async () => {
     state.detailResults["football.lineups"] = { complete: false, detail: "1 match(s) restant(s)" };

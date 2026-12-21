@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { drainFinalMatchQueue, finalMatchPilotEnabled } from "@/lib/finalMatchQueue";
+import { drainFinalMatchQueue, finalMatchPilotEnabled, recordFinalMatchPilot } from "@/lib/finalMatchQueue";
 
 const NOW = Date.parse("2026-12-21T12:00:00Z");
 const until = new Date(NOW + 3600000).toISOString();
@@ -57,8 +57,54 @@ describe("consommateur borné des projections post-match", () => {
     expect(await drainFinalMatchQueue(db, enabled())).toEqual({ status: "retry", remaining: 3 });
     expect(db.rpc).toHaveBeenCalledTimes(2);
     const { db: failed, drain } = mock(ticket, { error: { message: "private" } });
-    expect(await drainFinalMatchQueue(failed, enabled())).toEqual({ status: "error" });
+    expect(await drainFinalMatchQueue(failed, enabled())).toEqual({ status: "error", remaining: 3 });
     expect(drain).toHaveBeenCalledTimes(1);
     expect(await drainFinalMatchQueue({ rpc() { throw new Error("private"); } }, enabled())).toEqual({ status: "error" });
+  });
+});
+
+describe("bilan borné du pilote post-match", () => {
+  const sample = (projection, time = NOW, pilotUntil = until) => ({
+    until: pilotUntil, projection, checkedAt: new Date(time).toISOString(), elapsedMs: 125,
+  });
+  const merge = (settings, data) => ({
+    ...settings,
+    football_match_details_last: { projectionPilot: recordFinalMatchPilot(settings, data) },
+  });
+  it("cumule uniquement les résultats utiles sans exposer de ticket ni identifiant", () => {
+    let settings = merge(active, sample({ status: "processed", remaining: 3, changed: 12, ticket: "privé", match_id: "privé" }));
+    settings = merge(settings, sample({ status: "empty" }, NOW + 100));
+    settings = merge(settings, sample({ status: "processed", remaining: 2, changed: 4 }, NOW + 200));
+    const pilot = settings.football_match_details_last.projectionPilot;
+    expect(pilot.outcomes).toEqual([
+      { checkedAt: new Date(NOW).toISOString(), status: "processed", elapsedMs: 125, remaining: 3, changed: 12 },
+      { checkedAt: new Date(NOW + 200).toISOString(), status: "processed", elapsedMs: 125, remaining: 2, changed: 4 },
+    ]);
+    expect(recordFinalMatchPilot(settings, sample(null))).toEqual(pilot);
+    expect(JSON.stringify(pilot)).not.toContain("privé");
+  });
+  it("garde l'arrêt et l'historique si deux passages finissent dans le désordre", () => {
+    let settings = merge(active, sample({ status: "deferred" }, NOW + 200));
+    settings = merge(settings, sample({ status: "processed", remaining: 0, changed: 3 }, NOW + 100));
+    expect(settings.football_match_details_last.projectionPilot.status).toBe("deferred");
+    expect(settings.football_match_details_last.projectionPilot.outcomes).toHaveLength(1);
+    expect(finalMatchPilotEnabled(settings, NOW + 300)).toBe(false);
+  });
+  it("une nouvelle fenêtre repart à zéro ; un ancien passage ne l'écrase pas", () => {
+    const nextUntil = new Date(NOW + 7200000).toISOString();
+    let settings = merge(active, sample({ status: "error", remaining: 2 }));
+    settings = { ...settings, football_final_match_queue_pilot_until: nextUntil };
+    settings = merge(settings, sample({ status: "processed", remaining: 3, changed: 7 }, NOW + 10, nextUntil));
+    const latest = settings.football_match_details_last.projectionPilot;
+    expect(latest.outcomes).toHaveLength(1);
+    expect(latest.until).toBe(nextUntil);
+    expect(recordFinalMatchPilot(settings, sample({ status: "error" }))).toEqual(latest);
+    expect(finalMatchPilotEnabled(settings, NOW + 20)).toBe(true);
+  });
+  it("plafonne les traces même si des passages concurrents se chevauchent", () => {
+    let settings = active;
+    for (let i = 0; i < 20; i++) settings = merge(settings, sample({ status: "error" }, NOW + i));
+    expect(settings.football_match_details_last.projectionPilot.outcomes).toHaveLength(12);
+    expect(finalMatchPilotEnabled(settings, NOW + 30)).toBe(false);
   });
 });

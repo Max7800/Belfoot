@@ -5,7 +5,7 @@ import { JOB_CATALOG } from "@/lib/jobCatalog";
 import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, refreshTargets, refreshPriority, liveResultsFirst, statsDeferralStreak } from "@/lib/competitionRefresh";
 import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
-import { drainFinalMatchQueue, finalMatchPilotEnabled } from "@/lib/finalMatchQueue";
+import { drainFinalMatchQueue, finalMatchPilotEnabled, recordFinalMatchPilot } from "@/lib/finalMatchQueue";
 import { readAll } from "@/lib/readAll";
 import { confirmedCompletedSquadCycle, EUROPEAN_MAIN_SWEEP_INTERVAL_MS, europeanCorrectedClubs, europeanResultSnapshot, optimizeEuropeanDetails } from "@/modules/football/europeDetailScope";
 
@@ -438,10 +438,13 @@ export async function GET(request) {
     // Le passage dédié a sa propre enveloppe : une seule projection en attente,
     // avant les lots qui pourraient la priver durablement de temps. Aucun appel
     // en mode normal/dry-run, pas de nouveau cron, et activation explicite.
+    const projectionStartedAt = Date.now();
     const projection = detailsOnly ? await drainFinalMatchQueue(db, {
       enabled: finalMatchPilotEnabled(settings?.data),
       deadline: startedAt + DEDICATED_DETAIL_START_BEFORE_MS,
     }) : null;
+    const projectionElapsedMs = Date.now() - projectionStartedAt;
+    const projectionCheckedAt = new Date().toISOString();
     // Durées par lot (ms) : 2 lots en 52 s au premier passage dédié (28/10/2026),
     // trace pour savoir où part le temps (compositions, faits, préparation).
     const detailTimings = [];
@@ -501,14 +504,15 @@ export async function GET(request) {
       // pour laisser les détails au passage dédié.
       // Conserver le dernier contrôle même lorsque le prochain passage saute
       // le pilote (file vide : 1 h de repos ; erreur/plafond : arrêt du pilote).
-      const projectionPilot = projection ? {
-        until: settings?.data?.football_final_match_queue_pilot_until,
-        checkedAt: new Date().toISOString(),
-        status: projection.status,
-        ...(Number.isInteger(projection.remaining) ? { remaining: projection.remaining } : {}),
-      } : settings?.data?.football_match_details_last?.projectionPilot;
-      const last = { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, steps: details.length, failed: details.filter((item) => !item.ok).length, startMs: detailsStartMs, timings: detailTimings, ...(projection ? { projection } : {}), ...(projectionPilot ? { projectionPilot } : {}) };
-      await updateSiteSettings(db, { football_match_details_last: last });
+      const baseLast = { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, steps: details.length, failed: details.filter((item) => !item.ok).length, startMs: detailsStartMs, timings: detailTimings, ...(projection ? { projection } : {}) };
+      const saved = await updateSiteSettings(db, current => {
+        const projectionPilot = recordFinalMatchPilot(current, {
+          until: settings?.data?.football_final_match_queue_pilot_until,
+          checkedAt: projectionCheckedAt, projection, elapsedMs: projectionElapsedMs,
+        });
+        return { football_match_details_last: { ...baseLast, ...(projectionPilot ? { projectionPilot } : {}) } };
+      });
+      const last = saved?.football_match_details_last || baseLast;
       return Response.json({ ok: details.length === 0 || details.some((item) => item.ok), pass: "details", ...last, details }, { status: details.length === 0 || details.some((item) => item.ok) ? 200 : 500 });
     }
 
