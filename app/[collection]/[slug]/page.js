@@ -11,13 +11,13 @@ import DiscussButton from "@/components/forum/DiscussButton";
 import { StatusBadge } from "@/lib/statuses";
 import ArticleEditBoundary from "@/components/admin/ArticleEditBoundary";
 import { articlePath, newsArchivePath, newsRubric } from "@/lib/editorialTaxonomy";
-import { readEditorialSettings } from "@/lib/editorialSettings";
+import { readCachedEditorialSettings } from "@/lib/editorialSettings";
 import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
 import NewsArticle from "@/components/NewsArticle";
 import StructuredData from "@/components/StructuredData";
 import ArticleShare from "@/components/ArticleShare";
 import Breadcrumbs from "@/components/Breadcrumbs";
-import { loadRelatedNews } from "@/lib/relatedNews";
+import { loadRelatedCandidates, selectRelatedNews } from "@/lib/relatedNews";
 import { newsSeo } from "@/lib/newsSeo";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +48,9 @@ export default async function EntryDetail({ params }) {
   const { collection, slug } = await params;
   const c = collectionByRoute("/" + collection);
   if (!c) notFound();
+  // Lectures indépendantes de l'article, lancées sans attendre son contenu.
+  const context = c.key === "news"
+    ? Promise.all([readCachedEditorialSettings().catch(() => null), loadRelatedCandidates()]) : null;
   const e = await loadRouteEntry(c.key, slug);
   if (!e && c.key === "news") {
     const recoveredSlug = await findLegacyNewsSlug(decodeNewsSlug(slug));
@@ -55,10 +58,10 @@ export default async function EntryDetail({ params }) {
   }
   if (!e || !e.published) notFound();
   if (c.key === "news") {
-    const settings = await readEditorialSettings().catch(() => null);
+    const [settings, candidates] = await context;
     const { url, structured } = newsSeo(e);
     const rubric = newsRubric(e, settings?.rubrics);
-    const related = await loadRelatedNews(e, settings?.rubrics);
+    const related = selectRelatedNews(e, candidates, settings?.rubrics);
     const trail = [
       { name: "Actualités", href: "/actus" },
       ...(rubric ? [{ name: rubric.label, href: newsArchivePath("rubrique", rubric.id) }] : []),

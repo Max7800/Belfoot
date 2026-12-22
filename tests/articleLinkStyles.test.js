@@ -5,9 +5,9 @@ const read = file => readFileSync(new URL("../" + file, import.meta.url), "utf8"
 
 describe("hiérarchie visuelle rédactionnelle", () => {
   const css = read("app/globals.css");
-  it("neutralise les liens du corps et de l’éditeur sans modifier ceux du forum", () => {
+  it("colore en doré les liens du corps et de l’éditeur sans modifier ceux du forum", () => {
     expect(css).toContain(".rich a { color: rgb(var(--accent)); text-decoration: underline; }");
-    expect(css).toMatch(/\.rich:is\(\.article-body, \.article-editor\) a \{[^}]*color: rgb\(var\(--content\) \/ \.95\);[^}]*text-decoration: underline;[^}]*text-decoration-thickness: 1px;/);
+    expect(css).toMatch(/\.rich:is\(\.article-body, \.article-editor\) a \{[^}]*color: rgb\(var\(--editorial-link\)\);[^}]*text-decoration: underline;[^}]*text-decoration-thickness: 1px;/);
     expect(read("components/ArticleBody.js")).toContain('className="rich article-body"');
     expect(read("components/ui/RichText.js")).toContain('editorial ? " article-editor" : ""');
   });
