@@ -32,9 +32,9 @@ import { coachRefreshCandidate } from "@/lib/campaignRollover";
 
 // La vraie route du cron competition-refresh, sur un faux Supabase. runJob est
 // remplacé : on vérifie QUELS jobs seraient lancés, avec quelle saison.
-const state = vi.hoisted(() => ({ db: null, runs: [], coachResult: null, detailResults: {}, advanceKey: null }));
+const state = vi.hoisted(() => ({ db: null, runs: [], coachResult: null, detailResults: {}, advanceKey: null, lateKeys: [] }));
 vi.mock("@/lib/supabaseAdmin", () => ({ getAdmin: () => state.db }));
-vi.mock("@/lib/jobs", () => ({ runJob: async (key, ctx) => { state.runs.push({ key, competitionId: ctx.competitionId, season: ctx.season, resumeState: ctx.resumeState, globalScope: ctx.globalScope, requestLimit: ctx.requestLimit, clubBatchSize: ctx.clubBatchSize, optimizeEuropeanSquads: ctx.optimizeEuropeanSquads, europeBaselineAt: ctx.europeBaselineAt, incrementalEuropeanMain: ctx.incrementalEuropeanMain, europeChangedClubIds: ctx.europeChangedClubIds, deadline: ctx.deadline }); if (state.advanceKey === key) vi.setSystemTime(Date.now() + 36000); if (state.detailResults[key]) return state.detailResults[key]; return key === "football.squads" ? { complete: true } : key === "football.coaches" && state.coachResult ? state.coachResult : "ok"; } }));
+vi.mock("@/lib/jobs", () => ({ runJob: async (key, ctx) => { state.runs.push({ key, competitionId: ctx.competitionId, season: ctx.season, resumeState: ctx.resumeState, globalScope: ctx.globalScope, requestLimit: ctx.requestLimit, clubBatchSize: ctx.clubBatchSize, optimizeEuropeanSquads: ctx.optimizeEuropeanSquads, europeBaselineAt: ctx.europeBaselineAt, incrementalEuropeanMain: ctx.incrementalEuropeanMain, europeChangedClubIds: ctx.europeChangedClubIds, deadline: ctx.deadline, startBefore: ctx.startBefore }); if (state.lateKeys.includes(key)) throw Object.assign(new Error("trop tard"), { code: "JOB_TOO_LATE" }); if (state.advanceKey === key) vi.setSystemTime(Date.now() + 36000); if (state.detailResults[key]) return state.detailResults[key]; return key === "football.squads" ? { complete: true } : key === "football.coaches" && state.coachResult ? state.coachResult : "ok"; } }));
 const { GET } = await import("@/app/api/cron/competition-refresh/route");
 
 const SECRET = "secret-de-test";
@@ -61,7 +61,7 @@ const finished = (id, seasonId, competitionId, hoursAgo) => ({ id, season_id: se
 
 beforeAll(() => { process.env.CRON_SECRET = SECRET; vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW); });
 afterAll(() => { delete process.env.CRON_SECRET; vi.useRealTimers(); });
-beforeEach(() => { vi.setSystemTime(NOW); state.runs = []; state.coachResult = null; state.detailResults = {}; state.advanceKey = null; });
+beforeEach(() => { vi.setSystemTime(NOW); state.runs = []; state.coachResult = null; state.detailResults = {}; state.advanceKey = null; state.lateKeys = []; });
 // Imports et statistiques seulement (renouvellement et entraîneurs testés à part).
 const PASS_KEYS = new Set(["football.campaign-rollover", "football.coaches", "football.lineups", "football.events", "football.abroad-follow"]);
 const importRuns = () => state.runs.filter((r) => !PASS_KEYS.has(r.key));
@@ -578,6 +578,22 @@ describe("cron competition-refresh — suivi des Belges à l'étranger", () => {
     expect(keys.indexOf("football.abroad-follow")).toBeGreaterThan(keys.lastIndexOf("football.events"));
     expect(keys.indexOf("football.abroad-follow")).toBeLessThan(keys.indexOf("football.coaches"));
     expect(state.db.rows("site_settings")[0].data.football_abroad_follow_last).toMatchObject({ ok: true });
+  });
+  it("contrôles trop lents : rien n'est marqué en échec, tout est repris au passage suivant", async () => {
+    state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan, matches: [finished("m1", "s-pro", PRO.id, 1)] });
+    state.lateKeys = ["football.sync", "football.squads", "football.abroad-follow", "football.coaches", "football.campaign-rollover"];
+    const response = await tick();
+    expect(response).toMatchObject({ ok: true, log: [], abroad: { ok: false, skipped: "temps du passage épuisé" } });
+    const saved = state.db.rows("site_settings")[0].data;
+    expect(saved.football_coach_refresh_state?.[PRO.id]?.failedAt).toBeUndefined();
+    expect(saved.football_campaign_rollover_state?.[PRO.id]).toBeUndefined();
+    expect(saved.football_competition_refresh_state?.[PRO.id]).toBeUndefined();
+    expect(saved.football_competition_stats_last).toMatchObject({ due: 1, attempted: 0, deferredStreak: 1 });
+    const limits = Object.fromEntries(state.runs.map((run) => [run.key, run.startBefore - NOW]));
+    expect(limits).toMatchObject({ "football.sync": 40000, "football.squads": 40000, "football.abroad-follow": 36000 });
+    state.lateKeys = []; state.runs = []; vi.setSystemTime(NOW + 30 * 60000);
+    await tick();
+    expect(state.runs.map((run) => run.key)).toEqual(expect.arrayContaining(["football.squads", "football.abroad-follow", "football.sync"]));
   });
   it("après un saut par manque de temps, le suivi passe avant les résultats et n'est lancé qu'une fois", async () => {
     state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan, abroadLast: { skipped: "temps du passage épuisé" } });
