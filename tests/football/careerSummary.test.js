@@ -40,7 +40,7 @@ describe("careerSummary", () => {
   it("page Belges : parcours chargé et affiché sur chaque carte", () => {
     const page = fs.readFileSync("app/belges-a-l-etranger/page.js", "utf8");
     const form = fs.readFileSync("lib/abroadForm.js", "utf8");
-    expect(form).toContain("loadMembershipsForPlayers(db, playerIds)");
+    expect(form).toContain("loadMembershipsForPlayers(db, playerIds,");
     expect(form).toContain("career: careerSummary(data.memberships[player.id] || [], currentClubId, data.clubs, { nationality: player.nationality })");
     expect(page).toContain("Au club depuis {career.since}");
   });
