@@ -18,13 +18,14 @@ const shortDate = (value) => new Date(value).toLocaleDateString("fr-BE", { timeZ
 const plural = (count, word, words = `${word}s`) => `${count.toLocaleString("fr-BE")} ${count > 1 ? words : word}`;
 
 // « Déjà repris » : effectif de jeunes connu, mais absent de la dernière liste officielle.
-function SelectionBadges({ selection, otherCountry }) {
-  if (!selection?.level && !selection?.worldCup && !otherCountry) return null;
+function SelectionBadges({ selection, otherCountry, otherYouth }) {
+  if (!selection?.level && !selection?.worldCup && !otherCountry && !otherYouth) return null;
   const badge = "rounded-md px-1.5 py-0.5 text-[10px] font-bold";
   return <span className="mt-1.5 flex flex-wrap gap-1">
     {selection?.level && <span className={`${badge} ${selection.current ? "bg-amber-300/15 text-amber-200" : "bg-white/10 text-slate-300"}`}>{selection.current ? LEVELS[selection.level] : `Déjà repris en ${LEVELS[selection.level]}`}</span>}
     {selection?.worldCup && <span className={`${badge} bg-rose-400/15 text-rose-200`}>Mondial U17 2026</span>}
-    {otherCountry && <span className={`${badge} bg-white/10 text-slate-300`}>International A : {otherCountry}</span>}
+    {otherCountry && <span className={`${badge} bg-sky-300/15 text-sky-200`}>A choisi : {otherCountry}</span>}
+    {otherYouth && !selection?.current && <span className={`${badge} bg-white/10 text-slate-300`}>Passé par : {otherYouth}</span>}
   </span>;
 }
 
@@ -49,7 +50,7 @@ function ProspectCard({ item, showForm = false }) {
     <span className="mt-1 block text-xs text-rose-200">{seasonLine(item.totals)}</span>
     {item.otherTeam && <span className="mt-0.5 block text-[11px] text-slate-400">{item.otherTeam.minutes >= item.totals.minutes ? "avec" : `dont ${item.otherTeam.minutes.toLocaleString("fr-BE")} min avec`} {item.otherTeam.name}</span>}
     {item.lastMatch && <span className="mt-0.5 block text-[11px] text-slate-400">Dernier match : {shortDate(item.lastMatch.kickoff)}, {item.lastMatch.minutes} min</span>}
-    <SelectionBadges selection={item.selection} otherCountry={item.otherCountry} />
+    <SelectionBadges selection={item.selection} otherCountry={item.otherCountry} otherYouth={item.otherYouth} />
   </span><ArrowRight className="h-4 w-4 shrink-0 text-slate-400" /></Link>;
 }
 function Box({ title, icon: Icon, children, className = "" }) {
