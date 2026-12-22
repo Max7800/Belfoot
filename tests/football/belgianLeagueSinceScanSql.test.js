@@ -41,7 +41,7 @@ beforeAll(async () => {
   // Version allégée : tous les contrôles qui suivent portent sur elle.
   await db.exec("create table job_runs(id uuid,quota_remaining integer,finished_at timestamptz)");
   const before = (await db.query("select id,ext from players order by id")).rows;
-  await db.exec("begin;" + await readFile(new URL("../../supabase/migrations/20261222190000_lighter_quota_and_abroad_reads.sql", import.meta.url), "utf8") + "commit;");
+  await db.exec("begin;" + await readFile(new URL("../../supabase/migrations/20261222151539_lighter_quota_and_abroad_reads.sql", import.meta.url), "utf8") + "commit;");
   await refresh();
   expect((await db.query("select id,ext from players order by id")).rows).toEqual(before);
 });
