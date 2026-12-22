@@ -27,7 +27,7 @@ Une illustration doit apporter quelque chose à l’histoire, pas simplement com
 
 ## Hiérarchie visuelle des articles
 
-Les liens intégrés au corps du texte restent proches de la couleur du texte, avec un soulignement discret (blanc cassé en mode sombre). Les légendes, crédits, sources et liens vers les médias originaux sont secondaires, gris et de petite taille. La navigation vers les articles d'une rubrique et le partage demeurent sobres ; le rouge Belfoot distingue la rubrique et le bouton principal de discussion. Préserver le contraste en mode clair et sombre.
+Les liens intégrés au corps du texte sont en doré doux avec un soulignement discret (#E5C365 en mode sombre, #7A5D12 en mode clair). Les légendes, crédits, sources et liens vers les médias originaux sont secondaires, gris et de petite taille. La navigation vers les articles d'une rubrique et le partage demeurent sobres ; le rouge Belfoot distingue la rubrique et le bouton principal de discussion. Préserver le contraste en mode clair et sombre.
 
 ## Préparation assistée
 
