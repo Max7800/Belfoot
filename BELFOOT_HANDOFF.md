@@ -4,12 +4,20 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Joueurs sans identifiant | Claude, 22/12 | `claude/compos-sans-identifiant` | `modules/football/syncLineups.js`, `modules/football/missingPlayerIds.js`, `modules/football/matchDetailRequests.js` | PR prête, accord attendu |
+| Page Espoirs refaite (magazine et cartes) | Claude, 22/12 | `claude/espoirs-magazine` | `app/espoirs-belges/`, `components/football/ProspectsExplorer.js`, `lib/prospectViews.js`, `lib/youthSelections.js`, `lib/belgianProspects.js`, `lib/sharedProspects.js` | PR ouverte, attend l'avis de Max sur l'aspect |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
 
 L'offre gratuite refuse tout déploiement au-delà de 100 par jour, tous projets confondus. Sur les 100 derniers, 69 venaient de `belfoot-apercu-isole`, qui échoue toujours faute de variables d'environnement. #343 et #344 sont fusionnées mais pas en ligne : la production reste sur #342. Max a déconnecté ce projet de GitHub le 22 décembre : seul `belfoot` se déploie encore. Regrouper les poussées.
+
+## Page Espoirs, version magazine (22 décembre, soir)
+
+- `page.js` est rendu côté serveur (900 s) avec les données partagées ; `ProspectsExplorer.js` gère onglets, filtres et relecture. Google voit donc les joueurs, un lien vers chaque fiche, un titre et une description propres et une liste structurée.
+- La base n'est jamais lue pendant la compilation : page compilée vide, périmée après 1 s, remplie par la première visite. En cas de lecture en échec ensuite, la dernière bonne version reste servie.
+- Onze de la relève (`bestEleven`) : 4-3-3, 30 derniers jours, minutes + 60 par but ou passe décisive, deuxièmes divisions et réserves à 70 %. Exclut les joueurs d'une autre sélection, jeunes compris. Moins de onze joueurs : bloc masqué.
+- Jeunes des listes officielles sans fiche (`unlinkedYouth`) : nom, club, sélection. Jamais de date de naissance.
+- Clé de cache `espoirs-partages-v5`.
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
 

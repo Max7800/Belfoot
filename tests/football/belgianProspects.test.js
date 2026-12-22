@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { loadBelgianProspects, selectProspects } from "@/lib/belgianProspects";
-import { ageGroup, highlights, inView } from "@/lib/prospectViews";
+import { ageGroup, bestEleven, highlights, inView } from "@/lib/prospectViews";
 import { sameClubFamily } from "@/lib/clubFamily";
-import { linkYouthSelections, officialYouthRosters, oldestBirthYear } from "@/lib/youthSelections";
+import { linkYouthSelections, officialYouthRosters, oldestBirthYear, unlinkedYouth } from "@/lib/youthSelections";
 import { computeSharedProspects, prospectsPayload } from "@/lib/sharedProspects";
 
 const now = new Date("2026-12-07T10:00:00Z");
@@ -183,7 +183,7 @@ describe("résultat partagé de la page Espoirs", () => {
       selection: { level: "u18", current: true, worldCup: true, birthDate: "2009-01-01", clubName: "caché" },
     }];
     const matches = [{ id: "m", home_club_id: "local", away_club_id: "away", kickoff: "2026-12-26T19:00:00Z", ext: { caché: 1 } }];
-    const payload = prospectsPayload({ prospects, clubs, matches, teams: [{ id: "t", level: "u18", name: "Belgique U18" }] }, now);
+    const payload = prospectsPayload({ prospects, clubs, matches, teams: [{ id: "t", level: "u18", name: "Belgique U18" }], unlisted: [{ name: "Jeune Exemple", club: "Club belge", level: "u17", birthDate: "2009-01-01" }] }, now);
     expect(payload).toEqual({
       generatedAt: now.toISOString(),
       prospects: [{
@@ -191,6 +191,7 @@ describe("résultat partagé de la page Espoirs", () => {
         totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
       }],
       teams: [{ id: "t", level: "u18" }],
+      unlisted: [{ name: "Jeune Exemple", club: "Club belge", level: "u17" }],
       matches: [{ id: "m", home_club_id: "local", away_club_id: "away", kickoff: "2026-12-26T19:00:00Z" }],
       clubs: { local: { id: "local", name: "Club belge" }, away: { id: "away", name: "Club étranger" } },
     });
@@ -258,5 +259,23 @@ describe("chargement de la relève", () => {
     expect(result.prospects.map((item) => item.player.id)).toEqual(["belge", "sélectionné"]);
     expect(result.matchesUnavailable).toBe(true);
     expect(result.matches).toEqual([]);
+  });
+});
+
+describe("onze de la relève et joueurs sans fiche", () => {
+  const item = (id, position, minutes, extra = {}) => ({ player: { id, position }, competition: "Pro League", totals: { minutes }, form: { minutes, goals: 0, assists: 0 }, ...extra });
+  const base = [item("g", "Goalkeeper", 90), ...[1, 2, 3, 4].map((n) => item(`d${n}`, "Defender", 100)), ...[1, 2, 3].map((n) => item(`m${n}`, "Midfielder", 100)), ...[1, 2, 3].map((n) => item(`a${n}`, "Attacker", 100))];
+  it("retient les plus utilisés et les plus décisifs, jamais un joueur d'une autre sélection", () => {
+    const eleven = bestEleven([...base, item("buteur", "Attacker", 80, { form: { minutes: 80, goals: 1, assists: 0 } }), item("d2e", "Midfielder", 130, { competition: "Challenger Pro League" }), item("ailleurs", "Attacker", 900, { otherCountry: "Maroc" }), item("jeune", "Attacker", 900, { otherYouth: "Portugal U21" })]);
+    expect(eleven.map((line) => line.players.length)).toEqual([1, 4, 3, 3]);
+    expect(eleven[3].players.map((row) => row.player.id)).toEqual(["buteur", "a1", "a2"]);
+    expect(eleven[2].players.map((row) => row.player.id)).not.toContain("d2e");
+  });
+  it("n'affiche pas de onze incomplet", () => {
+    expect(bestEleven(base.slice(1))).toBeNull();
+  });
+  it("liste une seule fois un jeune sans fiche, à son niveau le plus élevé, sans date de naissance", () => {
+    const rosters = [{ name: "Jeune Inconnu", club: "Club X", level: "u17", birthDate: "2010-01-01" }, { name: "Jeune Inconnu", club: "Club X", level: "u18" }, { name: "Grand Diable", club: "Club X", level: "senior" }];
+    expect(unlinkedYouth({ rosters, now })).toEqual([{ name: "Jeune Inconnu", club: "Club X", level: "u18" }]);
   });
 });
