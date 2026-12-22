@@ -32,7 +32,7 @@ async function readHomeNews(settingsPromise) {
   const sorted = entries.filter(({ id }) => recentIds.has(id) || id === settings.featuredId);
   // Ne sérialise que les articles affichables sur l’accueil.
   const filters = [null, ...settings.tabs.map(({ filter }) => filter)];
-  const chosen = new Set([...sorted.slice(0, HOME_FEED_LENGTH), ...filters.flatMap((filter) => homeEditorialSelection(sorted, settings, filter))]);
+  const chosen = new Set([...sorted.slice(0, HOME_FEED_LENGTH + 1), ...filters.flatMap((filter) => homeEditorialSelection(sorted, settings, filter))]);
   return { news: sorted.filter((entry) => chosen.has(entry)), dossier: homeDossierSelection(entries, settings), error: false, settings };
 }
 

@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Espoirs : joueurs du groupe sans minute ; « En forme » aligné | Claude, 23/12 | `claude/belges-en-forme` | `app/espoirs-belges/`, `components/football/ProspectsExplorer.js`, `lib/prospectViews.js`, `lib/youthSelections.js`, `lib/belgianProspects.js`, `lib/sharedProspects.js` | PR ouverte ; #346 à #348 sont en ligne |
+| Accueil dans le style des tuiles, avec la relève | Claude, 23/12 | `claude/accueil-tuiles` | `app/page.js`, `app/HomeClient.js`, `components/Home*.js`, `components/football/BelgianTiles.js`, `ElevenPitch.js`, `ProspectsExplorer.js`, `LiveScoreRibbon.js`, `MatchRow.js`, `lib/homeProspects.js`, `lib/homeSections.js`, `lib/homeBelgianMatches.js`, `app/api/public/releve-accueil/` | PR ouverte ; #346 à #349 sont en ligne |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)

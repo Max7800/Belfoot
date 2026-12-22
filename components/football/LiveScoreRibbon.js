@@ -1,6 +1,6 @@
 "use client";
 
-import { Radio } from "lucide-react";
+import { CalendarDays, Radio } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isMatchFinished, isMatchLive } from "@/lib/matchStatus";
 import { supabase } from "@/lib/supabaseClient";
@@ -93,15 +93,17 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
   const shown = orderLiveMatches(filtered, competitionMap, clubs, followed).slice(0, maxMatches);
   const liveCount = live ? pool.length : 0;
   if (!loading && !shown.length && config.empty_mode === "hide") return null;
-  const heading = config.label && config.label !== "Scores en direct" ? config.label : "Les matchs du jour";
+  // Pas de match aujourd'hui : le titre dit ce qui est affiché à la place.
+  const heading = config.label && config.label !== "Scores en direct" ? config.label
+    : !shown.length || view === "live" || view === localDayKey(now) ? "Les matchs du jour" : view > localDayKey(now) ? "Prochains matchs" : "Derniers résultats";
   const label = view === localDayKey(now) && today.length
     ? results ? "Résultats" : today.some(isMatchFinished) ? "Aujourd’hui" : "Programme"
     : view ? ribbonViewLabel(view, now) : null;
 
   const action = config.action && config.action !== "Voir tout le direct" ? config.action : <><span className="lg:hidden">Tout voir</span><span className="hidden lg:inline">Tous les matchs</span></>;
   return <section aria-labelledby="home-live">
-    <HomePanelHeading id="home-live" title={heading} href="/direct" action={action} />
-    <div data-force-dark={live ? "" : undefined} className={`min-w-0 overflow-hidden rounded-2xl border text-content ${live ? "border-red-400/55 bg-[#181421]" : "border-line/15 bg-surface"}`}
+    <HomePanelHeading id="home-live" icon={CalendarDays} color="text-amber-400" title={heading} href="/direct" action={action} />
+    <div data-force-dark={live ? "" : undefined} className={`min-w-0 overflow-hidden rounded-2xl border text-content ${live ? "border-red-400/55 bg-[#181421]" : "border-line/10 bg-surface/60"}`}
     style={live ? { backgroundColor: config.background_color, borderColor: config.border_color } : undefined}>
     {label && <div className="flex min-h-[42px] items-center gap-2 border-b border-line/15 px-3">
       <Radio aria-hidden size={16} className={liveCount ? "shrink-0 text-red-400" : "shrink-0 text-muted"} />
@@ -113,7 +115,7 @@ export default function LiveScoreRibbon({ config = {}, competitions = [], clubs:
           {[{ id: "all", name: "Tous", count: pool.length }, ...competitionIds.map((id) => ({ id, name: competitionMap[id]?.name || "Compétition", count: pool.filter((match) => match.competition_id === id).length }))].map((item) => <button key={item.id} type="button" aria-pressed={selection === item.id} onClick={() => setSelectedCompetition(item.id)} className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold ${selection === item.id ? "border-accent/70 bg-accent/15 text-content" : "border-line/15 text-muted hover:text-content"}`}>{item.name} <span className="opacity-70">{item.count}</span></button>)}
         </div>}
         <ul aria-label="Liste des matchs" className="flex snap-x gap-2 overflow-x-auto overscroll-x-contain pb-2 lg:grid lg:snap-none lg:overflow-visible lg:pb-0">
-          {shown.map(({ match, highlighted, belgianClubMatch }, index) => <li key={match.id} className={`w-[10.75rem] shrink-0 snap-start overflow-hidden rounded-xl border border-line/15 bg-bg/45 lg:w-auto ${index >= DESKTOP_MATCH_LIMIT ? "lg:hidden" : ""}`}>
+          {shown.map(({ match, highlighted, belgianClubMatch }, index) => <li key={match.id} className={`w-[10.75rem] shrink-0 snap-start overflow-hidden rounded-xl border border-line/10 bg-gradient-to-br from-surface to-bg/60 lg:w-auto ${index >= DESKTOP_MATCH_LIMIT ? "lg:hidden" : ""}`}>
             <ScoreRow match={match} clubs={clubs} competition={competitionMap[match.competition_id] || { name: "Match" }} highlighted={highlighted} belgianClubMatch={belgianClubMatch} latestEvent={latestEvents[match.id]} ribbon />
           </li>)}
         </ul>

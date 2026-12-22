@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Newspaper, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { newsFeedTitle, newsPublication } from "@/lib/newsEditorial";
-import { articlePath, editorialSettings, HOME_FEED_LENGTH, homeEditorialSelection, newsRubric } from "@/lib/editorialTaxonomy";
+import { articlePath, editorialSettings, homeEditorialSelection, homeFeedSelection, newsRubric } from "@/lib/editorialTaxonomy";
 import { safeImageUrl } from "@/lib/articleMedia";
 import HomeCarouselCover from "@/components/HomeCarouselCover";
 import HomeNewsFeed from "@/components/HomeNewsFeed";
@@ -17,7 +17,7 @@ function PublicationTime({ item, className }) {
 
 const CONTROL = "grid size-10 shrink-0 place-items-center rounded-full text-white/75 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-amber-300";
 
-function NewsCarousel({ entries, settings, fallback }) {
+export function HomeLead({ entries, settings, fallback }) {
   const tabs = [{ id: "all", label: "Tous", filter: null }, ...settings.tabs];
   const [selected, setSelected] = useState("all");
   const [index, setIndex] = useState(0);
@@ -53,15 +53,15 @@ function NewsCarousel({ entries, settings, fallback }) {
   }
 
   return <section aria-labelledby="home-lead" className="min-w-0">
-    <HomePanelHeading id="home-lead" title="À la une" href="/actus" action="Toutes les actus" />
-    <div className="min-w-0 overflow-hidden rounded-2xl border border-line/15 bg-surface">
+    <HomePanelHeading id="home-lead" icon={Newspaper} color="text-accent" title="À la une" href="/actus" action="Toutes les actus" />
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-line/10 bg-surface/60">
       <div role="group" aria-label="Filtrer la une" className="flex min-w-0 gap-1 overflow-x-auto px-2 py-2 [scrollbar-width:thin] sm:px-3">
         {tabs.map((item) => <button key={item.id} type="button" aria-pressed={tab.id === item.id}
           onClick={() => { setSelected(item.id); setIndex(0); setPaused(true); }}
-          className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-bold xl:px-2 focus-visible:outline focus-visible:outline-accent ${tab.id === item.id ? "border-slate-100 bg-slate-100 text-slate-900" : "border-line/15 text-muted hover:text-content"}`}>{item.label}</button>)}
+          className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-bold xl:px-2 focus-visible:outline focus-visible:outline-accent ${tab.id === item.id ? "border-accent/50 bg-accent/10 text-content" : "border-line/10 text-muted hover:border-accent/40 hover:text-content"}`}>{item.label}</button>)}
       </div>
     {lead ? <div aria-roledescription="carrousel" role="group" aria-label="Articles à la une"
-      className="overflow-hidden border-t border-line/15 bg-[#132820] text-white"
+      data-force-dark="" className="overflow-hidden border-t border-line/10 bg-surface text-white"
       onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)} onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
@@ -118,7 +118,7 @@ export function HomeDossier({ entry, settings }) {
   const rubric = newsRubric(entry, settings.rubrics);
   const cover = safeImageUrl(entry.cover_url) || rubric?.coverUrl;
   return <section aria-labelledby="home-dossier">
-    <h2 id="home-dossier" className="mb-2.5 text-lg font-black tracking-tight">Dossier</h2>
+    <h2 id="home-dossier" className="mb-2.5 text-xl font-black tracking-tight">Dossier</h2>
     <Link href={articlePath(entry.slug)} prefetch={false}
       className="group block overflow-hidden rounded-2xl border border-amber-500/25 bg-surface transition hover:border-amber-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
       {cover && <img src={cover} loading="lazy" decoding="async" alt="" className="editorial-natural-cover w-full bg-black/10" />}
@@ -132,18 +132,16 @@ export function HomeDossier({ entry, settings }) {
   </section>;
 }
 
-export default function HomeEditorial({ entries, settings = editorialSettings(), showNews, showBrief, error, fallback }) {
-  const feed = showBrief ? entries.slice(0, HOME_FEED_LENGTH) : [];
-  return <div className="space-y-5">
-    {showNews && <NewsCarousel entries={entries} settings={settings} fallback={fallback} />}
-    {(feed.length > 0 || (!showNews && showBrief && error)) && <HomeNewsFeed error={error}>
-      {feed.map((item) => <li key={item.id} className="first:[&>a]:rounded-t-2xl last:[&>a]:rounded-b-2xl">
-        <Link href={articlePath(item.slug)} prefetch={false}
-          className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-baseline gap-2 px-3 py-2.5 text-sm leading-snug transition hover:bg-surface2 hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:grid-cols-[5.25rem_minmax(0,1fr)] sm:gap-3 sm:px-4">
-          <PublicationTime item={item} className="col-start-1 row-start-1 whitespace-nowrap text-[11px] tabular-nums text-muted" />
-          <span className="col-start-2 row-start-1 break-words font-semibold">{newsFeedTitle(item.title, item.category)}</span>
-        </Link>
-      </li>)}
-    </HomeNewsFeed>}
-  </div>;
+export function HomeFeed({ entries, settings = editorialSettings(), showNews, error }) {
+  const feed = homeFeedSelection(entries, settings, showNews);
+  if (!feed.length && (showNews || !error)) return null;
+  return <HomeNewsFeed error={error}>
+    {feed.map((item) => <li key={item.id} className="border-t border-line/10 first:border-t-0 max-sm:[&:nth-child(n+5)]:hidden lg:[&:nth-child(2)]:border-t-0">
+      <Link href={articlePath(item.slug)} prefetch={false}
+        className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-2 px-3 sm:px-4 py-2.5 text-sm leading-snug transition hover:bg-surface2 hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+        <PublicationTime item={item} className="col-start-1 row-start-1 whitespace-nowrap text-[11px] tabular-nums text-muted" />
+        <span className="col-start-2 row-start-1 break-words font-semibold">{newsFeedTitle(item.title, item.category)}</span>
+      </Link>
+    </li>)}
+  </HomeNewsFeed>;
 }
