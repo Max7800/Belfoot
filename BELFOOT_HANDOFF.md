@@ -5,8 +5,6 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
 | Pilote post-match ouvert jusqu'au 30/12 | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_pilot_*.sql` | En production, à surveiller |
-| Bilans de championnat à l'étranger (#321) | Claude, 22/12 | `claude/championnats-belges-etranger` | `lib/playerStats.js`, `lib/playerSeasonWidget.js`, `lib/belgiansRankings.js`, `app/players/[id]/page.js`, `modules/football/scanBelgians.js` | PR prête, accord attendu |
-| Feuilles de Jong PSV (#322) | Claude, 22/12 | `claude/feuilles-jong-psv` | `supabase/migrations/20261222150000_assign_jong_psv_match_sheets.sql`, `tests/football/jongPsvSheetsSql.test.js` | Brouillon, migration non appliquée |
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
 
@@ -31,7 +29,7 @@ Appliqué en production avec l'accord de Max :
 
 - 200 des 204 joueurs suivis ont un bilan de championnat relevé par le balayage. Pour 29 d'entre eux, l'affichage gardait un import plus ancien, du 30 septembre au 29 octobre : 150 matchs et 16 buts manquants. Corrigé dans #321, sans écriture en base.
 - Le balayage complet a pris 11 jours (9 au 20 décembre) : un but récent peut manquer jusqu'au relevé suivant. Quatre cas certains, 6 buts : Fernandez-Pardo 3, Bornauw, Peersman et Van Den Eynden 1. #321 enregistre la date du relevé ; ensuite, ajouter seulement les matchs joués après cette date.
-- 104 feuilles de Jong PSV sans club, dont celles de Noah Fernandez et de Monamay : #322.
+- 104 feuilles de Jong PSV sans club, dont celles de Noah Fernandez et de Monamay : rattachées par la migration `20261222130930` (#322).
 - Nos feuilles de championnats étrangers commencent fin octobre. Elles ne suffisent donc pas à calculer une saison entière.
 
 ## Compte rendu du 22 décembre 2026 (Claude)
