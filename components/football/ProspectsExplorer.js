@@ -150,7 +150,7 @@ function PlayerCard({ item }) {
     {tag && <span className={`mt-2 max-w-full self-start truncate rounded-full px-2 py-0.5 text-[11px] font-bold ${tag.tone}`}>{tag.text}</span>}
     <span className="mt-auto block pt-3">{minutes > 0
       ? <span className="grid grid-cols-[2fr_3fr] gap-x-2 gap-y-0.5 border-t border-line/10 pt-2.5"><Figure value={appearances ?? "–"} label={appearances > 1 ? "matchs" : "match"} /><Figure value={minutes.toLocaleString("fr-BE")} label="min" />{!keeper && <><Figure value={goals} label={goals > 1 ? "buts" : "but"} /><Figure value={assists} label={assists > 1 ? "passes" : "passe"} /></>}</span>
-      : <span className="block border-t border-line/10 pt-2.5 text-xs leading-5 text-muted">Pas encore joué en club cette saison</span>}</span>
+      : <span className="block border-t border-line/10 pt-2.5 text-xs leading-5 text-muted">{item.benched ? `Dans le groupe ${item.benched} fois récemment, pas encore joué` : "Pas encore joué en club cette saison"}</span>}</span>
     {item.otherTeam && <span className="mt-1.5 block text-[11px] leading-4 text-muted">{item.otherTeam.minutes >= minutes ? "Toutes" : item.otherTeam.minutes.toLocaleString("fr-BE")} avec {item.otherTeam.name}</span>}
   </Link>;
 }
@@ -293,7 +293,7 @@ export default function ProspectsExplorer({ initial = null, children = null }) {
         <div className="relative px-6 py-7 sm:px-8 sm:py-9">
           <p className="text-xs font-black uppercase tracking-[0.22em] text-accent">La relève</p>
           <h1 className="mt-2 text-3xl font-black sm:text-5xl">Espoirs belges</h1>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-muted sm:text-base">Les Belges de 23 ans et moins qui jouent cette saison, en club ou chez les jeunes Diables.</p>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-muted sm:text-base">Les Belges de 23 ans et moins qui jouent ou poussent à la porte, en club et chez les jeunes Diables.</p>
           {ready && <button type="button" onClick={explore} className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white hover:opacity-90 ${focus}`}><Search className="h-4 w-4" aria-hidden="true" />Chercher un joueur</button>}
           <dl className="mt-6 grid grid-cols-3 gap-2 sm:grid-cols-5 sm:gap-3">{stats.map(({ label, value, icon: Icon }) => <div key={label} className="flex flex-col rounded-2xl border border-line/10 bg-bg/50 p-3"><Icon className="mb-2 h-4 w-4 text-accent" aria-hidden="true" /><dd className="text-xl font-black tabular-nums">{ready ? value : "—"}</dd><dt className="text-[11px] leading-4 text-muted">{label}</dt></div>)}</dl>
         </div>
