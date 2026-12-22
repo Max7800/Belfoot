@@ -97,7 +97,11 @@ export default function CollectionManager({ collectionKey }) {
       if (news && wasPublished && !row.published) row.published_at = null;
       if (news && row.published) {
         if (!row.title?.trim() || !row.slug?.trim()) throw new Error("Renseigne un titre et une adresse pour publier l’article.");
-        if (!wasPublished) row.published_at = newsPublishedAt(row.published_at);
+        if (!wasPublished) {
+          row.published_at = newsPublishedAt(row.published_at);
+          // Espaces, « : » et « # » saisis à la main casseraient les liens. Une adresse déjà publiée ne bouge pas.
+          row.slug = slugify(row.slug) || slugify(row.title);
+        }
       }
       const saved = await (news ? saveNewsEntryChecked(row) : saveEntry(row));
       setItems((current) => current.some(({ id }) => id === saved.id)

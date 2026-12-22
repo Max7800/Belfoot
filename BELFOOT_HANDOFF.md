@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Crons coupés à 60 s | Claude, 22/12 | `claude/crons-a-temps` | `lib/jobs.js`, `app/api/cron/competition-refresh/route.js`, `app/api/cron/live-window/route.js`, `modules/football/belgiansAbroadFollow.js` | PR prête, accord attendu |
+| Adresses de deux articles | Claude, 22/12 | `claude/adresses-articles` | `lib/movedNewsSlugs.js`, `app/[collection]/[slug]/page.js`, `supabase/news_slugs_20261222.sql` | PR prête, accord attendu |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
@@ -64,7 +64,7 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - Le ralentissement n'avait pas disparu après #326. Le 22 décembre à 16 h 39, heure belge, une soixantaine de lectures ont pris 3 à 31 secondes et six ont échoué.
 - Cause : `loadAbroadPerformances` découpait environ 490 joueurs par lots de 10, soit une cinquantaine d'appels par ouverture de l'accueil, et autant pour la page des Belges à l'étranger.
 - Correction : lots de 80, soit 7 appels. Mêmes 1 698 lignes en production avec les deux découpages, lecture seule. Un lot qui dépasse le délai est relu une fois, par 20, une requête à la fois.
-- À contrôler après mise en ligne : durée des lectures pendant une vraie visite, dans les journaux Supabase.
+- #329, #330 et #331 sont en production depuis le 22 décembre à 17 h 10, heure belge, sur `11e265f`. Seul relevé à ce jour : l'aperçu automatique de Vercel à 17 h 11, lecture la plus lente à 1,4 s, aucune erreur, mais il s'est arrêté avant la fin. Une vraie visite reste à mesurer.
 
 **Mondial U17.** Max se contente des matchs de la Belgique et de la phase finale. Sur les 32 matchs à élimination directe, 31 ont des feuilles, souvent partielles. Manquent Mali–Sénégal (quart) et deux matchs de groupe : Belgique–Vietnam et Mali–Belgique. Le fournisseur n'a donné aucune composition belge exploitable pour ces deux-là. Scores et buteurs sont présents. Ne pas dépenser d'appels pour les autres matchs de groupe.
 
@@ -73,7 +73,8 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - `/competitions`, `/matchs`, `/forum` et `/diables-rouges` ont leur adresse canonique. Chaque sous-page a la sienne, avec son titre : transferts, sujets et catégories du forum, matchs et joueurs des sélections. Un test refuse une sous-page qui reprendrait l'adresse de sa section.
 - `/matchs/officiel/…` n'est jamais indexée : la page mène à la fiche du match.
 - Le site reste fermé aux moteurs (`siteConfig.seo.indexable`) tant qu'il n'a pas son domaine : aucun effet visible dans Google avant.
-- Reste, avec l'accord de Max (écriture en base et redirections) : adresse `test` de l'article sur les clubs belges en C3 et C4, adresse du Café #1.
+- **Deux mauvaises adresses d'articles** : `test` (clubs belges en C3 et C4) et le Café #1 (espaces, « : » et « # »). `lib/movedNewsSlugs.js` fait suivre les anciens liens, y compris coupés au « # ». Ordre : mettre le code en ligne, puis jouer `supabase/news_slugs_20261222.sql`. Essai annulé en production : 2 lignes, dates et publication inchangées.
+- Une adresse saisie à la main est nettoyée à la première publication. Une adresse déjà publiée ne bouge jamais seule.
 
 ## Compte rendu du 22 décembre 2026 (Claude)
 
