@@ -107,13 +107,25 @@ describe("forme et catégories", () => {
     expect(item.form).toEqual({ appearances: 2, minutes: 180, goals: 2, assists: 2 });
     expect(item.lastMatch).toEqual({ kickoff: "2026-12-05T19:00:00Z", minutes: 90 });
   });
-  it("signale un Belge déjà international A d'un autre pays et ne le met pas en avant", () => {
+  it("signale un Belge vu en équipe A d'un autre pays et ne le met pas en avant", () => {
     const teams = { ...clubs, maroc: { id: "maroc", name: "Maroc", team_type: "national", national_category: "senior" }, belgique: { id: "belgique", name: "Belgique", team_type: "national", national_category: "senior" } };
     const players = [player("maroc", "2005-01-01"), player("diable", "2005-01-01")];
     const rows = [stat("maroc", "local", 900), stat("maroc", "maroc", 90), stat("diable", "local", 500), stat("diable", "belgique", 90)];
     const items = selectProspects(players, teams, rows, [], now);
     expect(items.map((item) => [item.player.id, item.otherCountry])).toEqual([["maroc", "Maroc"], ["diable", null]]);
     expect(highlights(items).minutes.map((item) => item.player.id)).toEqual(["diable"]);
+  });
+  it("suit d'abord la sélection fixée sur la fiche, et ne prend pas une équipe de jeunes pour un choix", () => {
+    const team = (id, name, category) => ({ id, name, team_type: "national", national_category: category });
+    const teams = { ...clubs, rdc: team("rdc", "RD Congo", "senior"), belgique: team("belgique", "Belgique", "senior"), maroc20: team("maroc20", "Maroc U20", "u20"), portugal21: team("portugal21", "Portugal U21", "u21") };
+    const players = [{ ...player("choix", "2008-02-29"), national_team_id: "rdc" }, { ...player("diable", "2004-08-06"), national_team_id: "belgique" }, player("jeunes", "2005-01-01")];
+    const rows = [...players.map((p) => stat(p.id, "local", 900)), stat("diable", "portugal21", 90), { ...stat("jeunes", "maroc20", 90), season: "2025" }];
+    const items = Object.fromEntries(selectProspects(players, teams, rows, [], now).map((item) => [item.player.id, item]));
+    expect(items.choix).toMatchObject({ otherCountry: "RD Congo", otherYouth: null });
+    expect(items.diable).toMatchObject({ otherCountry: null, otherYouth: null });
+    expect(items.jeunes).toMatchObject({ otherCountry: null, otherYouth: "Maroc U20" });
+    expect(inView(items.choix, "colors")).toBe(true);
+    expect(highlights(Object.values(items)).minutes.map((item) => item.player.id).sort()).toEqual(["diable", "jeunes"]);
   });
   it("range chaque joueur dans une seule tranche d'âge", () => {
     const groups = [{ age: 16 }, { age: 18 }, { age: 19 }, { age: 21 }, { age: 22 }, { age: 23 }, { age: null, maxAge: 17 }, { age: null, maxAge: null }].map(ageGroup);
@@ -167,7 +179,7 @@ describe("résultat partagé de la page Espoirs", () => {
   it("n'envoie que les champs affichés", () => {
     const prospects = [{
       player: { ...player("a", "2009-01-01"), photo_url: "a.png", position: "Defender", external_id: "caché" }, age: 17, birthDate: "2009-01-01", club: { ...clubs.away, ext: { caché: 1 } }, clubNeedsConfirmation: false, competition: "Ligue 1",
-      totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, otherTeam: { id: "r", name: "Réserve", minutes: 40 }, maxAge: null, abroad: true, otherCountry: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, lastMatch: { matchId: "m0", kickoff: "2026-12-05T19:00:00Z", minutes: 30 },
+      totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, otherTeam: { id: "r", name: "Réserve", minutes: 40 }, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, lastMatch: { matchId: "m0", kickoff: "2026-12-05T19:00:00Z", minutes: 30 },
       selection: { level: "u18", current: true, worldCup: true, birthDate: "2009-01-01", clubName: "caché" },
     }];
     const matches = [{ id: "m", home_club_id: "local", away_club_id: "away", kickoff: "2026-12-26T19:00:00Z", ext: { caché: 1 } }];
@@ -175,7 +187,7 @@ describe("résultat partagé de la page Espoirs", () => {
     expect(payload).toEqual({
       generatedAt: now.toISOString(),
       prospects: [{
-        player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, club: { id: "away", name: "Club étranger" }, clubNeedsConfirmation: false, competition: "Ligue 1",
+        player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, club: { id: "away", name: "Club étranger" }, clubNeedsConfirmation: false, competition: "Ligue 1",
         totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
       }],
       teams: [{ id: "t", level: "u18" }],
@@ -191,6 +203,28 @@ describe("résultat partagé de la page Espoirs", () => {
 });
 
 describe("chargement de la relève", () => {
+  it("retrouve un jeune d'une liste officielle dont la fiche a une date mais pas de nationalité", async () => {
+    // 22/12/2026 : trois U18 avaient disparu dès que leur date de naissance a été enregistrée.
+    const nxt = { id: "nxt", name: "Club NXT" };
+    const monitor = { u18: { players: [{ name: "Matteo Exemple", club: "Club Brugge KV", sourceId: "1" }] } };
+    const people = [{ ...player("exemple", "2010-02-05", "nxt"), name: "M. Exemple", nationality: null }, { ...player("autre", "2010-02-05", "nxt"), name: "Z. Autre", nationality: null }];
+    const query = (table) => {
+      const state = { rows: { players: people, clubs: [nxt] }[table] || [] };
+      const self = new Proxy({}, { get: (_, method) => {
+        if (method === "then") return (resolve) => resolve({ data: state.rows, error: null });
+        if (method === "maybeSingle") return async () => ({ data: { football_rbfa_monitor: monitor }, error: null });
+        return (key, value) => {
+          if (method === "ilike") state.rows = state.rows.filter((row) => /belg/i.test(row[key] || ""));
+          if (method === "in") state.rows = state.rows.filter((row) => value.includes(row[key]));
+          if (method === "is") state.rows = state.rows.filter((row) => (row[key] ?? null) === value);
+          return self;
+        };
+      } });
+      return self;
+    };
+    const result = await loadBelgianProspects({ from: query }, now);
+    expect(result.prospects.map((item) => [item.player.id, item.selection.level])).toEqual([["exemple", "u18"]]);
+  });
   it("conserve les profils si les matchs sont indisponibles et complète la liste officielle", async () => {
     const data = {
       players: [player("belge", "2007-01-01"), { ...player("sélectionné", "2007-01-01"), nationality: "France" }],

@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Page Espoirs complétée | Claude, 22/12 | `claude/espoirs-complets` | `lib/belgianProspects.js`, `lib/youthSelections.js`, `lib/clubFamily.js`, `app/espoirs-belges/page.js` | PR prête, accord attendu |
+| Page Espoirs, autres couleurs | Claude, 22/12 | `claude/espoirs-autres-couleurs` | `lib/belgianProspects.js`, `lib/prospectViews.js`, `app/espoirs-belges/page.js` | En production, à surveiller |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
@@ -94,7 +94,7 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - `lib/sharedProspects.js` et `/api/public/espoirs` : un calcul pour tous, gardé un quart d'heure, comme les deux autres pages. Le téléphone reçoit 34 Ko.
 - Club du dernier match joué, comme ailleurs. « Club à confirmer » disparaît quand ce match confirme le club : 4 → 1 (Kenan Haroun).
 
-**Page Espoirs complétée** (audit du 22 décembre, branche `claude/espoirs-complets`)
+**Page Espoirs complétée** (audit du 22 décembre, #341 en production)
 
 - Constat : 98 joueurs affichés. Les listes U17 à U19 étaient ignorées, les fiches sans date de naissance exclues, et les minutes en réserve non comptées (A. Vanden Driessche : 0 au lieu de 810).
 - Règle : 23 ans et moins, avec une minute en club ou en réserve cette saison, ou présence dans une sélection belge de jeunes. Sur les données du jour : 98 → 267, aucun joueur perdu, dont 72 dans une liste officielle actuelle.
@@ -103,7 +103,10 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - `lib/youthSelections.js` relie les listes RBFA et FIFA aux fiches : nom compatible, plus même club ou présence dans l'effectif de jeunes du fournisseur, une seule fiche possible, année de naissance plausible. En cas de doute, pas de lien. Les effectifs U17 et U19 d'API-Football sont anciens : affichés « Déjà repris en U19 », jamais comme sélection actuelle.
 - Dates de naissance officielles FIFA utilisées pour l'âge de 12 fiches, sans écriture en base. La réponse publique ne contient que l'âge.
 - `lib/clubFamily.js` : équipe première et réserve. `parent_club_id` n'est rempli que pour Club NXT.
-- Reste, avec accord de Max : écrire ces 12 dates sur les fiches ; fusionner les fiches en double (M. Seghers, A. Murenzi, A. De Ridder, M. Scarpinati, peut-être S. Touré) : le fournisseur donne deux identifiants au même joueur et mélange leurs totaux, le nombre de matchs impossible est masqué ; créer les fiches des jeunes RBFA absents de la base.
+- Écrit en base le 22 décembre avec l'accord de Max : les 12 dates FIFA, et la sélection représentée (verrouillée) de S. Idumbo, N. Mbamba et M. Stroeykens (RD Congo), I. Camara (Sénégal), I. Baouf (Maroc), d'après la presse et les listes publiées. A. Abid (Standard) n'a pas encore choisi entre la Belgique et le Maroc : rien n'est enregistré.
+- « Autres couleurs » : la page suit `players.national_team_id`, comme « Belges à l'étranger ». R. Bounida et J. Mokio y étaient déjà correctement renseignés, la première version ne lisait pas ce champ. Une équipe de jeunes étrangère n'est pas un choix : badge « Passé par ».
+- Piège : écrire une date sur une fiche sans nationalité la faisait sortir de la recherche. Corrigé et testé.
+- Reste, avec accord de Max : fusionner les fiches en double (M. Seghers, A. Murenzi, A. De Ridder, M. Scarpinati, peut-être S. Touré) : le fournisseur donne deux identifiants au même joueur et mélange leurs totaux, le nombre de matchs impossible est masqué ; créer les fiches des jeunes RBFA absents de la base.
 - À corriger : D. Moreira (AC Milan) n'a aucun total de Serie A, seulement 267 minutes de Ligue Europa, alors que nos feuilles en comptent 896 en club. Son instantané indiquait « UEFA Nations League » comme championnat ; ce libellé n'est plus affiché.
 
 **Accueil : listes allégées**
