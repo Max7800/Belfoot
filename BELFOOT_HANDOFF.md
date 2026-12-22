@@ -21,7 +21,7 @@ Appliqué en production avec l'accord de Max :
 **Pilote post-match, 2e palier (#316), ouvert le 22 décembre à 13 h 33, heure belge.** Max a délégué sa conduite.
 
 - Migration `20261222123308`. Fenêtre de 8 jours, jusqu'au 30 décembre à 13 h 33, et 400 tentatives au plus. Un match toutes les 20 minutes, arrêt à la première erreur, aucun appel API, aucun nouveau cron.
-- Constat avant ouverture : 722 cumuls publics 2026-2027 inférieurs à nos propres feuilles, surtout parce que les matchs joués depuis le 21 décembre et la dernière journée européenne n'avaient pas été recalculés.
+- Constat avant ouverture : 722 cumuls publics 2026-2027 inférieurs à nos propres feuilles, surtout sur les matchs de décembre et les journées européennes, jamais recalculés.
 - `supabase/final_match_pilot_backlog.sql` a mis 128 matchs en file, la Belgique d'abord. Simulation annulée : 4 retards restants, tous des U17 étrangers. Fin attendue le 24 décembre.
 - Premier passage à 13 h 50 : 38 cumuls corrigés, 1 559 ms au total, aucune erreur. Vanaken passe de 1 163 à 1 236 minutes.
 - Arrêt immédiat : `update belfoot_projection.final_match_season_pilot set remaining_attempts=0 where id=1;`
