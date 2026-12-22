@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Pilote post-match ouvert jusqu'au 30/12 | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_pilot_*.sql` | En production, à surveiller |
+| Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
 
@@ -22,15 +22,27 @@ Appliqué en production avec l'accord de Max :
 - Constat avant ouverture : 722 cumuls publics 2026-2027 inférieurs à nos propres feuilles, surtout sur les matchs de décembre et les journées européennes, jamais recalculés.
 - `supabase/final_match_pilot_backlog.sql` a mis 128 matchs en file, la Belgique d'abord. Simulation annulée : 4 retards restants, tous des U17 étrangers. Fin attendue le 24 décembre.
 - Premier passage à 13 h 50 : 38 cumuls corrigés, 1 559 ms au total, aucune erreur. Vanaken passe de 1 163 à 1 236 minutes.
-- Arrêt immédiat : `update belfoot_projection.final_match_season_pilot set remaining_attempts=0 where id=1;`
-- **Le 30 décembre, le pilote se referme et les retards reviennent.** Décider avant cette date d'un fonctionnement permanent.
+- Remplacé le jour même par le mode permanent, ci-dessous. Les commandes de cette section ne s'appliquent plus.
+
+**Recalcul post-match permanent (#324), accord de Max le 22 décembre**
+
+- Migration `20261222132312`, puis `supabase/final_match_permanent_open.sql`. Même cron, aucun appel API.
+- Jusqu'à 3 matchs par passage de 20 minutes, 240 par jour au plus, compétitions affichées d'abord.
+- Un match en échec est mis de côté sans bloquer les autres. Trois échecs d'affilée : pause jusqu'au lendemain (UTC), sans perdre les matchs suivants.
+- Une fois par jour, file vide, les matchs affichés des 14 derniers jours jamais recalculés reviennent en file.
+- Commande d'arrêt : en tête de `supabase/final_match_permanent_open.sql`. Une ancienne version du code laisse le recalcul arrêté.
+- `supabase/final_match_pilot_backlog.sql` compare tous les cumuls : 28 secondes le 22 décembre. À réserver à un contrôle manuel.
 
 **Belges à l'étranger, audit du 22 décembre**
 
 - 200 des 204 joueurs suivis ont un bilan de championnat relevé par le balayage. Pour 29 d'entre eux, l'affichage gardait un import plus ancien, du 30 septembre au 29 octobre : 150 matchs et 16 buts manquants. Corrigé dans #321, sans écriture en base.
-- Le balayage complet a pris 11 jours (9 au 20 décembre) : un but récent peut manquer jusqu'au relevé suivant. Quatre cas certains, 6 buts : Fernandez-Pardo 3, Bornauw, Peersman et Van Den Eynden 1. #321 enregistre la date du relevé ; ensuite, ajouter seulement les matchs joués après cette date.
+- Le balayage complet a pris 11 jours (9 au 20 décembre). #323, migration `20261222131954` : les matchs commencés après la date du relevé sont ajoutés depuis nos feuilles, dans `players.ext.league_stats.since`. Un nouveau relevé remet cet ajout à zéro. Au 22 décembre : 113 joueurs, 144 matchs, 16 buts, tous recoupés avec les événements. Le calcul tourne à la fin du suivi des Belges à l'étranger, sans appel API.
+- Le cumul partiel de nos feuilles masquait le relevé complet de trois joueurs, dont Courtois (7 matchs de Liga au lieu de 15). Corrigé dans #323.
+- Reste : une feuille refusée par le contrôle de cohérence manque jusqu'à sa reprise ou au relevé suivant.
 - 104 feuilles de Jong PSV sans club, dont celles de Noah Fernandez et de Monamay : rattachées par la migration `20261222130930` (#322).
 - Nos feuilles de championnats étrangers commencent fin octobre. Elles ne suffisent donc pas à calculer une saison entière.
+
+**Mondial U17.** Max se contente des matchs de la Belgique et de la phase finale. Sur les 32 matchs à élimination directe, 31 ont des feuilles, souvent partielles. Manquent Mali–Sénégal (quart) et deux matchs de groupe : Belgique–Vietnam et Mali–Belgique. Le fournisseur n'a donné aucune composition belge exploitable pour ces deux-là. Scores et buteurs sont présents. Ne pas dépenser d'appels pour les autres matchs de groupe.
 
 ## Compte rendu du 22 décembre 2026 (Claude)
 

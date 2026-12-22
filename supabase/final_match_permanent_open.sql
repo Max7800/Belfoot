@@ -1,5 +1,5 @@
 -- Passage du recalcul post-match en mode permanent (accord de Max, 22/12/2026).
--- À exécuter après la migration 20261222170000 ET le déploiement du code qui
+-- À exécuter après la migration 20261222132312 ET le déploiement du code qui
 -- reconnaît l'échéance « permanent ». Sans ce code, le recalcul reste arrêté.
 --
 -- Arrêt immédiat, sans perdre la file :

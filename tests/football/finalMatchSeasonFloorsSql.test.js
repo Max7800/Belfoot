@@ -304,7 +304,7 @@ it("mode permanent : priorité aux compétitions affichées, échecs isolés, cr
   const drain=async(ticket)=>(await rows("select public.drain_final_match_season_pilot($1) as r",[ticket]))[0].r;
   const pilot=async()=>(await rows("select permanent,remaining_attempts as credit,failures,reservation from belfoot_projection.final_match_season_pilot"))[0];
   const queue=async()=>(await rows("select match_id from public.final_match_season_queue order by next_attempt_at,queued_at,match_id")).map(r=>r.match_id);
-  await db.exec("begin; "+await sql("migrations/20261222170000_permanent_final_match_projection.sql")+" commit;");
+  await db.exec("begin; "+await sql("migrations/20261222132312_permanent_final_match_projection.sql")+" commit;");
   expect((await pilot()).permanent).toBe(false);
   await db.exec("delete from public.final_match_season_queue");
   const open=await sql("final_match_permanent_open.sql");
