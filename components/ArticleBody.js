@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { domToReact, htmlToDOM } from "html-react-parser";
 import ArticleMedia from "./ArticleMedia";
 import { readArticleMediaAttributes } from "@/lib/articleMedia";
@@ -12,6 +13,8 @@ export default function ArticleBody({ html, dossier }) {
     if (node.name === "table") return <div className="article-table" role="region" tabIndex={0} aria-label="Tableau de l’article">
       <table>{domToReact(node.children, options)}</table>
     </div>;
+    // Lien automatique vers une fiche (lib/articlePlayers.js) : ouvert sans recharger le site.
+    if (node.name === "a" && node.attribs.class === "player-link") return <Link href={node.attribs.href} prefetch={false} className="player-link">{domToReact(node.children, options)}</Link>;
     if (node.name !== "figure") return undefined;
     const media = readArticleMediaAttributes(node.attribs);
     return media ? <ArticleMedia media={media} /> : undefined;
