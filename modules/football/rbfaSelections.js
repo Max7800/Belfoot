@@ -2,10 +2,9 @@ import sanitizeHtml from "sanitize-html";
 
 // Pages publiques de la fédération : un instantané de joueurs, sans date
 // explicite de publication ni garantie de lien avec une annonce donnée.
+import { compatiblePersonNames } from "@/lib/officialNames";
 import { RBFA_SOURCES, rbfaSourceUrl } from "@/lib/rbfaSources";
 export const RBFA_SELECTION_SOURCES = Object.fromEntries(Object.keys(RBFA_SOURCES).map((category) => [category, rbfaSourceUrl(category)]));
-
-const normalize = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 function birthDate(day, month, year) {
   const value = `${year}-${month}-${day}`;
@@ -46,24 +45,9 @@ export function compareRbfaSelection(official = [], players = [], activePlayerId
   const unresolved = [];
   const byPlayer = new Map();
   for (const person of official) {
-    const officialName = normalize(person.name).split(" ");
     const candidates = players.filter((player) => {
       if (!player?.id || String(player.birth_date || "").slice(0, 10) !== person.birthDate) return false;
-      const name = normalize(player.name).split(" ");
-      const given = name[0] || "";
-      const officialGiven = officialName[0] || "";
-      // Une initiale reste compatible avec le prénom complet, mais deux
-      // prénoms complets différents ne doivent jamais être rapprochés.
-      const givenMatches = given.length === 1 ? given === officialGiven[0] : given === officialGiven;
-      const officialFamily = officialName.slice(1);
-      const playerFamily = name.slice(1);
-      // Un fournisseur peut omettre la fin d'un nom composé. Les mots
-      // conservés doivent former le même préfixe complet, jamais une
-      // simple sous-chaîne. La date et l'unicité restent obligatoires.
-      const shortFamily = officialFamily.length <= playerFamily.length ? officialFamily : playerFamily;
-      const longFamily = officialFamily.length <= playerFamily.length ? playerFamily : officialFamily;
-      const familyMatches = shortFamily.length > 0 && shortFamily.every((part, i) => part.length >= 3 && part === longFamily[i]);
-      return givenMatches && (name.at(-1) === officialName.at(-1) || familyMatches);
+      return compatiblePersonNames(person.name, player.name);
     });
     if (candidates.length !== 1) { unresolved.push({ ...person, reason: candidates.length ? "identité ambiguë" : "aucune identité vérifiée" }); continue; }
     const match = { official: person, playerId: candidates[0].id, playerName: candidates[0].name };
