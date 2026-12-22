@@ -103,4 +103,18 @@ describe("chiffres du balayage sur la fiche joueur", () => {
       [{ ...old, appearances: 10 }], [old, { ...old, id: "double" }],
     ]) expect(withLeagueStats(rows, player, known).stats).toBe(rows);
   });
+  it("cumul partiel de nos feuilles : ne masque plus le relevé complet (Courtois, 22/12/2026)", () => {
+    const known = { hidden: { id: "hidden", external_id: "88" } };
+    const partial = stat("hidden", { season: "2026-2027", club_id: "ajax", source: "match-sheets", appearances: 7, minutes: 630, goals: 0 });
+    expect(withLeagueStats([partial], player, known).stats).toEqual([expect.objectContaining({ appearances: 9, minutes: 700, goals: 2 })]);
+  });
+  it("matchs joués depuis le relevé : ajoutés une seule fois, ignorés sans date de relevé", () => {
+    const since = { appearances: 2, lineups: 2, minutes: 153, goals: 3, assists: 0, yellow: 0, red: 0 };
+    const fresh = { club_id: "ajax", ext: { league_stats: { ...league, scanned_at: "2026-12-10T02:20:25Z", since } } };
+    expect(withLeagueStats([], fresh, {}).stats).toEqual([expect.objectContaining({ appearances: 11, lineups: 10, minutes: 853, goals: 5, assists: 3, rating: 7.1 })]);
+    // Un import plus récent que le relevé contient déjà ces matchs : jamais d'addition.
+    const imported = stat("hidden", { season: "2026", club_id: "ajax", source: "apifootball", appearances: 11, minutes: 853, goals: 5 });
+    expect(withLeagueStats([imported], fresh, { hidden: { id: "hidden", external_id: "88" } }).stats).toEqual([imported]);
+    expect(withLeagueStats([], { ext: { league_stats: { ...league, since } } }, {}).stats[0].appearances).toBe(9);
+  });
 });
