@@ -17,8 +17,11 @@ L'offre gratuite refuse tout déploiement au-delà de 100 par jour, tous projets
 - La base n'est jamais lue pendant la compilation : page compilée vide, périmée après 1 s, remplie par la première visite. En cas de lecture en échec ensuite, la dernière bonne version reste servie.
 - Onze de la relève (`bestEleven`) : 4-3-3, 30 derniers jours, minutes + 60 par but ou passe décisive, deuxièmes divisions et réserves à 70 %. Chacun à son vrai poste : `lib/pitchRole.js` lit système et place sur les feuilles (colonne 1 = gauche), au moins 2 titularisations au poste sur 45 jours ; ce poste s'affiche aussi sur les cartes. Exclut les joueurs d'une autre sélection, jeunes compris. Un poste sans candidat reste vide, bloc masqué sous 8 joueurs.
 - Un seul filtre championnat (`inScope`) agit sur le onze, les classements, les prochains matchs et les cartes ; le menu de la liste règle le même filtre. Le onze a deux vues : 30 derniers jours ou minutes de la saison avec l'équipe affichée (`ownMinutes`).
+- Prénoms complets (`withFirstName`) lus dans nos feuilles de match, pour l'affichage de cette page seulement ; rien n'est écrit en base. Championnat des dernières feuilles si aucun total ne le donne (Moreira).
+- Filtres dans l'adresse (`?championnat=…`), donc gardés au retour d'une fiche et partageables ; adresse canonique inchangée.
+- Trou connu : 95 joueurs de clubs belges sans date ni nationalité (39 avec 270 minutes ou plus) n'apparaissent pas.
 - Jeunes des listes officielles sans fiche (`unlinkedYouth`) : nom, club, sélection. Jamais de date de naissance.
-- Clé de cache `espoirs-partages-v6`.
+- Clé de cache `espoirs-partages-v7`.
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
 

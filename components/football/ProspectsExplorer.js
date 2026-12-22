@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { followSharedJson } from "@/lib/sharedPublicJson";
 import { positionGroup, positionLabel } from "@/lib/positions";
@@ -22,7 +22,7 @@ const ELEVEN_MODES = [
 ];
 const MAIN_LEAGUES = ["Pro League", "Challenger Pro League"];
 const EMPTY = { prospects: [], matches: [], clubs: {}, teams: [], unlisted: [] };
-const field = "w-full min-w-0 truncate rounded-lg border border-white/15 bg-[#071527] px-2.5 py-2.5 text-sm text-white";
+const field = "w-full min-w-0 truncate rounded-lg border border-white/15 bg-[#071527] px-2.5 py-2.5 text-sm text-white min-h-11";
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400";
 
 const count = (value, word, words = `${word}s`) => `${value.toLocaleString("fr-BE")} ${value > 1 ? words : word}`;
@@ -53,7 +53,7 @@ function selectionTag({ selection, otherCountry, otherYouth }) {
 
 // Boutons d'un même choix : un seul est actif.
 function Choices({ label, options, value, onChange, active = "bg-[#b1121d] text-white", idle = "bg-[#122a4a] text-slate-200 hover:bg-[#1a3a63]", className = "" }) {
-  return <div role="group" aria-label={label} className={className}>{options.map((option) => <button key={option.key} type="button" aria-pressed={value === option.key} onClick={() => onChange(option.key)} className={`rounded-full px-3.5 py-2 text-sm font-bold ${focus} ${value === option.key ? active : idle}`}>{option.label}{option.count != null && <span className="ml-1.5 font-normal opacity-75">{option.count}</span>}</button>)}</div>;
+  return <div role="group" aria-label={label} className={className}>{options.map((option) => <button key={option.key} type="button" aria-pressed={value === option.key} onClick={() => onChange(option.key)} className={`min-h-11 rounded-full px-4 py-2 text-sm font-bold ${focus} ${value === option.key ? active : idle}`}>{option.label}{option.count != null && <span className="ml-1.5 font-normal opacity-75">{option.count}</span>}</button>)}</div>;
 }
 
 function LeagueOptions({ leagues }) {
@@ -64,16 +64,15 @@ function LeagueOptions({ leagues }) {
 
 const PITCH_LINES = "pointer-events-none absolute border-white/25";
 
-function Eleven({ items, scope }) {
-  const [mode, setMode] = useState("form");
+function Eleven({ items, scope, mode, onMode }) {
   const lines = useMemo(() => bestEleven(items, mode), [items, mode]);
   const current = ELEVEN_MODES.find((option) => option.key === mode);
   const minutes = (item) => mode === "season" ? ownMinutes(item) : item.form.minutes;
   const team = (item) => mode === "season" ? item.club.name : item.form.team || item.club.name;
-  return <section aria-labelledby="onze-releve" className="overflow-hidden rounded-3xl bg-[#0f4a37] text-white">
+  return <section aria-labelledby="onze-releve" className="min-w-0 overflow-hidden rounded-3xl bg-[#0f4a37] text-white">
     <div className="px-5 pt-5 sm:px-7 sm:pt-7">
       <h2 id="onze-releve" className="text-2xl font-black tracking-tight sm:text-3xl">Le onze de la relève{scope !== "all" && <span className="block text-base font-bold tracking-normal text-emerald-100/85 first-letter:uppercase">{scopeName(scope)}</span>}</h2>
-      <Choices label="Période du onze" options={ELEVEN_MODES} value={mode} onChange={setMode} active="bg-white text-[#0a2f24]" idle="bg-[#0a2f24] text-emerald-50 hover:bg-[#0c3a2c]" className="mt-4 flex flex-wrap gap-2" />
+      <Choices label="Période du onze" options={ELEVEN_MODES} value={mode} onChange={onMode} active="bg-white text-[#0a2f24]" idle="bg-[#0a2f24] text-emerald-50 hover:bg-[#0c3a2c]" className="mt-4 flex flex-wrap gap-2" />
       <p className="mt-3 max-w-prose text-sm leading-6 text-emerald-100/85">{current.text}</p>
     </div>
     {!lines ? <p className="px-5 pb-7 pt-4 text-sm font-bold sm:px-7">Trop peu de titulaires réguliers dans ce championnat pour former un onze.</p> : <div className="relative mt-4 px-2 pb-6 pt-7 sm:px-6">
@@ -96,27 +95,28 @@ function Eleven({ items, scope }) {
 
 /* À la une */
 
-function Spotlight({ items, scope }) {
+function Spotlight({ items, scope, ranking, onRanking }) {
   const tops = useMemo(() => highlights(items, 6), [items]);
   const tabs = HIGHLIGHTS.filter((tab) => tops[tab.key].length);
-  const [key, setKey] = useState("form");
-  const tab = tabs.find((item) => item.key === key) || tabs[0];
+  const tab = tabs.find((item) => item.key === ranking) || tabs[0];
   if (!tab) return null;
   const [lead, ...others] = tops[tab.key];
   const form = tab.key === "form";
   const figures = (item) => form ? item.form : item.totals;
   const teamName = (item) => (form && item.form.team) || item.club.name;
+  // Le niveau n'est connu que pour l'équipe principale du joueur.
+  const level = (item) => scope !== item.competition && teamName(item) === item.club.name && item.competition ? `, ${item.competition.replace("Challenger Pro League", "Challenger")}` : "";
   const value = (item) => form || tab.key === "decisive" ? decisive(figures(item)) : `${item.totals.minutes.toLocaleString("fr-BE")} min`;
   const games = (item) => figures(item).appearances ? count(figures(item).appearances, "match", "matchs") : null;
-  return <section aria-labelledby="a-la-une" className="rounded-3xl bg-[#08192d] p-5 text-white sm:p-7">
+  return <section aria-labelledby="a-la-une" className="min-w-0 rounded-3xl bg-[#08192d] p-5 text-white sm:p-7">
     <h2 id="a-la-une" className="text-2xl font-black tracking-tight sm:text-3xl">Classements{scope !== "all" && <span className="block text-base font-bold tracking-normal text-slate-300 first-letter:uppercase">{scopeName(scope)}</span>}</h2>
-    <Choices label="Classement" options={tabs} value={tab.key} onChange={setKey} active="bg-white text-[#08192d]" className="mt-4 flex flex-wrap gap-2" />
+    <Choices label="Classement" options={tabs} value={tab.key} onChange={onRanking} active="bg-white text-[#08192d]" className="mt-4 flex flex-wrap gap-2" />
     <p className="mt-3 text-sm leading-6 text-slate-300">{tab.text}</p>
     <Link href={`/players/${lead.player.id}`} prefetch={false} className={`mt-4 flex min-h-36 gap-4 overflow-hidden rounded-2xl bg-[#b1121d] sm:min-h-44 ${focus}`}>
       <Portrait player={lead.player} className="w-32 text-3xl sm:w-40" />
       <span className="min-w-0 flex-1 self-end py-4 pr-4"><b className="block text-2xl font-black leading-7 tracking-tight">{lead.player.name}</b><span className="mt-1 block text-sm text-rose-100">{teamName(lead)}, {ageText(lead)}</span><span className="mt-3 block text-xl font-black leading-6">{value(lead)}</span>{games(lead) && <span className="block text-sm text-rose-100">en {games(lead)}</span>}</span>
     </Link>
-    <ol start={2} className="mt-3 divide-y divide-white/10">{others.map((item, index) => <li key={item.player.id}><Link href={`/players/${item.player.id}`} prefetch={false} className={`flex items-center gap-3 rounded-lg py-2.5 ${focus}`}><span className="w-4 shrink-0 text-center text-sm font-bold tabular-nums text-slate-400">{index + 2}</span><Portrait player={item.player} className="h-11 w-11 rounded-full text-xs" /><span className="min-w-0 flex-1"><b className="block truncate">{item.player.name}</b><span className="block truncate text-sm text-slate-300">{teamName(item)}</span></span><span className="shrink-0 text-right"><b className="block text-sm">{value(item)}</b><span className="block text-xs text-slate-400">{games(item)}</span></span></Link></li>)}</ol>
+    <ol start={2} className="mt-3 divide-y divide-white/10">{others.map((item, index) => <li key={item.player.id}><Link href={`/players/${item.player.id}`} prefetch={false} className={`flex items-center gap-2.5 rounded-lg py-2.5 ${focus}`}><span className="w-4 shrink-0 text-center text-sm font-bold tabular-nums text-slate-400">{index + 2}</span><Portrait player={item.player} className="h-11 w-11 rounded-full text-xs" /><span className="min-w-0 flex-1"><b className="block truncate text-[15px] sm:text-base">{item.player.name}</b><span className="block truncate text-[13px] text-slate-300 sm:text-sm">{teamName(item)}{level(item)}</span></span><span className="shrink-0 text-right"><b className="block text-sm">{value(item)}</b><span className="block text-xs text-slate-400">{games(item)}</span></span></Link></li>)}</ol>
   </section>;
 }
 
@@ -136,7 +136,7 @@ function PlayerCard({ item }) {
       <b className="block text-[15px] font-black leading-5">{item.player.name}</b>
       <span className="mt-0.5 block text-xs leading-5 text-slate-300">{item.club.name}{item.clubNeedsConfirmation ? " (à confirmer)" : ""}<span className="block text-slate-400">{ROLE_LABELS[item.place?.role] || positionLabel(item.player.position) || "Poste inconnu"}</span></span>
       <span className="mt-auto block pt-3">{minutes > 0
-        ? <span className="flex justify-between gap-1 border-t border-white/10 pt-2"><Figure value={appearances ?? "–"} label={appearances > 1 ? "matchs" : "match"} /><Figure value={minutes.toLocaleString("fr-BE")} label="min" />{keeper ? <Figure value={item.lastMatch ? `${item.lastMatch.minutes}'` : "–"} label="dernier" /> : <Figure value={goals + assists} label={goals + assists > 1 ? "buts/passes" : "but/passe"} />}</span>
+        ? <span className="grid grid-cols-[2fr_3fr] gap-x-2 gap-y-0.5 border-t border-white/10 pt-2"><Figure value={appearances ?? "–"} label={appearances > 1 ? "matchs" : "match"} /><Figure value={minutes.toLocaleString("fr-BE")} label="min" />{!keeper && <><Figure value={goals} label={goals > 1 ? "buts" : "but"} /><Figure value={assists} label={assists > 1 ? "passes" : "passe"} /></>}</span>
         : <span className="block border-t border-white/10 pt-2 text-xs leading-5 text-slate-400">Pas encore joué en club cette saison</span>}</span>
       {item.otherTeam && <span className="mt-1.5 block text-[11px] leading-4 text-slate-400">{item.otherTeam.minutes >= minutes ? "Toutes" : item.otherTeam.minutes.toLocaleString("fr-BE")} avec {item.otherTeam.name}</span>}
     </span>
@@ -144,7 +144,7 @@ function PlayerCard({ item }) {
 }
 
 function Figure({ value, label }) {
-  return <span className="min-w-0"><b className="block text-base font-black tabular-nums leading-5">{value}</b><span className="block text-[10px] text-slate-400">{label}</span></span>;
+  return <span className="whitespace-nowrap text-xs text-slate-400"><b className="text-sm font-black tabular-nums text-white">{value}</b> {label}</span>;
 }
 
 function NextMatches({ data, items }) {
@@ -161,21 +161,46 @@ function Unlisted({ people, teams }) {
   return <section aria-labelledby="aussi" className="rounded-2xl border border-line/15 p-5 text-fg"><h2 id="aussi" className="text-xl font-black tracking-tight">Aussi appelés chez les jeunes Diables</h2><p className="mt-1 text-sm leading-6 text-muted">Ils figurent dans la dernière liste de la fédération, mais n’ont pas encore de statistiques chez nous.</p><dl className="mt-4 space-y-3">{groups.map(({ level, team, rows }) => <div key={level} className="gap-4 sm:grid sm:grid-cols-[4rem_1fr]"><dt className="font-black">{team && level !== "u18" ? <Link href={`/diables-rouges?equipe=${encodeURIComponent(team.id)}`} prefetch={false} className="underline underline-offset-4">{LEVELS[level]}</Link> : LEVELS[level]}</dt><dd className="text-sm leading-6">{rows.map((person) => `${person.name}${person.club ? ` (${person.club})` : ""}`).join(", ")}</dd></div>)}</dl></section>;
 }
 
+// Réglages de la page, gardés dans l'adresse : on les retrouve en revenant d'une fiche,
+// et un lien partagé ouvre la même vue.
+const DEFAULTS = { scope: "all", mode: "form", ranking: "form", view: "all", position: "all", selection: "all", sort: "minutes", query: "", limit: 24 };
+const PARAMS = { scope: "championnat", mode: "onze", ranking: "classement", view: "groupe", position: "poste", selection: "selection", sort: "tri", query: "recherche", limit: "nombre" };
+
+function readSettings(search) {
+  const params = new URLSearchParams(search);
+  const found = Object.fromEntries(Object.entries(PARAMS).filter(([, name]) => params.get(name)).map(([key, name]) => [key, params.get(name).slice(0, 80)]));
+  if (!PROSPECT_VIEWS.some((view) => view.key === found.view)) delete found.view;
+  if (found.limit) found.limit = Math.min(480, Math.max(24, Number.parseInt(found.limit, 10) || 24));
+  return { ...DEFAULTS, ...found };
+}
+
+function settingsUrl(settings) {
+  const params = new URLSearchParams();
+  for (const [key, name] of Object.entries(PARAMS)) if (settings[key] !== DEFAULTS[key]) params.set(name, settings[key]);
+  return `${window.location.pathname}${params.size ? `?${params}` : ""}`;
+}
+
 export default function ProspectsExplorer({ initial = null, children = null }) {
   const [data, setData] = useState({ ...EMPTY, ...(initial || {}), loading: !initial, error: "" });
-  const [scope, setScope] = useState("all");
-  const [query, setQuery] = useState("");
-  const [view, setView] = useState("all");
-  const [position, setPosition] = useState("all");
-  const [selection, setSelection] = useState("all");
-  const [sort, setSort] = useState("minutes");
-  const [limit, setLimit] = useState(24);
+  const [settings, setSettings] = useState(DEFAULTS);
+  const { mode, ranking, view, position, selection, sort, query, limit } = settings;
+  // Championnat inconnu dans une adresse : toute la page.
+  const scope = ["all", "abroad"].includes(settings.scope) || data.prospects.some((item) => item.competition === settings.scope) ? settings.scope : "all";
+  const search = useRef(null);
+  // Avant l'affichage, pour que la page reprenne sa hauteur et sa place au retour.
+  useLayoutEffect(() => { if (window.location.search) setSettings(readSettings(window.location.search)); }, []);
+  // Un réglage modifié ramène la liste à ses premiers joueurs.
+  const change = (patch) => {
+    const next = { ...settings, limit: DEFAULTS.limit, ...patch };
+    setSettings(next);
+    window.history.replaceState(window.history.state, "", settingsUrl(next));
+  };
   // Un seul calcul, partagé par tous les visiteurs (lib/sharedProspects.js).
   useEffect(() => followSharedJson("/api/public/espoirs", {
+    initial,
     onData: (payload) => setData({ ...EMPTY, ...payload, loading: false, error: "" }),
     onError: () => setData((state) => ({ ...state, loading: false, error: state.prospects.length ? "" : "Les joueurs n’ont pas pu être chargés. Rechargez la page dans un instant." })),
-  }), []);
-  useEffect(() => { setLimit(24); }, [scope, query, view, position, selection, sort]);
+  }), [initial]);
 
   const items = useMemo(() => data.prospects.filter((item) => inScope(item, scope)), [data.prospects, scope]);
   const leagues = useMemo(() => {
@@ -200,42 +225,43 @@ export default function ProspectsExplorer({ initial = null, children = null }) {
     action();
     requestAnimationFrame(() => { if (element.isConnected) window.scrollBy(0, element.getBoundingClientRect().top - top); });
   };
-  const reset = (event) => keepInPlace(event, () => { setScope("all"); setQuery(""); setView("all"); setPosition("all"); setSelection("all"); });
+  const reset = (event) => keepInPlace(event, () => change({ scope: "all", query: "", view: "all", position: "all", selection: "all" }));
   const viewText = PROSPECT_VIEWS.find((tab) => tab.key === view).text;
 
   return <main className="space-y-10 pb-12">
     <header>
       <nav aria-label="Pages des joueurs belges" className="mb-5 flex gap-5 text-sm font-bold"><Link href="/belges-a-l-etranger" className={`border-b-2 border-transparent pb-1 text-muted hover:text-fg ${focus}`}>Belges à l’étranger</Link><span aria-current="page" className="border-b-2 border-rose-500 pb-1 text-fg">Espoirs et relève</span></nav>
-      <h1 className="text-4xl font-black leading-[1.05] tracking-tight text-fg sm:text-6xl">Espoirs et relève</h1>
+      <h1 className="text-4xl font-black leading-[1.05] tracking-tight text-fg sm:text-6xl">Espoirs et relève belges</h1>
       <p className="mt-3 max-w-prose text-base leading-7 text-muted">Les Belges de 23 ans et moins qui jouent cette saison, en club ou chez les jeunes Diables.</p>
-      {data.prospects.length > 0 && <div className="mt-6"><p id="championnat" className="text-sm font-bold text-fg">Où jouent-ils ?</p><Choices label="Où jouent-ils ?" options={scopes} value={abroad ? "abroad" : scope} onChange={setScope} className="mt-2 flex flex-wrap gap-2" />
-        {abroad && <select aria-label="Championnat étranger" value={scope} onChange={(event) => setScope(event.target.value)} className={`${field} mt-2 sm:max-w-xs`}><option value="abroad">Tous les championnats étrangers</option><LeagueOptions leagues={foreign} /></select>}
+      {data.prospects.length > 0 && <div className="mt-6"><p id="championnat" className="text-sm font-bold text-fg">Où jouent-ils ?</p><Choices label="Où jouent-ils ?" options={scopes} value={abroad ? "abroad" : scope} onChange={(value) => change({ scope: value })} className="mt-2 flex flex-wrap gap-2" />
+        {abroad && <select aria-label="Championnat étranger" value={scope} onChange={(event) => change({ scope: event.target.value })} className={`${field} mt-2 sm:max-w-xs`}><option value="abroad">Tous les championnats étrangers</option><LeagueOptions leagues={foreign} /></select>}
+        <button type="button" onClick={() => { search.current?.focus({ preventScroll: true }); document.getElementById("joueurs")?.scrollIntoView({ block: "start" }); }} className={`mt-3 flex min-h-11 items-center gap-2 text-sm font-bold text-fg underline underline-offset-4 ${focus}`}><Search className="h-4 w-4" aria-hidden="true" />Chercher un joueur</button>
       </div>}
     </header>
     {data.loading && <p className="text-sm text-muted">Chargement des joueurs…</p>}
     {!data.loading && data.error && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-fg">{data.error}</p>}
     {data.prospects.length > 0 && <>
-      <div className="grid items-start gap-5 lg:grid-cols-[1.15fr_1fr]"><Eleven items={items} scope={scope} /><Spotlight items={items} scope={scope} /></div>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.15fr_1fr]"><Eleven items={items} scope={scope} mode={mode} onMode={(value) => change({ mode: value, limit })} /><Spotlight items={items} scope={scope} ranking={ranking} onRanking={(value) => change({ ranking: value, limit })} /></div>
       <NextMatches data={data} items={items} />
       <section aria-labelledby="joueurs">
         <h2 id="joueurs" className="text-3xl font-black tracking-tight text-fg">Tous les joueurs{scope !== "all" && <span className="block text-lg font-bold tracking-normal text-muted first-letter:uppercase">{scopeName(scope)}</span>}</h2>
-        <Choices label="Âge et sélection" options={views} value={view} onChange={setView} className="mt-4 flex flex-wrap gap-2" />
+        <Choices label="Âge et sélection" options={views} value={view} onChange={(value) => change({ view: value })} className="mt-4 flex flex-wrap gap-2" />
         {viewText && <p className="mt-3 text-sm text-muted">{viewText}</p>}
         <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
-          <label className="col-span-2 flex min-w-0 items-center gap-2 rounded-lg border border-white/15 bg-[#071527] px-3 text-white lg:col-span-1"><Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" /><input aria-label="Rechercher un joueur ou un club" placeholder="Chercher un joueur ou un club" value={query} onChange={(event) => setQuery(event.target.value)} className="w-full min-w-0 bg-transparent py-2.5 text-sm outline-none placeholder:text-slate-400" /></label>
-          <select aria-label="Championnat" value={scope} onChange={(event) => keepInPlace(event, () => setScope(event.target.value))} className={field}><option value="all">Championnat : tous</option><option value="abroad">À l’étranger</option><LeagueOptions leagues={leagues} /></select>
-          <select aria-label="Poste" value={position} onChange={(event) => setPosition(event.target.value)} className={field}><option value="all">Poste : tous</option>{[["GK", "Gardiens"], ["DEF", "Défenseurs"], ["MID", "Milieux"], ["FWD", "Attaquants"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-          <select aria-label="Sélection" value={selection} onChange={(event) => setSelection(event.target.value)} className={field}><option value="all">Sélection : toutes</option>{levels.map((level) => <option key={level} value={level}>{LEVELS[level]} du moment</option>)}{data.prospects.some((item) => item.selection?.worldCup) && <option value="worldCup">Mondial U17 2026</option>}</select>
-          <select aria-label="Trier" value={sort} onChange={(event) => setSort(event.target.value)} className={field}><option value="minutes">Tri : temps de jeu</option><option value="goals">Tri : buts et passes</option><option value="age">Tri : plus jeunes</option></select>
+          <label className="col-span-2 flex min-w-0 items-center gap-2 rounded-lg border border-white/15 bg-[#071527] px-3 text-white lg:col-span-1"><Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" /><input ref={search} aria-label="Rechercher un joueur ou un club" placeholder="Chercher un joueur ou un club" value={query} onChange={(event) => change({ query: event.target.value })} className="w-full min-w-0 bg-transparent py-2.5 text-sm outline-none placeholder:text-slate-400" /></label>
+          <select aria-label="Championnat" value={scope} onChange={(event) => keepInPlace(event, () => change({ scope: event.target.value }))} className={field}><option value="all">Championnat : tous</option><option value="abroad">À l’étranger</option><LeagueOptions leagues={leagues} /></select>
+          <select aria-label="Poste" value={position} onChange={(event) => change({ position: event.target.value })} className={field}><option value="all">Poste : tous</option>{[["GK", "Gardiens"], ["DEF", "Défenseurs"], ["MID", "Milieux"], ["FWD", "Attaquants"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <select aria-label="Sélection" value={selection} onChange={(event) => change({ selection: event.target.value })} className={field}><option value="all">Sélection : toutes</option>{levels.map((level) => <option key={level} value={level}>{LEVELS[level]} du moment</option>)}{data.prospects.some((item) => item.selection?.worldCup) && <option value="worldCup">Mondial U17 2026</option>}</select>
+          <select aria-label="Trier" value={sort} onChange={(event) => change({ sort: event.target.value })} className={field}><option value="minutes">Tri : temps de jeu</option><option value="goals">Tri : buts et passes</option><option value="age">Tri : plus jeunes</option></select>
         </div>
         <div className="mt-4 flex min-h-6 flex-wrap items-center justify-between gap-2"><p aria-live="polite" className="text-sm text-muted">{count(filtered.length, "joueur")}</p>{filtering && <button type="button" onClick={reset} className={`text-sm font-bold text-fg underline underline-offset-4 ${focus}`}>Tout afficher</button>}</div>
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">{filtered.slice(0, limit).map((item) => <PlayerCard key={item.player.id} item={item} />)}</div>
         {!filtered.length && <p className="py-6 text-sm text-muted">Aucun joueur ne correspond. Essayez un autre nom, ou touchez « Tout afficher ».</p>}
-        {filtered.length > limit && <button type="button" onClick={() => setLimit((value) => value + 24)} className={`mt-5 w-full rounded-lg bg-[#122a4a] px-5 py-3 text-sm font-bold text-white hover:bg-[#1a3a63] sm:w-auto ${focus}`}>Afficher 24 joueurs de plus</button>}
+        {filtered.length > limit && <button type="button" onClick={() => change({ limit: limit + 24 })} className={`mt-5 w-full rounded-lg bg-[#122a4a] px-5 py-3 text-sm font-bold text-white hover:bg-[#1a3a63] sm:w-auto ${focus}`}>Afficher 24 joueurs de plus</button>}
       </section>
       <Unlisted people={data.unlisted} teams={data.teams || []} />
       {children}
-      <p className="max-w-prose text-xs leading-5 text-muted">Les minutes comptent les matchs avec le club et sa réserve{data.generatedAt ? `, jusqu’au ${day(data.generatedAt)}` : ""}. Les matchs de catégories d’âge en club n’en font pas partie. Le onze des 30 derniers jours classe par temps de jeu, un but ou une passe décisive valant une heure ; les deuxièmes divisions et la réserve comptent un peu moins. Celui de la saison ne regarde que les minutes avec l’équipe indiquée. Pour y figurer, il faut au moins deux titularisations récentes au même poste.</p>
+      <p className="max-w-prose text-xs leading-5 text-muted">« Passes » : passes décisives. Les minutes comptent les matchs avec le club et sa réserve{data.generatedAt ? `, jusqu’au ${day(data.generatedAt)}` : ""}. Les matchs de catégories d’âge en club n’en font pas partie. Le onze des 30 derniers jours classe par temps de jeu, un but ou une passe décisive valant une heure ; les deuxièmes divisions et la réserve comptent un peu moins. Celui de la saison ne regarde que les minutes avec l’équipe indiquée. Pour y figurer, il faut au moins deux titularisations récentes au même poste.</p>
     </>}
   </main>;
 }

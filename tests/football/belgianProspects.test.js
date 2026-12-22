@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { loadBelgianProspects, selectProspects } from "@/lib/belgianProspects";
+import { loadBelgianProspects, selectProspects, upcomingMatches } from "@/lib/belgianProspects";
 import { ageGroup, bestEleven, highlights, inScope, inView } from "@/lib/prospectViews";
+import { withFirstName } from "@/lib/officialNames";
 import { sameClubFamily } from "@/lib/clubFamily";
 import { linkYouthSelections, officialYouthRosters, oldestBirthYear, unlinkedYouth } from "@/lib/youthSelections";
 import { computeSharedProspects, prospectsPayload } from "@/lib/sharedProspects";
@@ -240,7 +241,7 @@ describe("chargement de la relève", () => {
       select() { return this; } eq(key, value) { this.filters.push(["eq", key, value]); return this; }
       in(key, value) { this.filters.push(["in", key, value]); return this; }
       ilike(key, value) { this.filters.push(["ilike", key, value]); return this; }
-      is() { return this; } maybeSingle() { return Promise.resolve({ data: null, error: null }); } gte() { return this; } gt() { return this; } lte() { return this; } order() { return this; } range() { return this; } or() { return this; } limit() { return this; }
+      not() { return this; } is() { return this; } maybeSingle() { return Promise.resolve({ data: null, error: null }); } gte() { return this; } gt() { return this; } lte() { return this; } order() { return this; } range() { return this; } or() { return this; } limit() { return this; }
       then(resolve, reject) {
         if (this.table === "matches") return Promise.resolve({ data: null, error: { code: "timeout" } }).then(resolve, reject);
         if (this.table === "clubs") {
@@ -282,5 +283,27 @@ describe("onze de la relève et joueurs sans fiche", () => {
   it("liste une seule fois un jeune sans fiche, à son niveau le plus élevé, sans date de naissance", () => {
     const rosters = [{ name: "Jeune Inconnu", club: "Club X", level: "u17", birthDate: "2010-01-01" }, { name: "Jeune Inconnu", club: "Club X", level: "u18" }, { name: "Grand Diable", club: "Club X", level: "senior" }];
     expect(unlinkedYouth({ rosters, now })).toEqual([{ name: "Jeune Inconnu", club: "Club X", level: "u18" }]);
+  });
+});
+
+describe("affichage", () => {
+  it("complète le prénom sans jamais changer de personne", () => {
+    expect(withFirstName("K. Exemple", ["K. Exemple", "Kevin Exemple", "Kevin Exemple"])).toBe("Kevin Exemple");
+    expect(withFirstName("M. Exemple-Fictif", ["Mathias Exemple"])).toBe("Mathias Exemple-Fictif");
+    // Autre prénom, autre nom, ou deux prénoms possibles : l'initiale reste.
+    expect([["Benoit Exemple"], ["Kevin Autre"], ["Kevin Exemple", "Karim Exemple"], []].map((names) => withFirstName("K. Exemple", names))).toEqual(Array(4).fill("K. Exemple"));
+    expect(withFirstName("Kevin Exemple", ["Karim Exemple"])).toBe("Kevin Exemple");
+  });
+  it("garde des matchs pour chaque championnat, même s'ils viennent après les autres", () => {
+    const item = (club, competition) => ({ club: { id: club }, competition });
+    const match = (id, home) => ({ id, home_club_id: home, away_club_id: "x" });
+    const kept = upcomingMatches([match(1, "a"), match(2, "a"), match(3, "a"), match(4, "b"), match(5, "sans espoir")], [item("a", "Pro League"), item("b", "Challenger Pro League")], 2);
+    expect(kept.map((row) => row.id)).toEqual([1, 2, 4]);
+  });
+  it("prend le championnat des dernières feuilles si rien d'autre ne le donne, jamais une coupe", () => {
+    const competitions = { serie: { id: "serie", name: "Serie A (Italie)", type: "league", competition_type: "league", ext: { country: "Italy" } } };
+    const sheets = ["m1", "m2"].map((id, index) => ({ id, player_id: "a", match_id: id, club_id: "away", minutes: 90, goals: 0, assists: 0, matches: { kickoff: `2026-12-0${index + 1}T19:00:00Z`, competition_id: "serie" } }));
+    const read = (rows) => selectProspects([player("a", "2007-01-01", "away")], clubs, [stat("a", "away", 900)], [], now, [], competitions, rows)[0].competition;
+    expect([read(sheets), read(sheets.slice(1))]).toEqual(["Serie A (Italie)", null]);
   });
 });
