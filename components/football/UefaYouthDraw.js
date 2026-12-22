@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { readPublicSettings } from "@/lib/sharedPublicSettings";
+import { UEFA_DRAW_KEYS } from "@/lib/officialSettingsKeys";
 import { allUefaDrawEvents, selectYouthDrawEvent } from "@/lib/internationalDrawWatch";
 import { teamCategory, teamGender } from "@/lib/nationalCategories";
 import { UEFA_CALENDARS_KEY, UEFA_KNOCKOUT_STAGES, uefaCalendarStatus, uefaOfficialSource, validUefaCalendarFixture } from "@/lib/uefaOfficialCalendar";
@@ -42,8 +44,8 @@ export default function UefaYouthDraw({ team = null, competition = null, season 
   useEffect(() => {
     let active = true;
     if (!enabled) { setSettings(null); return () => { active = false; }; }
-    supabase.from("site_settings").select("data").eq("id", 1).maybeSingle().then(({ data, error }) => {
-      if (active && !error) setSettings(data?.data || {});
+    readPublicSettings(supabase, UEFA_DRAW_KEYS).then((value) => {
+      if (active) setSettings(value);
     }).catch(() => { if (active) setSettings(null); });
     return () => { active = false; };
   }, [enabled]);

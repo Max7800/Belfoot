@@ -14,7 +14,7 @@ export function useFifaU17Fixtures(enabled) {
   useEffect(() => {
     let active = true;
     setSnapshot(null);
-    if (enabled) readPublicSettings(supabase).then((data) => {
+    if (enabled) readPublicSettings(supabase, [FIFA_U17_FIXTURES_KEY]).then((data) => {
       if (active) setSnapshot(data?.[FIFA_U17_FIXTURES_KEY] || null);
     }).catch(() => { if (active) setSnapshot(null); });
     return () => { active = false; };

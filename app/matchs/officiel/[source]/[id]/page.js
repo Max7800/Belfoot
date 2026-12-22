@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { readPublicSettings } from "@/lib/sharedPublicSettings";
+import { OFFICIAL_FIXTURE_KEYS } from "@/lib/officialSettingsKeys";
 import { findLinkedMatch, findOfficialFixture } from "@/lib/officialFixtures";
 import { loadClubsForMatches, PUBLIC_MATCH_FIELDS } from "@/lib/publicFootballData";
 import { readAll } from "@/lib/readAll";
@@ -23,7 +24,7 @@ export default function OfficialFixturePage() {
     let active = true;
     setOfficial(undefined); setLink({ status: "loading" });
     (async () => {
-      const settings = await readPublicSettings(supabase);
+      const settings = await readPublicSettings(supabase, OFFICIAL_FIXTURE_KEYS);
       const found = findOfficialFixture(source, id, settings);
       if (!active) return;
       setOfficial(found);

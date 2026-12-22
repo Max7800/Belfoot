@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Users } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
-import { fifaU17Snapshot, FIFA_U17_TEAM_ID, FIFA_U17_COMPETITION_ID } from "@/lib/fifaTournamentRoster";
+import { readPublicSettings } from "@/lib/sharedPublicSettings";
+import { fifaU17Snapshot, FIFA_U17_KEY, FIFA_U17_TEAM_ID, FIFA_U17_COMPETITION_ID } from "@/lib/fifaTournamentRoster";
 import { filterPositionGroups, groupByPosition, positionLabel } from "@/lib/positions";
 
 export function useFifaTournamentSquad({ teamId, competitionId, season, current = false }) {
@@ -15,9 +16,7 @@ export function useFifaTournamentSquad({ teamId, competitionId, season, current 
     }
     setState({ loaded: false, snapshot: null });
     (async () => {
-      const { data, error } = await supabase.from("site_settings").select("data").eq("id", 1).maybeSingle();
-      if (error) throw error;
-      const snapshot = fifaU17Snapshot(data?.data, { teamId, competitionId, season, current });
+      const snapshot = fifaU17Snapshot(await readPublicSettings(supabase, [FIFA_U17_KEY]), { teamId, competitionId, season, current });
       if (!snapshot) { if (alive) setState({ loaded: true, snapshot: null }); return; }
       const dates = [...new Set(snapshot.players.map((p) => p.birthDate).filter(Boolean))];
       const result = await supabase.from("players").select("id,name,birth_date,photo_url,position").in("birth_date", dates);

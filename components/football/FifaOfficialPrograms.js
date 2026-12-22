@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { readPublicSettings } from "@/lib/sharedPublicSettings";
+import { FIFA_PROGRAM_KEYS } from "@/lib/officialSettingsKeys";
 import { FIFA_EDITION_DISCOVERY_KEY, FIFA_EDITION_TARGETS } from "@/lib/fifaEditionDiscovery";
 import { FIFA_CALENDARS_KEY, fifaCalendarKey, fifaCalendarSource, validFifaCalendarFixture, fifaQualificationCompetition } from "@/lib/fifaOfficialCalendar";
 import { officialFixturePath, findOfficialFixture, findLinkedMatch } from "@/lib/officialFixtures";
@@ -10,7 +11,7 @@ import { teamCategory, teamGender } from "@/lib/nationalCategories";
 import { frenchNationName } from "@/lib/frenchNations";
 export default function FifaOfficialPrograms({ team = null, competition = null, season = null, matches = [], clubs = {} }) {
   const [settings, setSettings] = useState(null);
-  useEffect(() => { let active = true; readPublicSettings(supabase).then((value) => { if (active) setSettings(value); }).catch(() => { if (active) setSettings(null); }); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; readPublicSettings(supabase, FIFA_PROGRAM_KEYS).then((value) => { if (active) setSettings(value); }).catch(() => { if (active) setSettings(null); }); return () => { active = false; }; }, []);
   const category = team && teamGender(team) === "men" ? teamCategory(team) : null;
   const categoryTarget = { senior: "17", u17: "102", u20: "104" }[category];
   const targets = FIFA_EDITION_TARGETS.filter((target) => team ? (target.id === categoryTarget || (category === "senior" && target.id === "520")) : competition?.provider === "apifootball" && (String(competition.external_id) === target.apiFootballId || target.id === "520"));
