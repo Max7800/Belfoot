@@ -366,3 +366,50 @@ it("mode permanent : priorité aux compétitions affichées, échecs isolés, cr
   expect(await reserve()).toEqual({status:"paused"});
   expect(await pilot()).toMatchObject({permanent:false,credit:0});
 });
+
+it("lecture rapide : aucune preuve à la lecture, mais corrections, retraits et cumuls périmés sont repris",async()=>{
+  await db.exec("begin; "+await readFile(new URL("../../supabase/migrations/20261222150420_fast_final_projection_reads.sql",import.meta.url),"utf8")+" commit;");
+  await db.exec("update belfoot_projection.final_match_season_pilot set permanent=true,starts_at=clock_timestamp()-interval '1 minute',expires_at='infinity',remaining_attempts=240; delete from public.final_match_season_queue; update matches set status='finished' where id in ('"+first+"','"+second+"','"+euroMatch+"')");
+  await refresh(second); await refresh(euroMatch); await db.exec("delete from public.final_match_season_queue");
+  const shown=async(id,comp)=>{
+    await db.exec("set role anon");
+    try {return (await rows("select minutes,goals,source from public.public_reconciled_player_season_imports where player_id=$1 and competition_id=$2",[id,comp]))[0];}
+    finally {await db.exec("reset role");}
+  };
+  const queue=async()=>(await rows("select match_id from public.final_match_season_queue")).map(r=>r.match_id);
+  const verify=async(n=200)=>(await rows("select public.verify_final_projections($1) as n",[n]))[0].n;
+  // Les visiteurs n'ont plus accès au calcul de preuve, qui coûtait 99 % du temps de lecture.
+  expect((await rows("select has_function_privilege('anon','belfoot_projection.final_season_projection_proof(uuid,uuid,uuid)','execute') as preuve,has_function_privilege('anon','public.verify_final_projections(integer)','execute') as controle"))[0]).toEqual({preuve:false,controle:false});
+  expect(await shown(foreign,europe)).toMatchObject({minutes:90,source:"match-sheets"});
+  expect(await verify()).toBe(0);
+  expect(await queue()).toEqual([]);
+
+  // Feuille corrigée : le match revient en file, puis le nouveau cumul est affiché.
+  await db.query("update match_player_stats set rating=5 where match_id=$1",[euroMatch]);
+  expect(await queue()).toEqual([]);
+  await db.query("update match_player_stats set minutes=70 where match_id=$1 and player_id=$2",[euroMatch,foreign]);
+  expect(await queue()).toEqual([euroMatch]);
+  await refresh(euroMatch);
+  expect(await shown(foreign,europe)).toMatchObject({minutes:70});
+
+  // Une feuille hors de tout cumul (direct) ne met rien en file.
+  await db.exec("delete from public.final_match_season_queue");
+  await db.query("update match_player_stats set minutes=minutes+1 where match_id=$1",[live]);
+  expect(await queue()).toEqual([]);
+
+  // Changement que rien ne signale : repéré par la vérification de fond.
+  await db.query("update match_player_stats set rating=9 where match_id=$1",[euroMatch]);
+  expect(await verify()).toBeGreaterThanOrEqual(1);
+  expect(await queue()).toEqual([euroMatch]);
+  await refresh(euroMatch); await db.exec("delete from public.final_match_season_queue");
+  expect(await verify()).toBe(0);
+  // Lots : les moins récemment contrôlés d'abord.
+  await db.exec("update belfoot_projection.final_player_season_public set checked_at=now()-interval '1 day'");
+  await verify(1);
+  expect((await rows("select count(*)::int as n from belfoot_projection.final_player_season_public where checked_at>now()-interval '1 hour'"))[0].n).toBe(1);
+
+  // Match annulé : le cumul disparaît aussitôt, sans attendre le recalcul.
+  await db.query("update matches set status='cancelled' where id=$1",[euroMatch]);
+  expect(await shown(foreign,europe)).toBeUndefined();
+  expect(await queue()).toEqual([euroMatch]);
+});

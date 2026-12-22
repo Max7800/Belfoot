@@ -33,6 +33,15 @@ Appliqué en production avec l'accord de Max :
 - Commande d'arrêt : en tête de `supabase/final_match_permanent_open.sql`. Une ancienne version du code laisse le recalcul arrêté.
 - `supabase/final_match_pilot_backlog.sql` compare tous les cumuls : 28 secondes le 22 décembre. À réserver à un contrôle manuel.
 
+**Lenteurs des articles : cause trouvée et corrigée (#326), accord de Max le 22 décembre**
+
+- Les délais dépassés sur les articles sont une conséquence. À 15 h 29 le 22 décembre, la lecture de `public_reconciled_player_season_imports` et `_stats` a pris 10 à 14 secondes, avec deux erreurs 500, et bloqué les autres requêtes.
+- Cause : la règle d'accès de `final_player_season_public` recalculait une preuve par cumul et par visite. Au-delà de 3 secondes, le site affiche les anciens cumuls. Le recalcul permanent ajoute des lignes, donc aggrave le problème.
+- Migration `20261222150420` : lecture directe, 300 ms → 4 à 17 ms pour 150 joueurs une fois les données en mémoire, mêmes chiffres. Premier appel à froid : 0,4 à 1,6 s. Retrait immédiat d'un match annulé, remise en file d'une feuille corrigée, vérification de fond par lots de 30.
+- Seul changement de comportement : après une correction, l'ancien cumul reste affiché jusqu'au recalcul, au lieu de disparaître.
+
+PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255, #257. Branches conservées.
+
 **Belges à l'étranger, audit du 22 décembre**
 
 - 200 des 204 joueurs suivis ont un bilan de championnat relevé par le balayage. Pour 29 d'entre eux, l'affichage gardait un import plus ancien, du 30 septembre au 29 octobre : 150 matchs et 16 buts manquants. Corrigé dans #321, sans écriture en base.

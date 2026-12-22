@@ -148,7 +148,7 @@ describe("recalcul permanent", () => {
     // File vide : vérification des oublis, dont l'échec ne change pas le bilan.
     const idle = queue();
     expect(await drainFinalMatchBatch(idle, options())).toEqual({ status: "empty" });
-    expect(idle.rpc.mock.calls.map(([name]) => name)).toEqual(["reserve_final_match_season_pilot", "queue_missed_final_match_floors"]);
+    expect(idle.rpc.mock.calls.map(([name]) => name)).toEqual(["reserve_final_match_season_pilot", "queue_missed_final_match_floors", "verify_final_projections"]);
     expect(await drainFinalMatchBatch(queue(ok), { batch: 3 })).toBeNull();
   });
   it("s'arrête si le temps restant ne suffit plus", async () => {
