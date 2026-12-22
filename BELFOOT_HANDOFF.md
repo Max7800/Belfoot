@@ -4,11 +4,12 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
+| Joueurs sans identifiant | Claude, 22/12 | `claude/compos-sans-identifiant` | `modules/football/syncLineups.js`, `modules/football/missingPlayerIds.js`, `modules/football/matchDetailRequests.js` | PR prête, accord attendu |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
 
-L'offre gratuite refuse tout déploiement au-delà de 100 par jour, tous projets confondus. Sur les 100 derniers, 69 venaient de `belfoot-apercu-isole`, qui échoue toujours faute de variables d'environnement. #343 et #344 sont fusionnées mais pas en ligne : la production reste sur #342. À faire avec l'accord de Max : couper les déploiements automatiques de ce projet. Regrouper les poussées.
+L'offre gratuite refuse tout déploiement au-delà de 100 par jour, tous projets confondus. Sur les 100 derniers, 69 venaient de `belfoot-apercu-isole`, qui échoue toujours faute de variables d'environnement. #343 et #344 sont fusionnées mais pas en ligne : la production reste sur #342. Max a déconnecté ce projet de GitHub le 22 décembre : seul `belfoot` se déploie encore. Regrouper les poussées.
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
 
@@ -119,7 +120,14 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - Preuve exigée : même club, même maillot, jamais ensemble sur le terrain, et les deux cumuls additionnés égalent nos feuilles.
 - Appliquée le 22 décembre avec l'accord de Max : 66 matchs, aucun conflit. Le recalcul permanent met ensuite les bilans à jour.
 - Les bilans de saison suivent par le recalcul permanent, trois matchs par passage : 166 matchs en file le 22 décembre à 20 h 30.
-- Restent à qualifier : L. et S. Audoor (jumeaux ?), K. Timmermans et K. Momba (630 minutes chacun), J. Ngoyi, C. Koite, P. Blondeel (526819), A. Murenzi, A. Mahroug, M. Verhaeghe (LASK).
+- Restent à corriger : Sem Audoor (Beerschot) et Lynnt Audoor (Club Bruges) sont deux joueurs différents, mais 951 minutes de Sem sont comptées à Lynnt. P. Blondeel (526819) est un double de 551300 (maillot 71, La Gantoise II). A. Murenzi, A. Mahroug et M. Verhaeghe (LASK) ont une deuxième fiche sans effet sur les totaux.
+- K. Timmermans, J. Ngoyi, C. Koite, M. Kone et S. Dauletov ne sont pas des doublons : voir ci-dessous.
+
+**Joueurs envoyés sans identifiant** (branche `claude/compos-sans-identifiant`)
+
+- Le fournisseur envoie parfois un joueur sans identifiant dans une composition. L'import l'écartait : 32 titulaires et 131 remplaçants en Belgique cette saison, surtout des jeunes. Et un seul titulaire sans identifiant empêchait d'afficher la composition avant le match.
+- `modules/football/missingPlayerIds.js` retrouve l'identifiant dans le bilan de saison du même club : nom compatible, un seul candidat, absent du reste du match. Une lecture en base, uniquement dans ce cas, aucun appel en plus. Vérifié sur les compositions de la saison : 30 des 32 titulaires retrouvés.
+- Les feuilles déjà enregistrées ne changent pas. Les compléter demande de relire ces matchs chez le fournisseur : à proposer à Max.
 
 **Accueil : listes allégées**
 
