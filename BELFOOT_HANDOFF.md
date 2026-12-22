@@ -1,3 +1,61 @@
+## Coordination Claude / Codex — chantiers occupés
+
+Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée une fois la PR fusionnée.
+
+| Chantier | Qui | Branche | Fichiers | État |
+| --- | --- | --- | --- | --- |
+| Filtre des directs (#315) | Claude, 22/12 | `claude/direct-filtre-cpu` | `supabase/live_window_cpu_preflight.sql`, `tests/liveWindowCpuPreflight.test.js` | Brouillon, SQL non appliqué |
+| Pilote post-match, palier 2 (#316) | Claude, 22/12 | `claude/pilote-palier-2` | `lib/finalMatchQueue.js`, `supabase/final_match_pilot_open.sql`, `supabase/migrations/20261222110000_final_match_pilot_second_step.sql`, tests `finalMatch*` | Brouillon, migration non appliquée |
+| Qualifications européennes (#317) | Claude, 22/12 | `claude/qualifications-europeennes` | `supabase/migrations/20261222130000_complete_belgian_european_qualifiers.sql`, `tests/football/europeanQualifiersSql.test.js` | Brouillon, migration non appliquée |
+
+## Compte rendu du 22 décembre 2026 (Claude)
+
+Fusionnées avec l'accord de Max : #311 (liens dorés), #313 (dépendances) et #314 (ouverture des articles). Production READY sur `8f3c234`. Rien n'est écrit en base, aucun appel API-Football. À contrôler sur un vrai téléphone : liens dorés et bouton « Modifier cet article ». Le site et Supabase ne sont pas joignables depuis le terminal de cette session : le rendu a été contrôlé sur un build local, avec le contenu réel des articles.
+
+**Écarts entre les documents et la production**
+
+- `belfoot-live-window` tourne toutes les 3 minutes (480 appels par jour), et non toutes les 15 minutes. Max confirme la cadence de 3 minutes le 22 décembre.
+- `belfoot-resume-history-20261231` est actif. Le 31 décembre à 11 h 07, heure belge, il réactive le cron horaire `belfoot-jpl-history` et lève la pause des imports historiques. Max la garde pour le moment (22 décembre).
+- Consommation CPU illisible par l'API Vercel sur ce plan. Max la relève lui-même.
+
+**Pilote post-match.** Quatre traitements réussis (383 ms en moyenne, 617 ms au plus). 321 fiches comparées aux feuilles : aucun écart d'apparitions, de titularisations, de minutes ni de buts. 12 fiches de Pro League comptent moins de passes que les feuilles, par application de la règle qui exige une confirmation. En attente : MVV–Jong PSV, NAC–Den Bosch, PSV–Zwolle. Pilote fermé, les nouveaux matchs terminés n'entrent pas dans la file.
+
+**Qualifications européennes et buts manquants (#317).** Pour les clubs belges, 12 matchs sur 16 n'ont aucune minute, et non 10 : Gand 5, Anderlecht 6, Union 1.
+
+- Cause : le fournisseur n'a donné que les compositions et les événements. Ses cumuls comptent ces matchs dans les apparitions, avec zéro minute et zéro but. Ne pas dépenser d'appels pour un nouvel import.
+- Manquaient sur les feuilles : 13 buts d'Anderlecht (Sikan 5, Cvetković 3, Ambros 2, Degreef, Pétrot, Biancone) et 2 de Gand (Goore, Volckaert). Les 3 buts de l'Union (Florucz 2, David 1) sont sur la feuille, mais absents du cumul, car une feuille sans minutes n'est pas projetée.
+- Contre son camp, à ne créditer à aucun joueur du club : Chaiwa pour Gand (Hibernian), Oksanen pour Anderlecht (Kairat).
+- Correction préparée : minutes calculées avec la composition, les remplacements et les exclusions. Sur 180 matchs aux minutes connues, ce calcul est exact à 92 %, et à une minute près à 98 %.
+- Suite : 74 autres matchs de qualification sans minutes concernent des joueurs suivis de clubs étrangers. L'ancien écart 52/60 n'a pas été reproduit.
+
+**Challenger.** Deux matchs sans minutes : Lierse–Patro Eisden et Seraing–Lierse, 40 lignes chacun. Reprises programmées le 24 décembre à 20 h 33 et 20 h 32, heure belge.
+
+**Vues SECURITY DEFINER.** Six vues sont concernées, pas deux : `top_assists`, `votw_appearances`, `top_scorers`, `standings`, `player_match_ratings`, `match_motm`.
+
+- Les quatre premières ne lisent que des tables déjà publiques. `security_invoker` peut y être activé sans changer le résultat. Le code ne les utilise pas.
+- `player_match_ratings` et `match_motm` publient des moyennes et des totaux de votes dont le détail est privé. Avec `security_invoker`, chaque membre ne verrait plus que son propre vote : ne pas les modifier ainsi.
+- `top_scorers` compte aussi les penalties manqués, les tirs au but et les buts contre son camp. Ne pas l'utiliser en l'état.
+
+**Fonctions signalées par Supabase.** `activate_competition_season`, `archive_secondary_club_data` et `set_profile_role` vérifient elles-mêmes le rôle administrateur. `merge_competition` est appelable sans connexion, mais s'exécute avec les droits de l'appelant et reste donc soumise aux politiques RLS. Retirer son droit d'exécution public serait plus propre. La protection contre les mots de passe compromis est toujours désactivée.
+
+**PR en brouillon, avis à valider par Max**
+
+- À fermer, contenu repris par des PR déjà fusionnées : #253 et #257 (sitemaps et SEO, voir #277, #278 et #292), #255 (coefficient UEFA, voir #281 et #282), #238 (cadence de 30 minutes déjà en place).
+- À fermer si #315 est retenue : #237.
+- À fermer sauf besoin : #191, liée au Mondial U17 terminé, en conflit avec `main`.
+- À reprendre sur une branche neuve : #170 (matchs incomplets anciens exclus par la limite de 500, protections contre les réponses vides), #123 (clubs verrouillés), #258 (portail Compétitions plus léger, lien de confirmation d'inscription).
+- À garder pour plus tard : #119 (palmarès), nouvelle fonctionnalité avec migration.
+
+**Audit SEO, lecture seule**
+
+- En place : index et six sitemaps, robots.txt, `noindex` global, fils d'Ariane sur les articles, clubs, joueurs, matchs et compétitions, balisage NewsArticle.
+- Sans URL canonique : `/competitions`, `/matchs`, `/forum` et ses sujets, `/diables-rouges` et ses deux sous-pages. Les sous-pages reprennent aussi le titre de leur section.
+- Deux adresses d'article à corriger avant l'indexation, avec redirection : `/actus/test` et celle du Café #1, qui contient espaces, deux-points et dièse.
+- Deux articles sans titre ni description SEO : `test` et `bertaccini-regale-l-union-…`.
+- Maillage : 2 articles publiés sur 16 contiennent un lien interne. Les fiches de joueurs et de clubs cités ne reçoivent presque aucun lien.
+
+**Non traité :** « Les matchs du jour » et hauteur de l'introduction sur l'accueil, titre de `/joueurs`, timeouts des crons (3 relevés, le dernier le 19 décembre), Belges à l'étranger.
+
 ## Mondial U17 et convocations — 21 novembre 2026
 
 - PR #124 fusionnée, commit main 6ad2d346 ; Vercel production dpl_FbS1VHe3itUkfMCe8hp8Yt8rnVGx READY, domaine belfoot.vercel.app associé, /diables-rouges HTTP 200. L'utilisateur a exécuté la migration 0043 et rapporté « Succès » ; absence d'accès direct à sa base, migration et première synchronisation des convocations pas encore vérifiées indépendamment. Voir le corps PR #124. Code déployé ne prouve pas que les convocations sont à jour.
