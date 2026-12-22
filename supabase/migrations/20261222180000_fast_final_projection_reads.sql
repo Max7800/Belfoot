@@ -113,9 +113,9 @@ when ((old.player_id,old.club_id,old.player_external_id,old.minutes,old.goals,ol
 execute function public.on_projected_sheet_correction();
 
 -- Vérification de fond, file vide seulement : les cumuls contrôlés il y a le plus
--- longtemps. Un cumul périmé remet un de ses matchs en file ; sans feuille de
+-- longtemps (lot de 30 : 80 prenaient 6,7 s à froid). Un cumul périmé remet un de ses matchs en file ; sans feuille de
 -- référence, il est retiré.
-create or replace function public.verify_final_projections(batch integer default 80)
+create or replace function public.verify_final_projections(batch integer default 30)
 returns integer language plpgsql security invoker set search_path='' set lock_timeout='500ms' set statement_timeout='5s' as $$
 declare
   item record;
