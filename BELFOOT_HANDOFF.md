@@ -15,7 +15,8 @@ L'offre gratuite refuse tout déploiement au-delà de 100 par jour, tous projets
 
 - `page.js` est rendu côté serveur (900 s) avec les données partagées ; `ProspectsExplorer.js` gère onglets, filtres et relecture. Google voit donc les joueurs, un lien vers chaque fiche, un titre et une description propres et une liste structurée.
 - La base n'est jamais lue pendant la compilation : page compilée vide, périmée après 1 s, remplie par la première visite. En cas de lecture en échec ensuite, la dernière bonne version reste servie.
-- Onze de la relève (`bestEleven`) : 4-3-3, 30 derniers jours, minutes + 60 par but ou passe décisive, deuxièmes divisions et réserves à 70 %. Chacun à son vrai poste : `lib/pitchRole.js` lit système et place sur les feuilles (colonne 1 = gauche), au moins 2 titularisations au poste sur 45 jours ; ce poste s'affiche aussi sur les cartes. Exclut les joueurs d'une autre sélection, jeunes compris. Un poste sans candidat : bloc masqué.
+- Onze de la relève (`bestEleven`) : 4-3-3, 30 derniers jours, minutes + 60 par but ou passe décisive, deuxièmes divisions et réserves à 70 %. Chacun à son vrai poste : `lib/pitchRole.js` lit système et place sur les feuilles (colonne 1 = gauche), au moins 2 titularisations au poste sur 45 jours ; ce poste s'affiche aussi sur les cartes. Exclut les joueurs d'une autre sélection, jeunes compris. Un poste sans candidat reste vide, bloc masqué sous 8 joueurs.
+- Un seul filtre championnat (`inScope`) agit sur le onze, les classements, les prochains matchs et les cartes ; le menu de la liste règle le même filtre. Le onze a deux vues : 30 derniers jours ou minutes de la saison avec l'équipe affichée (`ownMinutes`).
 - Jeunes des listes officielles sans fiche (`unlinkedYouth`) : nom, club, sélection. Jamais de date de naissance.
 - Clé de cache `espoirs-partages-v6`.
 

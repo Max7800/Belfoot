@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadBelgianProspects, selectProspects } from "@/lib/belgianProspects";
-import { ageGroup, bestEleven, highlights, inView } from "@/lib/prospectViews";
+import { ageGroup, bestEleven, highlights, inScope, inView } from "@/lib/prospectViews";
 import { sameClubFamily } from "@/lib/clubFamily";
 import { linkYouthSelections, officialYouthRosters, oldestBirthYear, unlinkedYouth } from "@/lib/youthSelections";
 import { computeSharedProspects, prospectsPayload } from "@/lib/sharedProspects";
@@ -132,7 +132,8 @@ describe("forme et catégories", () => {
     expect(groups).toEqual(["gems", "gems", "prospects", "prospects", "confirm", "confirm", "gems", null]);
     expect(inView({ age: 20, selection: { level: "senior", current: true } }, "devils")).toBe(true);
     expect(inView({ age: 20, selection: { level: "u21", current: true } }, "devils")).toBe(false);
-    expect(inView({ age: 20, abroad: null }, "abroad")).toBe(false);
+    expect(["all", "abroad", "Ligue 1"].map((scope) => inScope({ abroad: null, competition: "Pro League" }, scope))).toEqual([true, false, false]);
+    expect(["all", "abroad", "Ligue 1"].map((scope) => inScope({ abroad: true, competition: "Ligue 1" }, scope))).toEqual([true, true, true]);
   });
 });
 
@@ -270,8 +271,13 @@ describe("onze de la relève et joueurs sans fiche", () => {
       item("ailleurs", "LW", 900, { otherCountry: "Maroc" }), item("jeune", "RW", 900, { otherYouth: "Portugal U21" }), item("sans poste", "ST", 900, { place: null })]);
     expect(eleven.map((line) => line.map((entry) => `${entry.slot} ${entry.item.player.id}`))).toEqual([["GK GK0"], ["LB LB1", "CB gauche", "CB droit", "RB RB4"], ["CM CM5", "CM CM6", "CM AM7"], ["LW LW8", "ST buteur", "RW RW9"]]);
   });
-  it("n'affiche pas de onze incomplet", () => {
-    expect(bestEleven(base.slice(1))).toBeNull();
+  it("laisse une place vide plutôt que d'aligner un joueur à un autre poste", () => {
+    expect(bestEleven(base.slice(1))[0]).toEqual([{ slot: "GK", item: null }]);
+    expect(bestEleven(base.slice(4))).toBeNull();
+  });
+  it("sur la saison, ne compte que les minutes avec l'équipe affichée", () => {
+    const eleven = bestEleven([...base, item("réserve", "ST", 1200, { otherTeam: { minutes: 1150 } }), item("titulaire", "ST", 800, { form: null })], "season");
+    expect(eleven[3][1].item.player.id).toBe("titulaire");
   });
   it("liste une seule fois un jeune sans fiche, à son niveau le plus élevé, sans date de naissance", () => {
     const rosters = [{ name: "Jeune Inconnu", club: "Club X", level: "u17", birthDate: "2010-01-01" }, { name: "Jeune Inconnu", club: "Club X", level: "u18" }, { name: "Grand Diable", club: "Club X", level: "senior" }];
