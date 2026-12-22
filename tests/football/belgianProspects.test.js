@@ -189,14 +189,14 @@ describe("résultat partagé de la page Espoirs", () => {
     expect(payload).toEqual({
       generatedAt: now.toISOString(),
       prospects: [{
-        player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, place: null, club: { id: "away", name: "Club étranger" }, clubNeedsConfirmation: false, competition: "Ligue 1",
+        player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, place: null, club: { id: "away", name: "Club étranger", logo_url: null }, clubNeedsConfirmation: false, competition: "Ligue 1",
         totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
       }],
       teams: [{ id: "t", level: "u18" }],
       latest: [],
       unlisted: [{ name: "Jeune Exemple", club: "Club belge", level: "u17" }],
       matches: [{ id: "m", home_club_id: "local", away_club_id: "away", kickoff: "2026-12-26T19:00:00Z" }],
-      clubs: { local: { id: "local", name: "Club belge" }, away: { id: "away", name: "Club étranger" } },
+      clubs: { local: { id: "local", name: "Club belge", logo_url: null }, away: { id: "away", name: "Club étranger", logo_url: null } },
     });
     // Jamais la date de naissance complète d'un mineur dans la réponse publique.
     expect(JSON.stringify(payload)).not.toContain("2009-01-01");
