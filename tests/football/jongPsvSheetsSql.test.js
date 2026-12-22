@@ -5,7 +5,7 @@ import { afterAll, beforeEach, expect, it } from "vitest";
 const id = (n) => "e0000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const MATCHES = ["1551865", "1551873", "1551892", "1551886", "1551916", "1551919"];
 const [reserve, opponent] = [id(1), id(2)];
-const migration = await readFile(new URL("../../supabase/migrations/20261222150000_assign_jong_psv_match_sheets.sql", import.meta.url), "utf8");
+const migration = await readFile(new URL("../../supabase/migrations/20261222130930_assign_jong_psv_match_sheets.sql", import.meta.url), "utf8");
 const run = () => db.exec("begin;" + migration + "commit;").catch(async (error) => { await db.exec("rollback"); throw error; });
 const count = async (where) => (await db.query("select count(*)::int as n from match_player_stats where " + where)).rows[0].n;
 let db;
