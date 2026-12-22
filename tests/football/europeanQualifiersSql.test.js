@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const migration = (name) => readFile(new URL("../../supabase/migrations/" + name + ".sql", import.meta.url), "utf8");
-const sql = await migration("20261222130000_complete_belgian_european_qualifiers");
+const sql = await migration("20261222115430_complete_belgian_european_qualifiers");
 const sheet = [...sql.matchAll(/^ {2}\('(\d+)','(\d+)','(\d+)','((?:[^']|'')+)',(\d+),(\d+),(\d+),(\d+),(\d+)\)/gm)]
   .map(([, fixture, club, ext, name, ...stats]) => ({ fixture, club, ext, name: name.replaceAll("''", "'"), stats: stats.map(Number) }));
 
