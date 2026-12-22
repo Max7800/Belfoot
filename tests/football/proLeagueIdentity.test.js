@@ -343,7 +343,7 @@ it("réunit en Challenger Pro League les deux identifiants d'un même joueur, sa
     insert into player_season_stats(season_id,competition_id,club_id,player_id,appearances) values
       ('${otherSeason}','${otherLeague}','${seraing}','${kept}',4), ('${otherSeason}','${otherLeague}','${seraing}','${split}',8);
   `);
-  const migration = await readFile(new URL("../../supabase/migrations/20261222193000_challenger_player_identity.sql", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../../supabase/migrations/20261222192627_challenger_player_identity.sql", import.meta.url), "utf8");
   await db.exec(migration);
   await db.exec(migration); // rejouable
   await db.exec("set role anon");
