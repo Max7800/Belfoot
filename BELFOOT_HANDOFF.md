@@ -89,6 +89,12 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 
 **Mondial U17.** Max se contente des matchs de la Belgique et de la phase finale. Sur les 32 matchs à élimination directe, 31 ont des feuilles, souvent partielles. Manquent Mali–Sénégal (quart) et deux matchs de groupe : Belgique–Vietnam et Mali–Belgique. Le fournisseur n'a donné aucune composition belge exploitable pour ces deux-là. Scores et buteurs sont présents. Ne pas dépenser d'appels pour les autres matchs de groupe.
 
+**Accueil : listes allégées**
+
+- L'accueil ne lit plus les 472 compétitions et les 1 935 saisons, mais seulement celles qu'il peut montrer : publiques, ou choisies dans l'admin (`readHomeCompetitions`, `readCompetitionSeasons`). Données lues par le téléphone : 2,0 → 0,95 Mo, même texte affiché.
+- Attention : une requête Supabase repart à chaque `.then()`. La partager demande `Promise.resolve(...)`.
+- Reste surtout les matchs des compétitions du carrousel, 0,6 Mo, nécessaires aux classements.
+
 **Adresses canoniques**
 
 - `/competitions`, `/matchs`, `/forum` et `/diables-rouges` ont leur adresse canonique. Chaque sous-page a la sienne, avec son titre : transferts, sujets et catégories du forum, matchs et joueurs des sélections. Un test refuse une sous-page qui reprendrait l'adresse de sa section.

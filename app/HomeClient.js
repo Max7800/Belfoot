@@ -35,7 +35,7 @@ import { isKnockoutPhase } from "@/lib/competitionType";
 import { isMatchOver } from "@/lib/matchStatus";
 import GroupStandings from "@/components/football/GroupStandings";
 import { PUBLIC_MATCH_FIELDS } from "@/lib/publicFootballData";
-import { readOverviewCompetitions, readOverviewSeasons } from "@/lib/footballOverviewReads";
+import { readCompetitionSeasons, readHomeCompetitions } from "@/lib/footballOverviewReads";
 import { isNationsLeagueCompetition, nationsLeagueGroups } from "@/lib/nationsLeague";
 import { homeCompetitionTiles, rankHomeCompetitions } from "@/lib/homeCompetitionPriority";
 import { homeCompetitionFormat, homeCurrentTournamentPhase } from "@/lib/homeCompetitionFormat";
@@ -164,7 +164,9 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
 
   useEffect(() => { if (!config.ready) return undefined; let active = true; (async () => {
     setSportError(false);
-    const competitionPromise = readOverviewCompetitions(supabase);
+    const requestedIds = new Set(configuredCompetitionIds.split(",").filter(Boolean));
+    if (featuredCompetitionId) requestedIds.add(featuredCompetitionId);
+    const competitionPromise = readHomeCompetitions(supabase, [...requestedIds]);
     competitionPromise.then((result) => {
       if (active && !result.error) {
         setData((current) => ({ ...current, competitions: result.data || [] }));
@@ -174,30 +176,25 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
     const now = Date.now();
     const from = new Date(now - 14 * 86400000).toISOString();
     const to = new Date(now + 14 * 86400000).toISOString();
-    const recentMatchesPromise = competitionPromise.then((result) => {
+    // Les compétitions lues sont celles que l'accueil peut montrer (publiques ou choisies
+    // dans l'admin). Le bloc « Belges à suivre » utilise aussi leurs matchs proches.
+    const forCompetitions = (read) => competitionPromise.then((result) => {
       if (result.error) return { data: null, error: result.error };
-      const requested = new Set(configuredCompetitionIds.split(",").filter(Boolean));
-      if (featuredCompetitionId) requested.add(featuredCompetitionId);
-      // Le bloc « Belges à suivre » utilise aussi les matchs proches : conserver
-      // toutes les compétitions publiques même si le carrousel est restreint.
-      const ids = (result.data || []).filter((competition) => competition.public_visible !== false || requested.has(competition.id)).map((competition) => competition.id);
-      if (!ids.length) return { data: [], error: null };
-      return readAll(() => supabase.from("matches").select(PUBLIC_MATCH_FIELDS).in("competition_id", ids).gte("kickoff", from).lte("kickoff", to).order("kickoff", { ascending: false }));
+      const ids = (result.data || []).map((competition) => competition.id);
+      return ids.length ? read(ids) : { data: [], error: null };
     });
+    const recentMatchesPromise = forCompetitions((ids) => readAll(() => supabase.from("matches").select(PUBLIC_MATCH_FIELDS).in("competition_id", ids).gte("kickoff", from).lte("kickoff", to).order("kickoff", { ascending: false })));
     const [recentMatchResult, competitionResult, seasonResult] = await Promise.all([
       recentMatchesPromise,
       competitionPromise,
-      readOverviewSeasons(supabase),
+      forCompetitions((ids) => readCompetitionSeasons(supabase, ids)),
     ]);
     const firstError = [recentMatchResult, competitionResult, seasonResult].find((result) => result.error);
     if (firstError) throw firstError.error;
     const competitionRows = competitionResult.data || [];
     const seasonRows = seasonResult.data || [];
-    const requestedIds = new Set(configuredCompetitionIds.split(",").filter(Boolean));
-    if (featuredCompetitionId) requestedIds.add(featuredCompetitionId);
-    const carouselCompetitions = competitionRows.filter((competition) => competition.public_visible !== false || requestedIds.has(competition.id));
     const recentMatches = recentMatchResult.data || [];
-    const activeCarousel = rankHomeCompetitions(carouselCompetitions.map((competition) => {
+    const activeCarousel = rankHomeCompetitions(competitionRows.map((competition) => {
       const competitionSeasons = seasonRows.filter((season) => season.competition_id === competition.id);
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       return { competition, matches: seasonScopedMatches(competitionSeasons, recentMatches.filter((match) => match.competition_id === competition.id), activeSeason?.id) };
