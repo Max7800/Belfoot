@@ -155,7 +155,9 @@ function HomeBanner({ hero, players, playerCount, leagueCount }) {
 
 export default function HomeClient({ news, dossier, newsError, editorialSettings }) {
   const config = useHomeConfig();
-  const [homeLiveNow, setHomeLiveNow] = useState(null);
+  // Sur mobile, les scores passent avant la une uniquement pendant un direct.
+  // Tant que rien n'est chargé, la une garde sa place : le contenu ne saute pas.
+  const [homeLiveNow, setHomeLiveNow] = useState(false);
   const abroadConfig = useBelgiansAbroadConfig();
   const [abroadForm, setAbroadForm] = useState({ loading: true, error: false, form: [] });
   const configuredCompetitionIds = (config.competition_carousel?.competition_ids || []).join(",");
@@ -526,14 +528,14 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
         playerCount={bannerCounts?.players} leagueCount={bannerCounts?.leagues} />
       <div className={`grid min-w-0 gap-4 lg:items-start lg:gap-6 ${hasAside && showEditorial ? "lg:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]" : ""}`}>
         {hasAside && <aside aria-label={liveEnabled ? (homeDossier ? "Matchs et dossier" : "Scores") : "Dossier à lire"} className="contents lg:order-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
-          {liveEnabled && <div className={`min-w-0 empty:hidden ${homeLiveNow === false ? "order-2" : "order-1"}`}>
+          {liveEnabled && <div className={`min-w-0 empty:hidden ${homeLiveNow ? "order-1" : "order-2"}`}>
             {competitionsReady ? content.live : sportError ? <Link href="/direct" className="mt-[42px] block rounded-xl border border-line/15 bg-surface p-3 text-sm font-bold">Voir le direct</Link> : <div className="mt-[42px] h-24 animate-pulse rounded-2xl bg-surface" aria-label="Chargement des matchs" />}
           </div>}
           {homeDossier && <div className="order-3 min-w-0">
             <HomeDossier entry={homeDossier} settings={editorialSettings} />
           </div>}
         </aside>}
-        {showEditorial && <div className={`min-w-0 lg:order-1 ${homeLiveNow === false ? "order-1" : "order-2"}`}>
+        {showEditorial && <div className={`min-w-0 lg:order-1 ${homeLiveNow ? "order-2" : "order-1"}`}>
           <HomeEditorial settings={editorialSettings} entries={news} showNews={sectionMap.news?.enabled} showBrief={sectionMap.brief?.enabled} error={newsError} fallback={newsFallback} />
         </div>}
       </div>

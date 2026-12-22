@@ -12,7 +12,7 @@ export default async function Layout({ children, params }) {
   const { id } = await params;
   const player = await loadPlayerIdentity(publicServerClient(), id);
   return <div className="mx-auto max-w-5xl">
-    {player && <Breadcrumbs trail={[{ name: "Joueurs suivis", href: "/joueurs" }, { name: player.name, href: `/players/${player.id}` }]} />}
+    {player && <Breadcrumbs trail={[{ name: "Tous les joueurs", href: "/joueurs" }, { name: player.name, href: `/players/${player.id}` }]} />}
     {children}
   </div>;
 }
