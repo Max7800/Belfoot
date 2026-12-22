@@ -38,6 +38,12 @@ beforeAll(async () => {
   await match({ kickoff: "2026-12-17T12:30:00Z", clubId: other, goals: 5 }); // autre club
   await match({ kickoff: "2026-12-18T12:30:00Z", ext: { status_short: "AWD" }, goals: 5 }); // tapis vert
   await db.exec("begin;" + migration + "commit;");
+  // Version allégée : tous les contrôles qui suivent portent sur elle.
+  await db.exec("create table job_runs(id uuid,quota_remaining integer,finished_at timestamptz)");
+  const before = (await db.query("select id,ext from players order by id")).rows;
+  await db.exec("begin;" + await readFile(new URL("../../supabase/migrations/20261222151539_lighter_quota_and_abroad_reads.sql", import.meta.url), "utf8") + "commit;");
+  await refresh();
+  expect((await db.query("select id,ext from players order by id")).rows).toEqual(before);
 });
 afterAll(async () => { await db?.close(); });
 

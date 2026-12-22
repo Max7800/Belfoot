@@ -40,6 +40,8 @@ Appliqué en production avec l'accord de Max :
 - Migration `20261222150420` : lecture directe, 300 ms → 4 à 17 ms pour 150 joueurs une fois les données en mémoire, mêmes chiffres. Premier appel à froid : 0,4 à 1,6 s. Retrait immédiat d'un match annulé, remise en file d'une feuille corrigée, vérification de fond par lots de 30.
 - Seul changement de comportement : après une correction, l'ancien cumul reste affiché jusqu'au recalcul, au lieu de disparaître.
 
+- **#327**, migration `20261222151539` : index sur le dernier quota API connu (1,4 s → moins de 10 ms, une centaine de lectures par jour) et calcul allégé des matchs récents à l'étranger (jusqu'à 6,5 s → 15 à 35 ms), résultats identiques.
+
 PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255, #257. Branches conservées.
 
 **Belges à l'étranger, audit du 22 décembre**
