@@ -1,3 +1,13 @@
+## Coordination Claude / Codex — chantiers occupés
+
+Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée une fois la PR fusionnée. Tant que cette branche n'est pas fusionnée, la version à jour est sur `claude/handoff-coordination`.
+
+| Chantier | Qui | Branche | Fichiers | État |
+| --- | --- | --- | --- | --- |
+| Liens d'article en doré | Claude, 22/12 | `claude/liens-article-dores` | `app/globals.css`, `docs/BELFOOT_CHARTE_REDACTIONNELLE.md`, `tests/articleLinkStyles.test.js` | En cours |
+| Sécurité des dépendances | Claude, 22/12 | `claude/securite-dependances` | `package.json`, `package-lock.json` | En cours |
+| Ouverture des articles | Claude, 22/12 | `claude/articles-ouverture` | `app/[collection]/[slug]/page.js`, `components/admin/ArticleEditBoundary.js`, éditeur séparé | En cours |
+
 ## Mondial U17 et convocations — 21 novembre 2026
 
 - PR #124 fusionnée, commit main 6ad2d346 ; Vercel production dpl_FbS1VHe3itUkfMCe8hp8Yt8rnVGx READY, domaine belfoot.vercel.app associé, /diables-rouges HTTP 200. L'utilisateur a exécuté la migration 0043 et rapporté « Succès » ; absence d'accès direct à sa base, migration et première synchronisation des convocations pas encore vérifiées indépendamment. Voir le corps PR #124. Code déployé ne prouve pas que les convocations sont à jour.
