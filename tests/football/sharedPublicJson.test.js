@@ -4,6 +4,8 @@ import { followSharedJson, sharedJsonResponse, SHARED_SECONDS } from "@/lib/shar
 import { packAbroadView, unpackAbroadView } from "@/lib/abroadView";
 import { buildAbroadForm } from "@/lib/abroadForm";
 import { homeBelgiansPayload, resolveHomePlayers } from "@/lib/homeBelgians";
+import { computeSharedBelgians } from "@/lib/sharedBelgians";
+import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 const day = (n) => new Date(NOW + n * 86400000).toISOString();
@@ -61,24 +63,53 @@ describe("page des Belges : même affichage après le calcul partagé", () => {
 });
 
 describe("durée de conservation", () => {
-  const header = async (load, db = {}) => { const response = await sharedJsonResponse(db, load); return [response.status, response.headers.get("cache-control")]; };
-  it("un quart d'heure si tout est lu, une minute si c'est partiel, jamais en cas d'erreur", async () => {
+  const header = async (load) => { const response = await sharedJsonResponse(load); return [response.status, response.headers.get("cache-control")]; };
+  const aged = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
+  it("récent : gardé ; dépassé : cinq secondes, le temps du suivant ; erreur : jamais", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await header(async () => ({ players: [] }))).toEqual([200, "public, max-age=0, s-maxage=900, stale-while-revalidate=86400"]);
-    expect(await header(async () => ({ limited: true }))).toEqual([200, "public, max-age=0, s-maxage=60"]);
-    expect(await header(async () => ({ unavailable: true }))).toEqual([200, "public, max-age=0, s-maxage=60"]);
-    expect(await header(async () => { throw new Error("délai dépassé : détail interne"); })).toEqual([503, "no-store"]);
-    expect(await header(async () => ({}), null)).toEqual([503, "no-store"]);
-    const body = await (await sharedJsonResponse({}, async () => { throw new Error("détail interne"); })).text();
-    expect(body).not.toContain("détail interne");
+    expect(await header(async () => ({ generatedAt: aged(1) }))).toEqual([200, "public, max-age=0, s-maxage=300, stale-while-revalidate=86400"]);
+    expect(await header(async () => ({ generatedAt: aged(SHARED_SECONDS + 5) }))).toEqual([200, "public, max-age=0, s-maxage=5"]);
+    expect(await header(async () => { throw new Error("détail interne"); })).toEqual([503, "no-store"]);
+    expect(await (await sharedJsonResponse(async () => { throw new Error("détail interne"); })).text()).not.toContain("détail interne");
     quiet.mockRestore();
   });
-  it("lecture avec les droits d'un visiteur, jamais la clé d'administration", () => {
-    for (const name of ["belges-accueil", "belges-a-l-etranger"]) {
-      const route = fs.readFileSync(`app/api/public/${name}/route.js`, "utf8");
-      expect(route).toContain("sharedJsonResponse(publicServerClient(),");
-      expect(route).not.toMatch(/supabaseAdmin|getAdmin/);
-    }
+});
+
+describe("calcul partagé", () => {
+  const rows = () => ({
+    players: data.players.map((player) => ({ ...player, tracked: true, active: true })), competitions: Object.values(data.competitions), clubs: Object.values(data.clubs), matches: data.matches,
+    public_reconciled_player_season_stats: data.stats.a, public_reconciled_player_season_imports: data.stats.a, player_team_seasons: data.memberships.a.map((row, id) => ({ id, ...row })),
+  });
+  const watched = (rpc = async () => ({ data: data.performances })) => {
+    const fake = createFakeSupabase(rows()); const state = { heavy: 0, max: 0 };
+    const count = async (run) => { state.heavy++; state.max = Math.max(state.max, state.heavy); await new Promise((resolve) => setTimeout(resolve, 2)); try { return await run(); } finally { state.heavy--; } };
+    const from = (table) => {
+      const query = fake.from(table);
+      if (!/season/.test(table)) return query;
+      const range = query.range.bind(query);
+      query.range = (...args) => count(() => range(...args));
+      return query;
+    };
+    return { state, db: { from, rpc: (...args) => count(() => rpc(...args)) } };
+  };
+  it("lit la base une requête lourde à la fois et sert les deux pages", async () => {
+    const { db, state } = watched();
+    const result = await computeSharedBelgians(db);
+    expect(state.max).toBe(1);
+    expect(result.home.counts.players).toBe(1);
+    expect(result.abroad.players).toHaveLength(1);
+    expect(Date.parse(result.generatedAt)).toBeGreaterThan(0);
+  });
+  it("une lecture partielle ou une base absente ne donne jamais de résultat à garder", async () => {
+    const { db } = watched(async () => ({ error: { code: "57014" } }));
+    await expect(computeSharedBelgians(db)).rejects.toThrow("en partie");
+    await expect(computeSharedBelgians(null)).rejects.toThrow("non configurée");
+  });
+  it("droits d'un visiteur, un seul calcul pour les demandes simultanées", () => {
+    const source = fs.readFileSync("lib/sharedBelgians.js", "utf8");
+    expect(source).toContain("computeSharedBelgians(publicServerClient())");
+    expect(source).toContain("pending ||= cachedBelgians()");
+    for (const file of ["lib/sharedBelgians.js", "app/api/public/belges-accueil/route.js", "app/api/public/belges-a-l-etranger/route.js"]) expect(fs.readFileSync(file, "utf8")).not.toMatch(/supabaseAdmin|getAdmin/);
   });
 });
 
@@ -109,11 +140,17 @@ describe("côté navigateur", () => {
     expect(seen).toEqual(["ok"]);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
-  it("signale une erreur", async () => {
+  it("retente une lecture en échec, et ne signale l'erreur qu'à la fin", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response("{}", { status: 503 })).mockImplementation(async () => reply(new Date().toISOString())));
+    const seen = []; const onError = vi.fn();
+    followSharedJson("/x", { onData: () => seen.push("ok"), onError });
+    await vi.advanceTimersByTimeAsync(11000);
+    expect(seen).toEqual(["ok"]);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
-    const onError = vi.fn();
     followSharedJson("/x", { onData: () => {}, onError });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(25000);
+    expect(onError).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10000);
     expect(onError).toHaveBeenCalledOnce();
   });
 });
