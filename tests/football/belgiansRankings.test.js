@@ -86,11 +86,10 @@ describe("saison en cours seulement (import des 5 saisons passées, 29/10/2026)"
   it("championnat en année civile (MLS « 2026 ») et ligne 2026-2027 additionnés comme saison en cours", () => {
     expect(latestTotals([{ season: "2026", appearances: 20, goals: 4 }, { season: "2026-2027", appearances: 3, goals: 1 }, ...engels], NOW)).toMatchObject({ season: 2026, appearances: 23, goals: 5 });
   });
-  it("accueil : même calcul, chiffres du balayage lus", async () => {
+  it("accueil : même calcul que la page des Belges, chiffres du balayage lus", async () => {
     const fs = await import("node:fs");
-    const home = fs.readFileSync("lib/homeBelgians.js", "utf8");
-    expect(home).toContain("seasonTotals(rows, player.league_stats, now, { clubId: player.club_id, competitions: competitionsById })");
-    expect(home).toContain("readFollowedPlayers(db)");
+    expect(fs.readFileSync("lib/homeBelgians.js", "utf8")).toContain("buildAbroadForm(data, now)");
+    expect(fs.readFileSync("lib/abroadForm.js", "utf8")).toContain("readFollowedPlayers(db)");
     expect(fs.readFileSync("lib/footballOverviewReads.js", "utf8")).toContain("league_stats:ext->league_stats");
   });
 });

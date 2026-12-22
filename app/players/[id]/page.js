@@ -22,7 +22,7 @@ import { NATIONAL_TEAM_CATALOG, isNationalSelectionClub, nationalityBadges, rati
 import { performanceDisplay } from "@/lib/playerPerformanceDisplay";
 import { useAuth } from "@/lib/auth";
 import AdminHint from "@/components/AdminHint";
-import { careerStints, resolveCurrentClubId } from "@/lib/playerCareer";
+import { careerStints, lastClubMatch, resolveCurrentClubId } from "@/lib/playerCareer";
 import { dedupeSeasonStats, groupStatsBySeason, isCountableSeasonStat, isFriendlyCompetition, seasonDisplay } from "@/lib/playerSeasons";
 import { positionLabel } from "@/lib/positions";
 import PlayerStatsWidget from "@/components/football/PlayerStatsWidget";
@@ -145,9 +145,16 @@ export default function PlayerPage() {
     const memberships = membershipResult.error ? [] : (membershipResult.data || []);
     // Club actuel : jamais une sélection (lib/playerCareer.js) — il faut donc
     // connaître le type des équipes des affectations avant de choisir.
-    const teamIds = [...new Set([...memberships.map((row) => row.club_id), player.club_id].filter(Boolean))];
-    const { data: teamRows } = teamIds.length ? await supabase.from("clubs").select("id,name,team_type,national_category,ext").in("id", teamIds) : { data: [] };
-    const currentClubId = resolveCurrentClubId({ player, memberships, clubsById: Object.fromEntries((teamRows || []).map((row) => [row.id, row])) });
+    if (performancesResult.error) throw performancesResult.error;
+    const sheetRows = performancesResult.data || [];
+    const teamIds = [...new Set([...memberships.map((row) => row.club_id), ...sheetRows.map((row) => row.club_id), player.club_id].filter(Boolean))];
+    const [{ data: teamRows }, playedMatches] = await Promise.all([
+      teamIds.length ? supabase.from("clubs").select("id,name,team_type,parent_club_id,national_category,ext").in("id", teamIds) : { data: [] },
+      loadMatchesByIds(supabase, sheetRows.map((row) => row.match_id)),
+    ]);
+    const teamsById = Object.fromEntries((teamRows || []).map((row) => [row.id, row]));
+    const lastMatch = lastClubMatch(sheetRows, Object.fromEntries(playedMatches.map((match) => [match.id, match])), { clubsById: teamsById, nationality: player.nationality });
+    const currentClubId = resolveCurrentClubId({ player, memberships, clubsById: teamsById, lastMatch });
     const relevantTeamIds = [...new Set([currentClubId, player.national_team_id].filter(Boolean))];
 
     const [clubResult, nationalTeamResult, clubMatchesResult] = await Promise.all([
@@ -156,16 +163,10 @@ export default function PlayerPage() {
       relevantTeamIds.length ? supabase.from("matches").select("id,source,external_id,competition_id,season_id,home_club_id,away_club_id,home_score,away_score,kickoff,status,ext,player_stats_synced_at,lineups_synced_at,events_synced_at").or(`home_club_id.in.(${relevantTeamIds.join(",")}),away_club_id.in.(${relevantTeamIds.join(",")})`).order("kickoff", { ascending: false }).limit(120) : Promise.resolve({ data: [] }),
     ]);
     if (statsResult.error) throw statsResult.error;
-    if (performancesResult.error) throw performancesResult.error;
     if (clubMatchesResult.error) throw clubMatchesResult.error;
 
     const statsRows = preferAssignedPlayerStats(statsResult.data || []);
-    const matchesById = new Map((clubMatchesResult.data || []).map((match) => [match.id, match]));
-    const missingMatchIds = [...new Set((performancesResult.data || []).map((row) => row.match_id).filter((matchId) => matchId && !matchesById.has(matchId)))];
-    if (missingMatchIds.length) {
-      const oldMatches = await loadMatchesByIds(supabase, missingMatchIds);
-      for (const match of oldMatches || []) matchesById.set(match.id, match);
-    }
+    const matchesById = new Map([...playedMatches, ...(clubMatchesResult.data || [])].map((match) => [match.id, match]));
     const matches = [...matchesById.values()];
     const clubIds = [...new Set([...matches.flatMap((match) => [match.home_club_id, match.away_club_id]), ...memberships.map((row) => row.club_id), ...statsRows.map((row) => row.club_id), player.ext?.league_stats?.club_id, player.national_team_id].filter(Boolean))];
     const competitionIds = [...new Set([...statsRows.map((row) => row.competition_id), ...matches.map((row) => row.competition_id)].filter(Boolean))];
