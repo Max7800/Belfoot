@@ -19,6 +19,7 @@ import ArticleShare from "@/components/ArticleShare";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import { loadRelatedCandidates, selectRelatedNews } from "@/lib/relatedNews";
 import { newsSeo } from "@/lib/newsSeo";
+import { linkArticlePlayers, loadArticlePlayerIndex } from "@/lib/articlePlayers";
 import { movedNewsSlug } from "@/lib/movedNewsSlugs";
 
 // Page gardée en mémoire et servie sans relire la base : le 22/12/2026, un article
@@ -58,7 +59,7 @@ export default async function EntryDetail({ params }) {
   if (!c) notFound();
   // Lectures indépendantes de l'article, lancées sans attendre son contenu.
   const context = c.key === "news"
-    ? Promise.all([readCachedEditorialSettings().catch(() => null), loadRelatedCandidates()]) : null;
+    ? Promise.all([readCachedEditorialSettings().catch(() => null), loadRelatedCandidates(), loadArticlePlayerIndex()]) : null;
   const e = await loadRouteEntry(c.key, slug);
   if (!e && c.key === "news") {
     const moved = movedNewsSlug(decodeNewsSlug(slug));
@@ -68,7 +69,7 @@ export default async function EntryDetail({ params }) {
   }
   if (!e || !e.published) notFound();
   if (c.key === "news") {
-    const [settings, candidates] = await context;
+    const [settings, candidates, playerIndex] = await context;
     const { url, structured } = newsSeo(e);
     const rubric = newsRubric(e, settings?.rubrics);
     const related = selectRelatedNews(e, candidates, settings?.rubrics);
@@ -79,7 +80,7 @@ export default async function EntryDetail({ params }) {
     ];
     return <ArticleEditBoundary entry={e} rubrics={settings?.rubrics}>
       <Breadcrumbs trail={trail} className="mx-auto max-w-3xl" />
-      <NewsArticle entry={e} html={sanitizeRichHtml(e.body)} rubrics={settings?.rubrics}>
+      <NewsArticle entry={e} html={linkArticlePlayers(sanitizeRichHtml(e.body), playerIndex)} rubrics={settings?.rubrics}>
         <StructuredData value={structured} />
         {related.length > 0 && <section aria-labelledby="related-news" className="mt-6 border-t border-line/10 pt-4">
           <h2 id="related-news" className="font-black">À lire aussi</h2>

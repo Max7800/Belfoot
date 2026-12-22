@@ -100,6 +100,13 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - Attention : une requête Supabase repart à chaque `.then()`. La partager demande `Promise.resolve(...)`.
 - Reste surtout les matchs des compétitions du carrousel, 0,6 Mo, nécessaires aux classements.
 
+**Articles : liens automatiques vers les joueurs**
+
+- `lib/articlePlayers.js` ajoute les liens à l'affichage, sans toucher au texte enregistré. Un lien par joueur, à sa première mention, jamais dans un titre, une légende ou un lien existant.
+- Règle : prénom et nom écrits en entier, et un seul joueur actif compatible parmi toute la base, suivi par Belfoot. Au moindre doute, pas de lien. Index des noms relu une fois par jour.
+- Contrôle sur les 16 articles publiés : 153 liens vers 111 joueurs, liste relue, texte inchangé.
+- Pas de liens vers les clubs : « Bruges » ou « Union » désignent aussi une ville ou l'Union belge.
+
 **Adresses canoniques**
 
 - `/competitions`, `/matchs`, `/forum` et `/diables-rouges` ont leur adresse canonique. Chaque sous-page a la sienne, avec son titre : transferts, sujets et catégories du forum, matchs et joueurs des sélections. Un test refuse une sous-page qui reprendrait l'adresse de sa section.
