@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { followSharedJson, sharedJsonResponse, SHARED_SECONDS } from "@/lib/sharedPublicJson";
 import { packAbroadView, unpackAbroadView } from "@/lib/abroadView";
 import { buildAbroadForm } from "@/lib/abroadForm";
-import { homeBelgiansPayload, resolveHomePlayers } from "@/lib/homeBelgians";
+import { buildHomeBelgians } from "@/lib/homeBelgians";
 import { computeSharedBelgians } from "@/lib/sharedBelgians";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 
@@ -52,8 +52,7 @@ describe("page des Belges : même affichage après le calcul partagé", () => {
     for (const absent of ["lourd", "secret-non-affiché", "inutile", "memberships"]) expect(text).not.toContain(absent);
   });
   it("accueil : seulement ce qui est affiché", () => {
-    const items = resolveHomePlayers(data.players, data.clubs, data.competitions, data.stats.a, new Date(NOW));
-    const payload = homeBelgiansPayload({ players: data.players, items, form: buildAbroadForm(data, NOW).form });
+    const payload = buildHomeBelgians({ ...data, followedClubIds: ["fr", "be"] }, NOW);
     expect(payload.counts).toEqual({ players: 1, leagues: 1 });
     expect(payload.leagues).toEqual([{ name: "Ligue 1", count: 1, logo: "l1.png" }]);
     expect(payload.players).toEqual([{ player: { id: "a", name: "Alice", photo_url: "a.png", club_id: "fr" }, club: { id: "fr", name: "Paris", logo_url: "p.png" }, competition: "Ligue 1" }]);

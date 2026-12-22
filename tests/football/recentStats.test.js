@@ -52,8 +52,7 @@ describe("statistiques des saisons récentes seulement", () => {
     await expect(loadPlayerStatsForPlayers(db, ["p1"], { includeCupSheets: true, strict: true })).rejects.toMatchObject({ code: "57014" });
     expect(calls).toBe(3);
   });
-  it("accueil : saison en cours ; page Belges : en cours et précédente", () => {
-    expect(fs.readFileSync("lib/homeBelgians.js", "utf8")).toContain("{ sinceSeason: currentSeasonStart(), strict: true }");
+  it("accueil et page Belges : saison en cours et précédente", () => {
     expect(fs.readFileSync("lib/abroadForm.js", "utf8")).toContain("{ sinceSeason: currentSeasonStart() - 1, includeCupSheets: true, strict }");
   });
 });

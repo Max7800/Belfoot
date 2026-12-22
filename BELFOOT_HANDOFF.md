@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Club actuel d'un joueur | Claude, 22/12 | `claude/club-actuel` | `lib/playerCareer.js`, `lib/nationalities.js`, `lib/belgianProspects.js` | PR prête, accord attendu |
+| Prêts, transferts et coupes | Claude, 22/12 | `claude/club-dernier-match` | `lib/playerCareer.js`, `lib/playerSnapshot.js`, `lib/homeBelgians.js`, `lib/abroadForm.js`, `app/players/[id]/page.js` | PR prête, accord attendu |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
@@ -71,7 +71,6 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - Le plan du site n'est plus lu à la compilation : une base lente à ce moment-là avait annulé la mise en ligne de #334.
 - Contrôle sur les données du 22 décembre : mêmes joueurs, clubs, cumuls, parcours, forme et performances qu'avant.
 - Reste sur l'accueil : `competitions` et `seasons` lus en entier, 1,3 Mo.
-- À corriger à part : six joueurs affichés dans une coupe à la place de leur championnat, dont Onana (FA Cup).
 
 **Club actuel d'un joueur (signalé par Max sur L. Noubi)**
 
@@ -79,7 +78,9 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - `resolveCurrentClubId` : une affectation active dépassée ne compte plus. Dans la dernière saison connue, le club de la fiche l'emporte ; s'il n'y a qu'un club, c'est lui ; sinon rien n'est deviné.
 - Contrôle sur 464 joueurs ayant joué dans les 45 jours : 141 clubs différents du dernier match avant, 45 après, dont une bonne partie joue en équipe réserve. Aucun club juste n'est devenu faux.
 - Page des Belges à l'étranger : 185 → 257 joueurs. Il en manquait 72, dont Verschaeren, Stassin, Fernandez-Pardo, Mandela Keita, Penders et Deman.
-- Reste : une vingtaine de prêts ou transferts récents que ni la fiche ni les affectations ne connaissent (Vázquez à Birmingham, Meijer à la Sampdoria). Piste : le club du dernier match joué.
+- **Dernier match joué.** Prêts et transferts récents : le club du dernier match l'emporte sur la fiche et les affectations, sauf au-delà de 45 jours, en équipe réserve, ou si le club connu a été enregistré après ce match. 26 joueurs corrigés, dont Vázquez (Birmingham) et Meijer (Sampdoria). Sur 464 joueurs ayant joué récemment, il reste 19 différences, toutes en équipe réserve. Pas encore appliqué à la page Espoirs, qui ne lit pas les feuilles.
+- **Coupes.** 145 coupes portent le type « league » en base. Sans type du fournisseur, `isNationalLeague` les écarte par leur nom. Un championnat relevé par le balayage est retrouvé par son identifiant : « Serie A » et « Serie A (Italie) » ne font plus deux groupes.
+- **Accueil.** Même calcul que la page des Belges : même total, mêmes clubs, moins de lectures en base.
 - Les lignes périmées restent en base. Les nettoyer est une écriture, à proposer à Max.
 
 **Mise en ligne de #333 et #334, 22 décembre**

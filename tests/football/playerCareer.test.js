@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careerStints, resolveCurrentClubId } from "@/lib/playerCareer";
+import { careerStints, lastClubMatch, resolveCurrentClubId } from "@/lib/playerCareer";
 
 // Cas réels de l'audit du 26/10/2026 (fiches De Bruyne et Godts).
 const clubsById = {
@@ -62,6 +62,35 @@ describe("club actuel d'un joueur", () => {
   it("saison lue depuis le libellé quand season_start_year manque", () => {
     const memberships = [{ club_id: "city", season: "2024-2025", active: true }, { club_id: "napoli", season: "2026-2027", active: true }];
     expect(resolveCurrentClubId({ player: {}, memberships, clubsById })).toBe("napoli");
+  });
+});
+
+describe("dernier match joué (prêts et transferts récents)", () => {
+  const now = new Date("2026-12-22T12:00:00Z");
+  const clubs = { ...clubsById, rsca: { id: "rsca", name: "Anderlecht", team_type: "first_team" }, birm: { id: "birm", name: "Birmingham", team_type: "first_team" }, fut: { id: "fut", name: "RSCA Futures", team_type: "first_team" }, nxt: { id: "nxt", name: "Club NXT", team_type: "u23" } };
+  const rows = [membership("rsca", 2025), membership("rsca", 2026, { active: false, joined_at: "2026-06-29" }), membership("birm", 2026, { active: false })];
+  const at = (club_id, date) => ({ club_id, kickoff: Date.parse(date) });
+  const club = (lastMatch, extra = {}) => resolveCurrentClubId({ player: { club_id: "rsca" }, memberships: rows, clubsById: clubs, lastMatch, now, ...extra });
+  it("L. Vázquez : Birmingham, où il joue, pas Anderlecht, resté sur sa fiche", () => {
+    expect(club(null)).toBe("rsca");
+    expect(club(at("birm", "2026-12-19T15:00:00Z"))).toBe("birm");
+  });
+  it("ignoré en équipe réserve ou au-delà de 45 jours", () => {
+    expect(club(at("fut", "2026-12-18T19:00:00Z"))).toBe("rsca");
+    expect(club(at("nxt", "2026-12-18T19:00:00Z"))).toBe("rsca");
+    expect(club(at("birm", "2026-11-01T15:00:00Z"))).toBe("rsca");
+  });
+  it("un transfert enregistré ou relevé après ce match l'emporte", () => {
+    const moved = [membership("birm", 2026), membership("rsca", 2026, { is_primary: true, joined_at: "2026-12-21" })];
+    expect(club(at("birm", "2026-12-19T15:00:00Z"), { memberships: moved })).toBe("rsca");
+    const scanned = { club_id: "rsca", league_stats: { club_id: "rsca", scanned_at: "2026-12-21T10:00:00Z" } };
+    expect(club(at("birm", "2026-12-19T15:00:00Z"), { player: scanned })).toBe("rsca");
+  });
+  it("dernier match : en club, joué, passé", () => {
+    const matches = { a: { kickoff: "2026-12-10T19:00:00Z" }, b: { kickoff: "2026-12-19T15:00:00Z" }, c: { kickoff: "2026-12-20T15:00:00Z" }, d: { kickoff: "2026-12-30T15:00:00Z" }, e: { kickoff: "2026-12-21T15:00:00Z" } };
+    const played = [{ match_id: "a", club_id: "rsca", minutes: 90 }, { match_id: "b", club_id: "birm", minutes: 12 }, { match_id: "c", club_id: "rsca", minutes: 0 }, { match_id: "d", club_id: "rsca", minutes: 90 }, { match_id: "e", club_id: "belgium", minutes: 90 }, { match_id: "absent", club_id: "rsca", minutes: 90 }];
+    expect(lastClubMatch(played, matches, { clubsById: clubs, nationality: "Belgium", now })).toEqual({ club_id: "birm", kickoff: Date.parse("2026-12-19T15:00:00Z") });
+    expect(lastClubMatch([], {}, { now })).toBeNull();
   });
 });
 

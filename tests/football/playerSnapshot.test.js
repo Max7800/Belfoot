@@ -93,7 +93,8 @@ describe("resolvePlayerLeague / resolvePlayerCountry (affichage)", () => {
   });
   it("préserve les championnats non importés et donne priorité aux métadonnées fiables", () => {
     expect(resolvePlayerLeague({ player: { competition: "Eredivisie" } }).name).toBe("Eredivisie");
-    const league = { name: "Cup League", competition_type: "league", competition_scope: "etranger", ext: { country: "England" } };
+    // « league » seul ne suffit pas : 145 coupes le portent en base. Le type du fournisseur, si.
+    const league = { name: "Cup League", competition_type: "league", competition_scope: "etranger", ext: { country: "England", providerType: "League" } };
     expect(resolvePlayerLeague({ player: { competition: "Cup League" }, competitionsById: { id: league } }).name).toBe("Cup League");
   });
   const MOKIO_ROWS = [
@@ -124,5 +125,26 @@ describe("resolvePlayerLeague / resolvePlayerCountry (affichage)", () => {
   it("instantané inconnu des compétitions chargées : conservé", () => {
     const player = { club_id: "club-x", competition: "Ligue 1" };
     expect(resolvePlayerLeague({ player, statRows: [], competitionsById: COMPETITIONS, clubLeagues }).name).toBe("Ligue 1");
+  });
+});
+
+describe("coupes et doublons de championnats (22/12/2026)", () => {
+  const premier = { id: "pl", external_id: "39", name: "Premier League (Angleterre)", competition_type: "league", competition_scope: "etranger", ext: { country: "England", providerType: "League" } };
+  const serieA = { id: "sa", external_id: "135", name: "Serie A (Italie)", competition_type: "league", competition_scope: "etranger", ext: { country: "Italy", providerType: "League" } };
+  const faCup = { id: "fa", external_id: "45", name: "FA Cup", competition_type: "league", competition_scope: "belgique", ext: { country: "England" } };
+  it("une coupe importée comme championnat n'en devient pas un", () => {
+    for (const name of ["FA Cup", "DFB Pokal", "Türkiye Kupası", "Supercoupe (Pays-Bas)", "Taça de Portugal", "Coppa Italia", "NM Cupen", "Copa Do Brasil", "Community Shield", "EFL Trophy"]) expect(isNationalLeague({ ...faCup, name }), name).toBe(false);
+    for (const name of ["Premiership", "Eredivisie", "Super League 1", "Ligue 1", "Ekstraklasa"]) expect(isNationalLeague({ ...faCup, name }), name).toBe(true);
+  });
+  it("A. Onana : Premier League, même si sa seule ligne de l'année est en FA Cup", () => {
+    const player = { club_id: "avl", competition: "Premier League", league_stats: { club_id: "avl", league_id: "39" } };
+    const rows = [{ club_id: "avl", competition_id: "fa", season: "2026-2027", appearances: 1 }];
+    expect(resolvePlayerLeague({ player, statRows: rows, competitionsById: { pl: premier, fa: faCup } }).name).toBe("Premier League (Angleterre)");
+  });
+  it("« Serie A » relevée par son identifiant : un seul groupe avec « Serie A (Italie) »", () => {
+    const player = { club_id: "bol", competition: "Serie A", league_stats: { club_id: "bol", league_id: 135 } };
+    expect(resolvePlayerLeague({ player, competitionsById: { sa: serieA } })).toEqual({ name: "Serie A (Italie)", competition: serieA });
+    // Relevé d'un ancien club : pas utilisé.
+    expect(resolvePlayerLeague({ player: { ...player, competition: null, league_stats: { club_id: "autre", league_id: 135 } }, competitionsById: { sa: serieA } }).name).toBeNull();
   });
 });
