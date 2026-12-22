@@ -47,10 +47,10 @@ describe("consommateur borné des projections post-match", () => {
     expect(reserve).toHaveBeenCalledWith(expect.any(AbortSignal));
     expect(drain).toHaveBeenCalledWith(expect.any(AbortSignal));
   });
-  it("accepte le palier de 72 tentatives et refuse un crédit hors plafond", async () => {
+  it("accepte le palier de 400 tentatives et refuse un crédit hors plafond", async () => {
     const step = (remaining) => mock({ data: { status: "reserved", ticket: "private", remaining } }, { data: { status: "processed", changed: 1 } });
-    expect(await drainFinalMatchQueue(step(71).db, enabled())).toEqual({ status: "processed", changed: 1, remaining: 71 });
-    const { db, drain } = step(72);
+    expect(await drainFinalMatchQueue(step(399).db, enabled())).toEqual({ status: "processed", changed: 1, remaining: 399 });
+    const { db, drain } = step(400);
     expect(await drainFinalMatchQueue(db, enabled())).toEqual({ status: "error" });
     expect(drain).not.toHaveBeenCalled();
   });

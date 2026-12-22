@@ -244,28 +244,56 @@ it("pilote fermé par défaut, quatre réservations maximum, ticket privé et no
   expect(await rows("select match_id from public.final_match_season_queue")).toEqual([{match_id:other}]);
 });
 
-it("palier 2 : fermé par la migration, 72 tentatives et 72 h au plus, ouverture sans doublon",async()=>{
+it("palier 2 : fermé par la migration, 400 tentatives et 8 jours au plus, ouverture sans doublon",async()=>{
   const sql=(file)=>readFile(new URL("../../supabase/"+file,import.meta.url),"utf8");
   const pilot=async()=>(await rows("select remaining_attempts,extract(epoch from expires_at-starts_at)/3600 as hours,reservation from belfoot_projection.final_match_season_pilot"))[0];
   await db.exec("delete from public.final_match_season_queue; insert into public.final_match_season_queue(match_id) values('"+other+"'); update belfoot_projection.final_match_season_pilot set remaining_attempts=0,reservation=null,reserved_until=null; create table public.site_settings(id integer primary key,data jsonb);");
-  await db.exec("begin; "+await sql("migrations/20261222110000_final_match_pilot_second_step.sql")+" commit;");
+  await db.exec("begin; "+await sql("migrations/20261222140000_final_match_pilot_second_step.sql")+" commit;");
   expect((await pilot()).remaining_attempts).toBe(0);
   expect((await rows("select public.reserve_final_match_season_pilot() as r"))[0].r).toEqual({status:"paused"});
-  await expect(db.exec("update belfoot_projection.final_match_season_pilot set remaining_attempts=73")).rejects.toThrow();
-  await expect(db.exec("update belfoot_projection.final_match_season_pilot set expires_at=starts_at+interval '73 hours'")).rejects.toThrow();
+  await expect(db.exec("update belfoot_projection.final_match_season_pilot set remaining_attempts=401")).rejects.toThrow();
+  await expect(db.exec("update belfoot_projection.final_match_season_pilot set expires_at=starts_at+interval '193 hours'")).rejects.toThrow();
   const open=await sql("final_match_pilot_open.sql");
   // Sans réglages du site, le pilote reste fermé.
   await expect(db.exec(open)).rejects.toThrow("Réglages du site introuvables");
   expect((await pilot()).remaining_attempts).toBe(0);
   await db.exec("insert into public.site_settings values(1,'{\"_rev\":7,\"autre\":true}')");
   await db.exec(open);
-  expect(await pilot()).toMatchObject({remaining_attempts:72,reservation:null});
-  expect(Number((await pilot()).hours)).toBe(72);
+  expect(await pilot()).toMatchObject({remaining_attempts:400,reservation:null});
+  expect(Number((await pilot()).hours)).toBe(192);
   const [{data,aligned}]=await rows("select s.data,(s.data->>'football_final_match_queue_pilot_until')::timestamptz=p.expires_at as aligned from public.site_settings s,belfoot_projection.final_match_season_pilot p");
   expect(data).toMatchObject({_rev:8,autre:true,football_final_match_queue_enabled:true}); expect(aligned).toBe(true);
   await expect(db.exec(open)).rejects.toThrow("encore ouvert");
   const ticket=(await rows("select public.reserve_final_match_season_pilot() as r"))[0].r;
-  expect(ticket).toMatchObject({status:"reserved",remaining:71});
+  expect(ticket).toMatchObject({status:"reserved",remaining:399});
   expect((await rows("select public.drain_final_match_season_pilot($1) as r",[ticket.ticket]))[0].r).toMatchObject({status:"processed",match_id:other});
   expect(await rows("select * from public.final_match_season_queue")).toEqual([]);
+});
+
+it("reprise des matchs manqués : uniquement les cumuls publics en retard, un match par joueur, Belgique d'abord",async()=>{
+  const backlog=await readFile(new URL("../../supabase/final_match_pilot_backlog.sql",import.meta.url),"utf8");
+  await db.exec("alter table public.matches add column if not exists kickoff timestamptz; delete from public.final_match_season_queue; update public.competitions set public_visible=true where id in ('"+league+"','"+europe+"');");
+  const ids=[key(60),key(61),key(62)];
+  for(const [id,comp,s,day] of [[ids[0],league,season,"2026-12-13"],[ids[1],league,season,"2026-12-20"],[ids[2],europe,euroSeason,"2026-12-21"]]){
+    await db.query("insert into matches(id,competition_id,season_id,status,home_club_id,away_club_id,home_score,away_score,player_stats_synced_at,kickoff) values($1,$2,$3,'finished',$4,$5,0,0,now(),$6)",[id,comp,s,home,away,day]);
+    await db.query("insert into match_player_stats(match_id,competition_id,club_id,player_id,player_external_id,minutes,starter,goals) values($1,$2,$3,$4,'23',90,true,0)",[id,comp,home,unrelated]);
+  }
+  await db.query("delete from public.final_match_season_queue");
+  await db.exec(backlog);
+  const queued=(await rows("select match_id from public.final_match_season_queue order by next_attempt_at")).map(r=>r.match_id);
+  expect(queued.indexOf(ids[1])).toBeGreaterThanOrEqual(0);
+  expect(queued.indexOf(ids[2])).toBeGreaterThan(queued.indexOf(ids[1]));
+  expect(queued).not.toContain(ids[0]);
+  await db.exec(backlog);
+  expect(await rows("select match_id from public.final_match_season_queue")).toHaveLength(queued.length);
+  // Après la reprise, seule la ligne verrouillée par l'admin reste en retard : elle est protégée.
+  for(const id of queued) await refresh(id);
+  await db.query("delete from public.final_match_season_queue");
+  await db.exec(backlog);
+  expect(await rows("select match_id from public.final_match_season_queue")).toEqual([{match_id:first}]);
+  await db.query("delete from public.final_match_season_queue");
+  // Un signal reçu ensuite passe après la reprise.
+  await db.query("insert into public.final_match_season_queue(match_id,next_attempt_at) values($1,now()-interval '20 days')",[ids[1]]);
+  await db.query("insert into public.final_match_season_queue(match_id) values($1)",[ids[0]]);
+  expect((await rows("select match_id from public.final_match_season_queue order by next_attempt_at desc limit 1"))[0].match_id).toBe(ids[0]);
 });
