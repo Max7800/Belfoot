@@ -4,7 +4,6 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Page Espoirs, autres couleurs | Claude, 22/12 | `claude/espoirs-autres-couleurs` | `lib/belgianProspects.js`, `lib/prospectViews.js`, `app/espoirs-belges/page.js` | En production, à surveiller |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
@@ -106,8 +105,21 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - Écrit en base le 22 décembre avec l'accord de Max : les 12 dates FIFA, et la sélection représentée (verrouillée) de S. Idumbo, N. Mbamba et M. Stroeykens (RD Congo), I. Camara (Sénégal), I. Baouf (Maroc), d'après la presse et les listes publiées. A. Abid (Standard) n'a pas encore choisi entre la Belgique et le Maroc : rien n'est enregistré.
 - « Autres couleurs » : la page suit `players.national_team_id`, comme « Belges à l'étranger ». R. Bounida et J. Mokio y étaient déjà correctement renseignés, la première version ne lisait pas ce champ. Une équipe de jeunes étrangère n'est pas un choix : badge « Passé par ».
 - Piège : écrire une date sur une fiche sans nationalité la faisait sortir de la recherche. Corrigé et testé.
+<<<<<<< HEAD
+- Reste, avec accord de Max : créer les fiches des jeunes RBFA absents de la base.
+- À corriger : D. Moreira (AC Milan) n'a aucun total de Serie A, seulement 267 minutes de Ligue Europa, alors que nos feuilles en comptent 896 en club. Son instantané indiquait « UEFA Nations League » comme championnat ; ce libellé n'est plus affiché.
+=======
 - Reste, avec accord de Max : fusionner les fiches en double (M. Seghers, A. Murenzi, A. De Ridder, M. Scarpinati, peut-être S. Touré) : le fournisseur donne deux identifiants au même joueur et mélange leurs totaux, le nombre de matchs impossible est masqué ; créer les fiches des jeunes RBFA absents de la base.
 - D. Moreira (AC Milan) n'avait aucun chiffre de Serie A : le fournisseur le donne « Portugal, né au Portugal » et le relevé l'écartait. Le relevé garde maintenant tout joueur suivi dont la fiche porte la nationalité belge, une lecture en base par page, aucun appel en plus. Ses chiffres arriveront au prochain cycle, attendu début janvier. Vérifié : c'était le seul dans ce cas. A. Onana n'a pas de chiffres parce qu'il est blessé depuis le Mondial.
+>>>>>>> origin/main
+
+**Joueurs en double, Challenger Pro League**
+
+- Le fournisseur donne parfois deux identifiants au même joueur et partage son bilan entre eux : A. Vula (Beerschot) avait 10 buts d'un côté et 1 de l'autre, A. De Ridder « 4 matchs, 1 044 minutes ».
+- Même mécanisme que la Pro League (`pro_league_player_aliases`), étendu à la Challenger. Migration `20261222192627_challenger_player_identity.sql` : aucune fiche supprimée, lignes d'origine archivées, 11 paires.
+- Preuve exigée : même club, même maillot, jamais ensemble sur le terrain, et les deux cumuls additionnés égalent nos feuilles.
+- Appliquée le 22 décembre avec l'accord de Max : 66 matchs, aucun conflit. Le recalcul permanent met ensuite les bilans à jour.
+- Restent à qualifier : L. et S. Audoor (jumeaux ?), K. Timmermans et K. Momba (630 minutes chacun), J. Ngoyi, C. Koite, P. Blondeel (526819), A. Murenzi, A. Mahroug, M. Verhaeghe (LASK).
 
 **Accueil : listes allégées**
 

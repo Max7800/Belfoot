@@ -320,3 +320,45 @@ it("archive uniquement le cumul erroné, sans toucher aux autres clubs ni à une
     {club_id:away,player_id:misattributed,appearances:5}
   ]);
 });
+
+it("réunit en Challenger Pro League les deux identifiants d'un même joueur, sans toucher à un autre club", async () => {
+  const [seraing, rival, split, kept, stranger, early, late, elsewhere] = Array.from({ length: 8 }, (_, i) => key(120 + i));
+  // Mêmes identifiants que la paire de Seraing dans la migration.
+  await db.exec(`
+    reset role;
+    insert into clubs(id,external_id) values ('${seraing}','10244'), ('${rival}','99999');
+    insert into players values
+      ('${split}','apifootball','551256',null), ('${kept}','apifootball','460775','2005-01-01'), ('${stranger}','apifootball','77777',null);
+    insert into matches(id,season_id,competition_id,home_club_id,away_club_id,source,external_id,kickoff) values
+      ('${early}','${otherSeason}','${otherLeague}','${seraing}','${rival}','apifootball','c1','2026-08-14'),
+      ('${late}','${otherSeason}','${otherLeague}','${rival}','${seraing}','apifootball','c2','2026-12-06'),
+      ('${elsewhere}','${season}','${league}','${seraing}','${rival}','apifootball','c3','2026-12-10');
+    insert into match_player_stats(match_id,club_id,player_id,player_external_id,number,minutes,goals) values
+      ('${early}','${seraing}','${split}','551256',22,45,1),
+      ('${early}','${seraing}','${stranger}','77777',9,90,0),
+      ('${late}','${seraing}','${split}','551256',22,null,0),
+      ('${late}','${seraing}','${kept}','460775',22,90,0),
+      ('${elsewhere}','${seraing}','${split}','551256',22,30,0);
+    insert into match_events(match_id,club_id,player_id,source,provider_player_id) values ('${early}','${seraing}','${split}','apifootball','551256');
+    insert into player_season_stats(season_id,competition_id,club_id,player_id,appearances) values
+      ('${otherSeason}','${otherLeague}','${seraing}','${kept}',4), ('${otherSeason}','${otherLeague}','${seraing}','${split}',8);
+  `);
+  const migration = await readFile(new URL("../../supabase/migrations/20261222192627_challenger_player_identity.sql", import.meta.url), "utf8");
+  await db.exec(migration);
+  await db.exec(migration); // rejouable
+  await db.exec("set role anon");
+  const sheets = await db.query("select match_id,player_id,minutes,goals from match_player_stats where match_id in ($1,$2,$3) order by match_id,player_id", [early, late, elsewhere]);
+  expect(sheets.rows).toEqual([
+    { match_id: early, player_id: kept, minutes: 45, goals: 1 },
+    { match_id: early, player_id: stranger, minutes: 90, goals: 0 },
+    { match_id: late, player_id: kept, minutes: 90, goals: 0 },
+    { match_id: elsewhere, player_id: split, minutes: 30, goals: 0 }, // Pro League : paire non confirmée pour ce club
+  ]);
+  expect((await db.query("select player_id,appearances from player_season_stats where club_id=$1", [seraing])).rows).toEqual([{ player_id: kept, appearances: 4 }]);
+  await db.exec("reset role; set role service_role");
+  expect((await db.query("select player_id,provider_player_id from match_events where match_id=$1", [early])).rows).toEqual([{ player_id: kept, provider_player_id: "551256" }]);
+  // Un nouvel import sous l'ancien identifiant est rattaché lui aussi.
+  await db.query("insert into match_player_stats(match_id,club_id,player_id,player_external_id,number,minutes,goals,synced_at) values ($1,$2,$3,'551256',22,45,1,now())", [early, seraing, split]);
+  expect((await db.query("select * from public.audit_pro_league_match_identity($1)", [early])).rows).toEqual([{ resolved: 1, conflicts: 0 }]);
+  expect((await db.query("select minutes,goals from match_player_stats where match_id=$1 and player_id=$2 and identity_superseded_by is null", [early, kept])).rows).toEqual([{ minutes: 45, goals: 1 }]);
+});
