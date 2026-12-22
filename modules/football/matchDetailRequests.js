@@ -45,7 +45,9 @@ export function completePlayerStats(stats, clubMap, match, minimumPerClub) {
     && ![...homePlayers].some((id) => awayPlayers.has(id));
 }
 
-/** Une composition confirmée contient les onze titulaires distincts des deux équipes. */
+/** Une composition confirmée contient les onze titulaires distincts des deux équipes.
+ * Un titulaire sans identifiant fournisseur compte par son maillot et son nom : il
+ * retenait sinon toute la composition d'avant-match. */
 export function completeMatchLineups(lineups, clubMap, match) {
   const { home_club_id: home, away_club_id: away } = match;
   if (!home || !away || home === away) return false;
@@ -54,7 +56,8 @@ export function completeMatchLineups(lineups, clubMap, match) {
     const club = clubMap[team.team_ext];
     if (!starters.has(club)) continue;
     for (const row of team.players || []) {
-      if (row.starter && row.player_ext && clubMap[row.team_ext] === club) starters.get(club).add(row.player_ext);
+      const person = row.player_ext || (row.player_name && row.number != null ? `${row.team_ext}:${row.number}:${row.player_name}` : null);
+      if (row.starter && person && clubMap[row.team_ext] === club) starters.get(club).add(person);
     }
   }
   return starters.get(home).size === 11 && starters.get(away).size === 11

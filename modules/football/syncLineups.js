@@ -4,6 +4,7 @@ import { idMapByExternalIds, selectAllPages } from "./sync";
 import { isLeaseLost } from "@/lib/runLease";
 import { isEuropeanQualifyingPhase, needsEuropeanMatchDetails } from "./europeDetailScope";
 import { auditProLeagueMatchIdentity } from "./proLeagueIdentity";
+import { fillMissingPlayerIds } from "./missingPlayerIds";
 import { completeMatchLineups, completePlayerStats, delayedPlayerStats, matchDetailRequests, playerStatsRetryAt } from "./matchDetailRequests";
 
 function coverageFlags(competition) {
@@ -204,11 +205,10 @@ export async function syncLineups(db, competition, ctx = {}) {
     const teamStats = teamResult.status === "fulfilled" ? teamResult.value : [];
     const now = new Date().toISOString();
     // Correspondances limitées aux équipes et joueurs de CE match.
-    const matchPlayerExternalIds = [...lineups.flatMap((team) => (team.players || []).map((row) => row.player_ext)), ...reportedStats.map((row) => row.player_ext)];
-    const [clubMap, matchPlayerMap] = await Promise.all([
-      idMapByExternalIds(db, "clubs", competition.provider, [...lineups, ...reportedStats, ...teamStats].map((row) => row.team_ext)),
-      idMapByExternalIds(db, "players", competition.provider, matchPlayerExternalIds),
-    ]);
+    const clubMap = await idMapByExternalIds(db, "clubs", competition.provider, [...lineups, ...reportedStats, ...teamStats].map((row) => row.team_ext));
+    const reportedRows = [...lineups.flatMap((team) => team.players || []), ...reportedStats];
+    await fillMissingPlayerIds(db, { rows: reportedRows, clubMap, seasonId: season.id });
+    const matchPlayerMap = await idMapByExternalIds(db, "players", competition.provider, reportedRows.map((row) => row.player_ext));
     if (lineupsOnly) {
       if (lineupResult.status === "rejected") throw lineupResult.reason;
       if (!completeMatchLineups(lineups, clubMap, match)) {

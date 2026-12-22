@@ -4,7 +4,12 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
+| Joueurs sans identifiant | Claude, 22/12 | `claude/compos-sans-identifiant` | `modules/football/syncLineups.js`, `modules/football/missingPlayerIds.js`, `modules/football/matchDetailRequests.js` | PR prête, accord attendu |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
+
+## Limite de déploiements Vercel (22 décembre, 20 h 28)
+
+L'offre gratuite refuse tout déploiement au-delà de 100 par jour, tous projets confondus. Sur les 100 derniers, 69 venaient de `belfoot-apercu-isole`, qui échoue toujours faute de variables d'environnement. #343 et #344 sont fusionnées mais pas en ligne : la production reste sur #342. Max a déconnecté ce projet de GitHub le 22 décembre : seul `belfoot` se déploie encore. Regrouper les poussées.
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
 
@@ -105,13 +110,8 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - Écrit en base le 22 décembre avec l'accord de Max : les 12 dates FIFA, et la sélection représentée (verrouillée) de S. Idumbo, N. Mbamba et M. Stroeykens (RD Congo), I. Camara (Sénégal), I. Baouf (Maroc), d'après la presse et les listes publiées. A. Abid (Standard) n'a pas encore choisi entre la Belgique et le Maroc : rien n'est enregistré.
 - « Autres couleurs » : la page suit `players.national_team_id`, comme « Belges à l'étranger ». R. Bounida et J. Mokio y étaient déjà correctement renseignés, la première version ne lisait pas ce champ. Une équipe de jeunes étrangère n'est pas un choix : badge « Passé par ».
 - Piège : écrire une date sur une fiche sans nationalité la faisait sortir de la recherche. Corrigé et testé.
-<<<<<<< HEAD
 - Reste, avec accord de Max : créer les fiches des jeunes RBFA absents de la base.
-- À corriger : D. Moreira (AC Milan) n'a aucun total de Serie A, seulement 267 minutes de Ligue Europa, alors que nos feuilles en comptent 896 en club. Son instantané indiquait « UEFA Nations League » comme championnat ; ce libellé n'est plus affiché.
-=======
-- Reste, avec accord de Max : fusionner les fiches en double (M. Seghers, A. Murenzi, A. De Ridder, M. Scarpinati, peut-être S. Touré) : le fournisseur donne deux identifiants au même joueur et mélange leurs totaux, le nombre de matchs impossible est masqué ; créer les fiches des jeunes RBFA absents de la base.
 - D. Moreira (AC Milan) n'avait aucun chiffre de Serie A : le fournisseur le donne « Portugal, né au Portugal » et le relevé l'écartait. Le relevé garde maintenant tout joueur suivi dont la fiche porte la nationalité belge, une lecture en base par page, aucun appel en plus. Ses chiffres arriveront au prochain cycle, attendu début janvier. Vérifié : c'était le seul dans ce cas. A. Onana n'a pas de chiffres parce qu'il est blessé depuis le Mondial.
->>>>>>> origin/main
 
 **Joueurs en double, Challenger Pro League**
 
@@ -119,7 +119,15 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - Même mécanisme que la Pro League (`pro_league_player_aliases`), étendu à la Challenger. Migration `20261222192627_challenger_player_identity.sql` : aucune fiche supprimée, lignes d'origine archivées, 11 paires.
 - Preuve exigée : même club, même maillot, jamais ensemble sur le terrain, et les deux cumuls additionnés égalent nos feuilles.
 - Appliquée le 22 décembre avec l'accord de Max : 66 matchs, aucun conflit. Le recalcul permanent met ensuite les bilans à jour.
-- Restent à qualifier : L. et S. Audoor (jumeaux ?), K. Timmermans et K. Momba (630 minutes chacun), J. Ngoyi, C. Koite, P. Blondeel (526819), A. Murenzi, A. Mahroug, M. Verhaeghe (LASK).
+- Les bilans de saison suivent par le recalcul permanent, trois matchs par passage : 166 matchs en file le 22 décembre à 20 h 30.
+- Restent à corriger : Sem Audoor (Beerschot) et Lynnt Audoor (Club Bruges) sont deux joueurs différents, mais 951 minutes de Sem sont comptées à Lynnt. P. Blondeel (526819) est un double de 551300 (maillot 71, La Gantoise II). A. Murenzi, A. Mahroug et M. Verhaeghe (LASK) ont une deuxième fiche sans effet sur les totaux.
+- K. Timmermans, J. Ngoyi, C. Koite, M. Kone et S. Dauletov ne sont pas des doublons : voir ci-dessous.
+
+**Joueurs envoyés sans identifiant** (branche `claude/compos-sans-identifiant`)
+
+- Le fournisseur envoie parfois un joueur sans identifiant dans une composition. L'import l'écartait : 32 titulaires et 131 remplaçants en Belgique cette saison, surtout des jeunes. Et un seul titulaire sans identifiant empêchait d'afficher la composition avant le match.
+- `modules/football/missingPlayerIds.js` retrouve l'identifiant dans le bilan de saison du même club : nom compatible, un seul candidat, absent du reste du match. Une lecture en base, uniquement dans ce cas, aucun appel en plus. Vérifié sur les compositions de la saison : 30 des 32 titulaires retrouvés.
+- Les feuilles déjà enregistrées ne changent pas. Les compléter demande de relire ces matchs chez le fournisseur : à proposer à Max.
 
 **Accueil : listes allégées**
 
