@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { followSharedJson } from "@/lib/sharedPublicJson";
 import { positionGroup, positionLabel } from "@/lib/positions";
+import { ROLE_LABELS } from "@/lib/pitchRole";
 import { searchText } from "@/lib/abroadExperience";
 import { PROSPECT_VIEWS, bestEleven, highlights, inView, involvement } from "@/lib/prospectViews";
 
@@ -53,7 +54,7 @@ function Eleven({ lines }) {
   return <section aria-labelledby="onze-releve" className="overflow-hidden rounded-3xl bg-[#0f4a37] text-white">
     <div className="px-5 pt-5 sm:px-7 sm:pt-7">
       <h2 id="onze-releve" className="text-2xl font-black tracking-tight sm:text-3xl">Le onze de la relève</h2>
-      <p className="mt-1 max-w-prose text-sm leading-6 text-emerald-100/85">Ceux qui jouent et qui pèsent ces 30 derniers jours, poste par poste.</p>
+      <p className="mt-1 max-w-prose text-sm leading-6 text-emerald-100/85">Ceux qui jouent et qui pèsent ces 30 derniers jours, chacun au poste qu’il occupe en club.</p>
     </div>
     <div className="relative mt-4 px-2 pb-6 pt-7 sm:px-6">
       <span aria-hidden="true" className={`${PITCH_LINES} inset-x-2 sm:inset-x-4 bottom-4 top-2 rounded-sm border-2`} />
@@ -61,11 +62,11 @@ function Eleven({ lines }) {
       <span aria-hidden="true" className={`${PITCH_LINES} left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-2`} />
       <span aria-hidden="true" className={`${PITCH_LINES} bottom-4 left-1/2 h-16 w-44 -translate-x-1/2 border-2 border-b-0`} />
       <span aria-hidden="true" className={`${PITCH_LINES} left-1/2 top-2 h-16 w-44 -translate-x-1/2 border-2 border-t-0`} />
-      <div className="relative space-y-5 sm:space-y-6">{shown.map((line) => <ul key={line.key} className="flex justify-around gap-1">{line.players.map((item) => <li key={item.player.id} className="min-w-0 flex-1">
+      <div className="relative space-y-5 sm:space-y-6">{shown.map((line) => <ul key={line.map(({ slot }) => slot).join()} className="flex justify-around gap-1">{line.map(({ slot, item }) => <li key={item.player.id} className={`min-w-0 flex-1 ${/^[LR]B$/.test(slot) ? "-mt-3 sm:-mt-5" : /^[LR]W$/.test(slot) ? "mt-3 sm:mt-5" : ""}`}>
         <Link href={`/players/${item.player.id}`} prefetch={false} className={`mx-auto flex max-w-[7.5rem] sm:max-w-[9.5rem] flex-col items-center rounded-lg text-center ${focus}`}>
           <Portrait player={item.player} className="h-14 w-14 rounded-full text-sm ring-2 ring-white/80 sm:h-[4.5rem] sm:w-[4.5rem]" />
           <b className="mt-1.5 max-w-full truncate rounded bg-[#0a2f24] px-1.5 text-[11px] leading-5 sm:text-sm sm:leading-6">{shortName(item.player.name)}</b>
-          <span className="max-w-full truncate text-[10px] text-emerald-100/85 sm:text-xs">{item.club.name}</span>
+          <span className="max-w-full truncate text-[10px] text-emerald-100/85 sm:text-xs">{item.form.team || item.club.name}</span><span className="sr-only">, {ROLE_LABELS[slot]}</span>
         </Link>
       </li>)}</ul>)}</div>
     </div>
@@ -81,6 +82,7 @@ function Spotlight({ tops }) {
   if (!tab) return null;
   const [lead, ...others] = tops[tab.key];
   const figures = (item) => tab.key === "form" ? item.form : item.totals;
+  const teamName = (item) => (tab.key === "form" && item.form.team) || item.club.name;
   const line = (item) => tab.key === "form" || tab.key === "decisive"
     ? `${decisive(figures(item))} en ${count(figures(item).appearances || 0, "match", "matchs")}`
     : `${count(item.totals.minutes, "minute")}${item.totals.appearances ? ` en ${count(item.totals.appearances, "match", "matchs")}` : ""}`;
@@ -90,9 +92,9 @@ function Spotlight({ tops }) {
     <p className="mt-3 text-sm leading-6 text-slate-300">{tab.text}</p>
     <Link href={`/players/${lead.player.id}`} prefetch={false} className={`mt-4 flex min-h-36 gap-4 overflow-hidden rounded-2xl bg-[#b1121d] sm:min-h-44 ${focus}`}>
       <Portrait player={lead.player} className="w-32 text-3xl sm:w-40" />
-      <span className="min-w-0 flex-1 self-end py-4 pr-4"><b className="block text-2xl font-black leading-7 tracking-tight">{lead.player.name}</b><span className="mt-1 block text-sm text-rose-100">{lead.club.name}, {ageText(lead)}</span><span className="mt-3 block text-base font-bold leading-6">{line(lead)}</span></span>
+      <span className="min-w-0 flex-1 self-end py-4 pr-4"><b className="block text-2xl font-black leading-7 tracking-tight">{lead.player.name}</b><span className="mt-1 block text-sm text-rose-100">{teamName(lead)}, {ageText(lead)}</span><span className="mt-3 block text-base font-bold leading-6">{line(lead)}</span></span>
     </Link>
-    <ul className="mt-3 flex-1 divide-y divide-white/10">{others.map((item) => <li key={item.player.id}><Link href={`/players/${item.player.id}`} prefetch={false} className={`flex items-center gap-3 rounded-lg py-3 ${focus}`}><Portrait player={item.player} className="h-12 w-12 rounded-full text-xs" /><span className="min-w-0"><b className="block truncate">{item.player.name}</b><span className="block text-sm text-slate-300">{item.club.name}, {line(item)}</span></span></Link></li>)}</ul>
+    <ul className="mt-3 flex-1 divide-y divide-white/10">{others.map((item) => <li key={item.player.id}><Link href={`/players/${item.player.id}`} prefetch={false} className={`flex items-center gap-3 rounded-lg py-3 ${focus}`}><Portrait player={item.player} className="h-12 w-12 rounded-full text-xs" /><span className="min-w-0"><b className="block truncate">{item.player.name}</b><span className="block text-sm text-slate-300">{teamName(item)}, {line(item)}</span></span></Link></li>)}</ul>
   </section>;
 }
 
@@ -110,7 +112,7 @@ function PlayerCard({ item }) {
     </span>
     <span className="flex flex-1 flex-col p-3">
       <b className="block text-[15px] font-black leading-5">{item.player.name}</b>
-      <span className="mt-0.5 block text-xs leading-5 text-slate-300">{item.club.name}{item.clubNeedsConfirmation ? " (à confirmer)" : ""}<span className="block text-slate-400">{positionLabel(item.player.position) || "Poste inconnu"}</span></span>
+      <span className="mt-0.5 block text-xs leading-5 text-slate-300">{item.club.name}{item.clubNeedsConfirmation ? " (à confirmer)" : ""}<span className="block text-slate-400">{ROLE_LABELS[item.place?.role] || positionLabel(item.player.position) || "Poste inconnu"}</span></span>
       <span className="mt-auto block pt-3">{minutes > 0
         ? <span className="flex justify-between gap-1 border-t border-white/10 pt-2"><Figure value={appearances ?? "–"} label={appearances > 1 ? "matchs" : "match"} /><Figure value={minutes.toLocaleString("fr-BE")} label="min" />{keeper ? <Figure value={item.lastMatch ? `${item.lastMatch.minutes}'` : "–"} label="dernier" /> : <Figure value={goals + assists} label={goals + assists > 1 ? "buts/passes" : "but/passe"} />}</span>
         : <span className="block border-t border-white/10 pt-2 text-xs leading-5 text-slate-400">Pas encore joué en club cette saison</span>}</span>

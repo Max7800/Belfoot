@@ -104,7 +104,7 @@ describe("forme et catégories", () => {
     const national = { ...clubs, belgique: { id: "belgique", name: "Belgique U21", team_type: "national", national_category: "u21" } };
     const sheets = [sheet("m1", "2026-12-05T19:00:00Z", { assists: 2 }), sheet("m2", "2026-11-10T19:00:00Z"), sheet("m3", "2026-11-01T19:00:00Z"), sheet("m4", "2026-12-20T19:00:00Z"), sheet("m5", "2026-11-20T19:00:00Z", { club_id: "belgique" })];
     const [item] = selectProspects([player("a", "2007-01-01", "away")], national, [stat("a", "away", 900)], [], now, [], {}, sheets);
-    expect(item.form).toEqual({ appearances: 2, minutes: 180, goals: 2, assists: 2 });
+    expect(item.form).toEqual({ appearances: 2, minutes: 180, goals: 2, assists: 2, team: "Club étranger", points: 420 });
     expect(item.lastMatch).toEqual({ kickoff: "2026-12-05T19:00:00Z", minutes: 90 });
   });
   it("signale un Belge vu en équipe A d'un autre pays et ne le met pas en avant", () => {
@@ -187,7 +187,7 @@ describe("résultat partagé de la page Espoirs", () => {
     expect(payload).toEqual({
       generatedAt: now.toISOString(),
       prospects: [{
-        player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, club: { id: "away", name: "Club étranger" }, clubNeedsConfirmation: false, competition: "Ligue 1",
+        player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, place: null, club: { id: "away", name: "Club étranger" }, clubNeedsConfirmation: false, competition: "Ligue 1",
         totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
       }],
       teams: [{ id: "t", level: "u18" }],
@@ -263,13 +263,12 @@ describe("chargement de la relève", () => {
 });
 
 describe("onze de la relève et joueurs sans fiche", () => {
-  const item = (id, position, minutes, extra = {}) => ({ player: { id, position }, competition: "Pro League", totals: { minutes }, form: { minutes, goals: 0, assists: 0 }, ...extra });
-  const base = [item("g", "Goalkeeper", 90), ...[1, 2, 3, 4].map((n) => item(`d${n}`, "Defender", 100)), ...[1, 2, 3].map((n) => item(`m${n}`, "Midfielder", 100)), ...[1, 2, 3].map((n) => item(`a${n}`, "Attacker", 100))];
-  it("retient les plus utilisés et les plus décisifs, jamais un joueur d'une autre sélection", () => {
-    const eleven = bestEleven([...base, item("buteur", "Attacker", 80, { form: { minutes: 80, goals: 1, assists: 0 } }), item("d2e", "Midfielder", 130, { competition: "Challenger Pro League" }), item("ailleurs", "Attacker", 900, { otherCountry: "Maroc" }), item("jeune", "Attacker", 900, { otherYouth: "Portugal U21" })]);
-    expect(eleven.map((line) => line.players.length)).toEqual([1, 4, 3, 3]);
-    expect(eleven[3].players.map((row) => row.player.id)).toEqual(["buteur", "a1", "a2"]);
-    expect(eleven[2].players.map((row) => row.player.id)).not.toContain("d2e");
+  const item = (id, slot, minutes, extra = {}) => ({ player: { id }, competition: "Pro League", totals: { minutes }, form: { minutes, goals: 0, assists: 0, points: minutes }, place: { slot, role: slot, flank: 0.5 }, ...extra });
+  const base = ["GK", "LB", "CB", "CB", "RB", "CM", "CM", "AM", "LW", "RW", "ST"].map((slot, index) => item(`${slot}${index}`, slot, 100));
+  it("place chacun à son poste et ne retient jamais un joueur d'une autre sélection", () => {
+    const eleven = bestEleven([...base, item("buteur", "ST", 80, { form: { minutes: 80, goals: 1, assists: 0, points: 140 } }), item("d2e", "CM", 130, { competition: "Challenger Pro League" }), item("gauche", "CB", 300, { place: { slot: "CB", flank: 0.33 } }), item("droit", "CB", 400, { place: { slot: "CB", flank: 0.67 } }),
+      item("ailleurs", "LW", 900, { otherCountry: "Maroc" }), item("jeune", "RW", 900, { otherYouth: "Portugal U21" }), item("sans poste", "ST", 900, { place: null })]);
+    expect(eleven.map((line) => line.map((entry) => `${entry.slot} ${entry.item.player.id}`))).toEqual([["GK GK0"], ["LB LB1", "CB gauche", "CB droit", "RB RB4"], ["CM CM5", "CM CM6", "CM AM7"], ["LW LW8", "ST buteur", "RW RW9"]]);
   });
   it("n'affiche pas de onze incomplet", () => {
     expect(bestEleven(base.slice(1))).toBeNull();
