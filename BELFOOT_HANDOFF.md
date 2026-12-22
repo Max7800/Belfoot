@@ -4,9 +4,19 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Filtre des directs (#315) | Claude, 22/12 | `claude/direct-filtre-cpu` | `supabase/live_window_cpu_preflight.sql`, `tests/liveWindowCpuPreflight.test.js` | Brouillon, SQL non appliqué |
 | Pilote post-match, palier 2 (#316) | Claude, 22/12 | `claude/pilote-palier-2` | `lib/finalMatchQueue.js`, `supabase/final_match_pilot_open.sql`, `supabase/migrations/20261222110000_final_match_pilot_second_step.sql`, tests `finalMatch*` | Brouillon, migration non appliquée |
-| Qualifications européennes (#317) | Claude, 22/12 | `claude/qualifications-europeennes` | `supabase/migrations/20261222130000_complete_belgian_european_qualifiers.sql`, `tests/football/europeanQualifiersSql.test.js` | Brouillon, migration non appliquée |
+| Belges à l'étranger, qualifications (#319) | Claude, 22/12 | `claude/qualifications-belges-etranger` | `supabase/migrations/20261222140000_complete_belgians_abroad_european_qualifiers.sql`, `tests/helpers/finalProjectionDb.js`, tests `*Qualifiers*` | Brouillon, migration non appliquée |
+| Accueil mobile et titre de `/joueurs` | Claude, 22/12 | `claude/accueil-mobile` | `app/HomeClient.js`, `components/FootballDirectory.js`, `components/Footer.js`, `app/players/[id]/layout.js` | PR prête |
+
+## Suite du 22 décembre 2026, 13 h (Claude)
+
+Appliqué en production avec l'accord de Max :
+
+- **Filtre des directs (#315).** `belfoot-live-window` n'appelle plus Vercel sans match proche. Cadence inchangée : 3 minutes. Dernier appel inutile à 12 h 48, heure belge. Retour arrière : rejouer `supabase/live_cron_setup.sql`.
+- **Qualifications des clubs belges (#317).** Migration `20261222115430` : 185 lignes, identiques à celles testées. Cumuls publics contrôlés : Sikan 5 buts, Cvetković 5, Ambros 2, Pétrot, Biancone et Degreef 1, Goore 2, Volckaert 1, Florucz 2 et David 1 en C1. Lignes repérables par `ext.minutes_source`.
+- **Région (#318).** Les fonctions Vercel tournent à Dublin (`dub1`), dans la même région que Supabase, au lieu de Washington.
+
+En attente d'accord : #319 (40 feuilles de Belges à l'étranger) et #316 (pilote, à ouvrir le 26 décembre avant les matchs).
 
 ## Compte rendu du 22 décembre 2026 (Claude)
 

@@ -6,8 +6,8 @@ import { loadPublicDirectory } from "@/lib/publicDirectory";
 
 const PAGE_SIZE = 60;
 const DIRECTORIES = {
-  clubs: { title: "Clubs des joueurs suivis", path: "/clubs", collection: "clubs", detail: "/clubs", related: ["Joueurs suivis", "/joueurs"] },
-  players: { title: "Joueurs suivis", path: "/joueurs", collection: "players", detail: "/players", related: ["Clubs des joueurs suivis", "/clubs"] },
+  clubs: { title: "Clubs des joueurs suivis", path: "/clubs", collection: "clubs", detail: "/clubs", related: ["Tous les joueurs", "/joueurs"] },
+  players: { title: "Tous les joueurs", path: "/joueurs", collection: "players", detail: "/players", related: ["Clubs des joueurs suivis", "/clubs"] },
 };
 
 function directoryPath(path, page) {
