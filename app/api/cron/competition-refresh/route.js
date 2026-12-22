@@ -5,7 +5,7 @@ import { JOB_CATALOG } from "@/lib/jobCatalog";
 import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, refreshTargets, refreshPriority, liveResultsFirst, statsDeferralStreak } from "@/lib/competitionRefresh";
 import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
-import { drainFinalMatchQueue, finalMatchPilotEnabled, recordFinalMatchPilot } from "@/lib/finalMatchQueue";
+import { drainFinalMatchBatch, finalMatchBatch, finalMatchPilotEnabled, recordFinalMatchPilot } from "@/lib/finalMatchQueue";
 import { readAll } from "@/lib/readAll";
 import { confirmedCompletedSquadCycle, EUROPEAN_MAIN_SWEEP_INTERVAL_MS, europeanCorrectedClubs, europeanResultSnapshot, optimizeEuropeanDetails } from "@/modules/football/europeDetailScope";
 
@@ -439,7 +439,8 @@ export async function GET(request) {
     // avant les lots qui pourraient la priver durablement de temps. Aucun appel
     // en mode normal/dry-run, pas de nouveau cron, et activation explicite.
     const projectionStartedAt = Date.now();
-    const projection = detailsOnly ? await drainFinalMatchQueue(db, {
+    const projection = detailsOnly ? await drainFinalMatchBatch(db, {
+      batch: finalMatchBatch(settings?.data),
       enabled: finalMatchPilotEnabled(settings?.data),
       deadline: startedAt + DEDICATED_DETAIL_START_BEFORE_MS,
     }) : null;

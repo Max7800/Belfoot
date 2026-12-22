@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { drainFinalMatchQueue, finalMatchPilotEnabled, recordFinalMatchPilot } from "@/lib/finalMatchQueue";
+import { drainFinalMatchBatch, drainFinalMatchQueue, finalMatchBatch, finalMatchPilotEnabled, recordFinalMatchPilot } from "@/lib/finalMatchQueue";
 
 const NOW = Date.parse("2026-12-21T12:00:00Z");
 const until = new Date(NOW + 3600000).toISOString();
@@ -113,5 +113,47 @@ describe("bilan borné du pilote post-match", () => {
     for (let i = 0; i < 20; i++) settings = merge(settings, sample({ status: "error" }, NOW + i));
     expect(settings.football_match_details_last.projectionPilot.outcomes).toHaveLength(12);
     expect(finalMatchPilotEnabled(settings, NOW + 30)).toBe(false);
+  });
+});
+
+describe("recalcul permanent", () => {
+  const permanent = { football_final_match_queue_enabled: true, football_final_match_queue_pilot_until: "permanent" };
+  const after = (status, ago) => ({ ...permanent, football_match_details_last: { projectionPilot: { until: "permanent", status, remaining: 0, checkedAt: new Date(NOW - ago).toISOString() } } });
+  const queue = (...outcomes) => {
+    let step = 0;
+    return { rpc: vi.fn((name) => ({ abortSignal: async () => {
+      if (name === "queue_missed_final_match_floors") throw new Error("délai dépassé");
+      if (name === "reserve_final_match_season_pilot") return { data: outcomes[step] ? { status: "reserved", ticket: "t" + step, remaining: 200 - step } : { status: "empty" } };
+      return { data: outcomes[step++] };
+    } })) };
+  };
+  const options = () => ({ enabled: true, batch: 3, deadline: Date.now() + 40000 });
+  it("n'expire pas, survit à un échec et ne fait une pause que d'une heure", () => {
+    expect(finalMatchPilotEnabled(permanent, NOW)).toBe(true);
+    expect(finalMatchPilotEnabled({ ...permanent, football_final_match_queue_enabled: false }, NOW)).toBe(false);
+    for (const status of ["processed", "retry", "empty", "busy"]) expect(finalMatchPilotEnabled(after(status, 1000), NOW)).toBe(true);
+    for (const status of ["paused", "error"]) {
+      expect(finalMatchPilotEnabled(after(status, 1800000), NOW)).toBe(false);
+      expect(finalMatchPilotEnabled(after(status, 3600000), NOW)).toBe(true);
+    }
+    // Un arrêt de l'ancien pilote ne bloque pas le mode permanent.
+    expect(finalMatchPilotEnabled({ ...previous("error"), football_final_match_queue_pilot_until: "permanent" }, NOW)).toBe(true);
+    expect([finalMatchBatch(permanent), finalMatchBatch(active), finalMatchBatch({})]).toEqual([3, 1, 1]);
+  });
+  it("trois matchs au plus par passage, arrêt au premier échec, file vide sans effacer le bilan", async () => {
+    const ok = { status: "processed", changed: 10 };
+    expect(await drainFinalMatchBatch(queue(ok, ok, ok, ok), options())).toEqual({ status: "processed", changed: 30, matches: 3, remaining: 198 });
+    expect(await drainFinalMatchBatch(queue(ok), options())).toEqual({ status: "processed", changed: 10, matches: 1, remaining: 200 });
+    expect(await drainFinalMatchBatch(queue(ok, { status: "retry" }, ok), options())).toEqual({ status: "retry", changed: 10, matches: 1, remaining: 199 });
+    // File vide : vérification des oublis, dont l'échec ne change pas le bilan.
+    const idle = queue();
+    expect(await drainFinalMatchBatch(idle, options())).toEqual({ status: "empty" });
+    expect(idle.rpc.mock.calls.map(([name]) => name)).toEqual(["reserve_final_match_season_pilot", "queue_missed_final_match_floors"]);
+    expect(await drainFinalMatchBatch(queue(ok), { batch: 3 })).toBeNull();
+  });
+  it("s'arrête si le temps restant ne suffit plus", async () => {
+    const db = queue({ status: "processed", changed: 1 });
+    expect(await drainFinalMatchBatch(db, { enabled: true, batch: 3, deadline: Date.now() + 1000 })).toEqual({ status: "deferred" });
+    expect(db.rpc).not.toHaveBeenCalled();
   });
 });

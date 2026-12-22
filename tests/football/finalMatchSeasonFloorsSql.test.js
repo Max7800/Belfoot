@@ -297,3 +297,72 @@ it("reprise des matchs manqués : uniquement les cumuls publics en retard, un ma
   await db.query("insert into public.final_match_season_queue(match_id) values($1)",[ids[0]]);
   expect((await rows("select match_id from public.final_match_season_queue order by next_attempt_at desc limit 1"))[0].match_id).toBe(ids[0]);
 });
+
+it("mode permanent : priorité aux compétitions affichées, échecs isolés, crédit du jour, rattrapage des oublis",async()=>{
+  const sql=(file)=>readFile(new URL("../../supabase/"+file,import.meta.url),"utf8");
+  const reserve=async()=>(await rows("select public.reserve_final_match_season_pilot() as r"))[0].r;
+  const drain=async(ticket)=>(await rows("select public.drain_final_match_season_pilot($1) as r",[ticket]))[0].r;
+  const pilot=async()=>(await rows("select permanent,remaining_attempts as credit,failures,reservation from belfoot_projection.final_match_season_pilot"))[0];
+  const queue=async()=>(await rows("select match_id from public.final_match_season_queue order by next_attempt_at,queued_at,match_id")).map(r=>r.match_id);
+  await db.exec("begin; "+await sql("migrations/20261222132312_permanent_final_match_projection.sql")+" commit;");
+  expect((await pilot()).permanent).toBe(false);
+  await db.exec("delete from public.final_match_season_queue");
+  const open=await sql("final_match_permanent_open.sql");
+  await db.exec(open);
+  await expect(db.exec(open)).rejects.toThrow("déjà permanent");
+  expect(await pilot()).toMatchObject({permanent:true,credit:240,failures:0});
+  expect((await rows("select data->>'football_final_match_queue_pilot_until' as u from public.site_settings"))[0].u).toBe("permanent");
+  expect(await reserve()).toEqual({status:"empty"});
+
+  // Pro League affichée, coupe étrangère masquée : la première passe devant, même arrivée après.
+  await db.query("update matches set events_synced_at=events_synced_at+interval '1 minute' where id=$1",[foreignMatch]);
+  await db.query("update matches set events_synced_at=events_synced_at+interval '1 minute' where id=$1",[other]);
+  expect(await queue()).toEqual([other,foreignMatch]);
+
+  // Un match en erreur est mis de côté ; le suivant est traité et remet les échecs à zéro.
+  await db.exec("alter function public.refresh_final_match_season_floors(uuid) rename to refresh_reel; create function public.refresh_final_match_season_floors(target uuid) returns integer language plpgsql as $f$ begin if target='"+other+"' then raise exception 'panne'; end if; return public.refresh_reel(target); end $f$;");
+  expect(await drain((await reserve()).ticket)).toMatchObject({status:"retry",match_id:other});
+  expect(await pilot()).toMatchObject({credit:239,failures:1});
+  expect(await drain((await reserve()).ticket)).toMatchObject({status:"processed",match_id:foreignMatch});
+  expect(await pilot()).toMatchObject({credit:238,failures:0});
+  expect(await reserve()).toEqual({status:"empty"});
+
+  // Calcul expiré : le ticket n'est jamais rendu, le match quitte quand même la tête de file.
+  await db.exec("update public.final_match_season_queue set next_attempt_at=clock_timestamp()-interval '1 day',attempts=0");
+  expect((await reserve()).status).toBe("reserved");
+  expect(await reserve()).toEqual({status:"busy"});
+  await db.exec("update belfoot_projection.final_match_season_pilot set reserved_until=clock_timestamp()-interval '1 second'");
+  expect(await reserve()).toEqual({status:"empty"});
+  expect((await rows("select attempts,last_error from public.final_match_season_queue"))[0]).toEqual({attempts:1,last_error:"timeout"});
+  expect(await pilot()).toMatchObject({failures:1,reservation:null});
+
+  // Trois échecs d'affilée : pause. Un nouveau match reste pourtant en file.
+  await db.exec("update belfoot_projection.final_match_season_pilot set failures=2; update public.final_match_season_queue set next_attempt_at=clock_timestamp()-interval '1 day'");
+  expect(await drain((await reserve()).ticket)).toMatchObject({status:"retry"});
+  expect(await reserve()).toEqual({status:"paused"});
+  await db.query("update matches set events_synced_at=events_synced_at+interval '1 minute' where id=$1",[euroMatch]);
+  expect(await queue()).toContain(euroMatch);
+
+  // Le lendemain : crédit neuf, et un match récent jamais recalculé revient en file.
+  await db.exec("drop function public.refresh_final_match_season_floors(uuid); alter function public.refresh_reel(uuid) rename to refresh_final_match_season_floors; delete from public.final_match_season_queue;");
+  await db.query("update matches set kickoff=case when id in ($1,$2) then now()-interval '3 days' else now()-interval '30 days' end",[other,foreignMatch]);
+  await db.query("delete from public.final_player_season_floors where evidence_match_ids @> array[$1::uuid]",[other]);
+  await db.exec("update belfoot_projection.final_match_season_pilot set credited_on=credited_on-1");
+  expect(await reserve()).toEqual({status:"empty"});
+  expect(await pilot()).toMatchObject({credit:240,failures:0});
+  const missed=async()=>(await rows("select public.queue_missed_final_match_floors() as n"))[0].n;
+  expect(await missed()).toBe(1);
+  expect(await queue()).toEqual([other]);
+  const next=await reserve();
+  expect(next).toMatchObject({status:"reserved",remaining:239});
+  expect(await drain(next.ticket)).toMatchObject({status:"processed",match_id:other});
+  expect((await rows("select has_function_privilege('anon','public.queue_missed_final_match_floors()','execute') as a"))[0].a).toBe(false);
+  // Une seule vérification par jour.
+  await db.query("delete from public.final_player_season_floors where evidence_match_ids @> array[$1::uuid]",[other]);
+  expect(await missed()).toBe(0);
+  // Arrêt documenté : la file est conservée.
+  const stop=open.split("--   update")[1].split(";")[0].replace(/^-- */gm,"");
+  await db.exec("update"+stop);
+  expect(await reserve()).toEqual({status:"paused"});
+  expect(await pilot()).toMatchObject({permanent:false,credit:0});
+});

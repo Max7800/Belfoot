@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 const id = (n) => "f0000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const [club, other, league, cup, season, cupSeason, scorer, later, idle] = Array.from({ length: 9 }, (_, i) => id(i + 1));
-const migration = await readFile(new URL("../../supabase/migrations/20261222160000_belgian_league_since_scan.sql", import.meta.url), "utf8");
+const migration = await readFile(new URL("../../supabase/migrations/20261222131954_belgian_league_since_scan.sql", import.meta.url), "utf8");
 let db;
 let sequence = 100;
 const league_stats = async (player) => (await db.query("select ext->'league_stats' as l from players where id=$1", [player])).rows[0].l;
