@@ -91,4 +91,16 @@ describe("chiffres du balayage sur la fiche joueur", () => {
     expect(withLeagueStats([stat("hidden", { season: "2025", appearances: 30 })], player, { hidden: { id: "hidden", external_id: "88" } }).stats).toHaveLength(2);
     expect(withLeagueStats([stat("x", { season: "2026" })], player, { x: { id: "x", name: "Eredivisie" } }).stats).toHaveLength(1);
   });
+  it("ligne importée plus ancienne que le balayage : remise à jour, jamais additionnée (Tielemans, 22/12/2026)", () => {
+    const known = { hidden: { id: "hidden", external_id: "88" } };
+    const old = stat("hidden", { id: "old", season: "2026", club_id: "ajax", source: "apifootball", appearances: 5, minutes: 404, goals: 0, assists: 4 });
+    const [row, ...others] = withLeagueStats([old], player, known).stats;
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({ id: old.id, appearances: 9, lineups: 8, minutes: 700, goals: 2, assists: 4, rating: 7.1 });
+    // Autre club, ligne verrouillée, relevé moins récent ou deux lignes : rien ne bouge.
+    for (const rows of [
+      [{ ...old, club_id: "psv" }], [{ ...old, locked: true }], [{ ...old, source: "manual" }],
+      [{ ...old, appearances: 10 }], [old, { ...old, id: "double" }],
+    ]) expect(withLeagueStats(rows, player, known).stats).toBe(rows);
+  });
 });
