@@ -97,11 +97,14 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 **Page Espoirs complétée** (audit du 22 décembre, branche `claude/espoirs-complets`)
 
 - Constat : 98 joueurs affichés. Les listes U17 à U19 étaient ignorées, les fiches sans date de naissance exclues, et les minutes en réserve non comptées (A. Vanden Driessche : 0 au lieu de 810).
-- Règle : dès une minute en club ou en réserve cette saison, ou présence dans une sélection belge de jeunes. Les U21 du moment restent affichés à 22 ans. Sur les données du jour : 98 → 191, aucun joueur perdu, dont 69 dans une liste officielle actuelle.
+- Règle : 23 ans et moins, avec une minute en club ou en réserve cette saison, ou présence dans une sélection belge de jeunes. Sur les données du jour : 98 → 267, aucun joueur perdu, dont 72 dans une liste officielle actuelle.
+- Catégories (`lib/prospectViews.js`) : Pépites (18 et moins, 55), Espoirs (19 à 21, 125), À confirmer (22 et 23, 87), plus Déjà Diables (8) et À l'étranger (75). « À la une » : en forme sur 30 jours, temps de jeu, décisifs, pépites. Un international A d'un autre pays (A. Maamar, I. Baouf, K. Karetsas) reste dans la liste avec un badge, mais n'est pas mis en avant.
+- Sans date de naissance : l'âge maximum déduit de la sélection (« 18 ans ou moins »), jamais l'âge du fournisseur.
 - `lib/youthSelections.js` relie les listes RBFA et FIFA aux fiches : nom compatible, plus même club ou présence dans l'effectif de jeunes du fournisseur, une seule fiche possible, année de naissance plausible. En cas de doute, pas de lien. Les effectifs U17 et U19 d'API-Football sont anciens : affichés « Déjà repris en U19 », jamais comme sélection actuelle.
 - Dates de naissance officielles FIFA utilisées pour l'âge de 12 fiches, sans écriture en base. La réponse publique ne contient que l'âge.
 - `lib/clubFamily.js` : équipe première et réserve. `parent_club_id` n'est rempli que pour Club NXT.
-- Reste, avec accord de Max : écrire ces 12 dates sur les fiches ; fusionner les fiches en double (M. Seghers, A. Murenzi, A. De Ridder) ; créer les fiches des jeunes RBFA absents de la base.
+- Reste, avec accord de Max : écrire ces 12 dates sur les fiches ; fusionner les fiches en double (M. Seghers, A. Murenzi, A. De Ridder, M. Scarpinati, peut-être S. Touré) : le fournisseur donne deux identifiants au même joueur et mélange leurs totaux, le nombre de matchs impossible est masqué ; créer les fiches des jeunes RBFA absents de la base.
+- À corriger : D. Moreira (AC Milan) n'a aucun total de Serie A, seulement 267 minutes de Ligue Europa, alors que nos feuilles en comptent 896 en club. Son instantané indiquait « UEFA Nations League » comme championnat ; ce libellé n'est plus affiché.
 
 **Accueil : listes allégées**
 
