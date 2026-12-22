@@ -60,6 +60,17 @@ export function scanSeason(league, now = new Date()) {
 // Lien belge : nationalité belge (même parmi d'autres) ou naissance en Belgique.
 export const hasBelgianLink = (player) => hasBelgianNationality(player?.nationality) || /^(belgium|belgique)$/i.test(String(player?.birth_country || "").trim());
 
+// D. Moreira (AC Milan, international belge) : « Portugal, né au Portugal » pour le
+// fournisseur, « Portugal, Belgique » sur sa fiche. Écarté du relevé, il n'avait aucun
+// chiffre de Serie A (22/12/2026). Une lecture par page, aucun appel API.
+async function knownBelgianIds(db, providerKey, players) {
+  const ids = players.filter((player) => !hasBelgianLink(player)).map((player) => player.external_id);
+  if (!ids.length) return new Set();
+  const { data, error } = await db.from("players").select("external_id,nationality").eq("source", providerKey).eq("tracked", true).in("external_id", ids);
+  if (error) throw error;
+  return new Set((data || []).filter((row) => hasBelgianNationality(row.nationality)).map((row) => row.external_id));
+}
+
 const youthTeam = (name) => /\b(u\d{2}|ii|b|jong|reserves?|youth|academy)\b/i.test(String(name || ""));
 
 // Ce que le balayage d'un championnat peut écrire sur une fiche (28/10/2026 :
@@ -156,7 +167,8 @@ export async function scanBelgians(db, ctx = {}) {
       notes.push(`${target.name} (${target.id}) écarté : pays API « ${apiCountry} »`);
       leagueIndex++; page = 1;
     } else {
-      const belgians = players.filter(hasBelgianLink);
+      const known = await knownBelgianIds(db, "apifootball", players);
+      const belgians = players.filter((player) => hasBelgianLink(player) || known.has(player.external_id));
       const league = { ...target, name: players.find((player) => player.league?.name)?.league.name || target.name, logo: players.find((player) => player.league?.logo)?.league.logo || null };
       const result = await savePlayers(db, "apifootball", league, season, belgians, now);
       found += result.saved; created += result.created;

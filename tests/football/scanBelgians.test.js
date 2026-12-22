@@ -68,6 +68,23 @@ describe("balayage des championnats : écriture", () => {
     // Nouveau joueur d'une équipe réserve : rattaché à cette équipe (Jong Ajax).
     expect(byExternal["4"].club_id).toBe(clubs["195"].id);
   });
+  it("garde un Belge connu de la base même si le fournisseur ne lui donne qu'une autre nationalité", async () => {
+    // D. Moreira : « Portugal, né au Portugal » pour l'API ; « Portugal, Belgique » fixé dans l'admin.
+    const db = createFakeSupabase({
+      clubs: [{ id: "k-ajax", source: "apifootball", external_id: "194", name: "Ajax", team_type: "first_team", locked: false, ext: {} }],
+      players: [
+        { id: "p-2", source: "apifootball", external_id: "2", name: "Joueur 2", nationality: "Netherlands, Belgique", locked: false, tracked: true, ext: { editorial_nationality: true } },
+        { id: "p-6", source: "apifootball", external_id: "6", name: "Néerlandais suivi", nationality: "Netherlands", locked: false, tracked: true, ext: {} },
+      ],
+    });
+    registerProvider({ key: "apifootball", async fetchLeaguePlayersPage() { return { players: [player("2"), player("6"), player("7")], pages: 1 }; } });
+    const result = await scanBelgians(db, { leagues: [LEAGUES[1]], now: NOW, requestLimit: 50 });
+    expect(result.detail).toContain("1 Belge(s) mis à jour dont 0 nouveau(x)");
+    const rows = Object.fromEntries(db.rows("players").map((row) => [row.external_id, row]));
+    expect(Object.keys(rows).sort()).toEqual(["2", "6"]);
+    expect(rows["2"]).toMatchObject({ nationality: "Netherlands, Belgique", competition: "Eredivisie", ext: { league_stats: { league_id: "88", minutes: 700 } } });
+    expect(rows["6"].ext).toEqual({});
+  });
   it("lot borné : au plus 8 pages (ou le budget), reprise au checkpoint", async () => {
     const db = seed();
     const first = await scanBelgians(db, { leagues: LEAGUES, now: NOW, requestLimit: 2 });
