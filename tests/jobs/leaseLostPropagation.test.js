@@ -172,3 +172,13 @@ describe("syncLineups : perte de bail sur l'un des appels parallèles d'un match
     expect(db.rows("job_runs")[0].status).toBe("timeout");
   });
 });
+
+describe("heure limite de démarrage", () => {
+  it("contrôles trop longs : aucun appel, aucune trace, code reconnaissable par les crons", async () => {
+    const db = seed();
+    const error = await runJob("football.sync", { db, competitionId: C1, season: SEASON, requestLimit: 20, startBefore: T0 - 1 }).catch((failure) => failure);
+    expect(error).toMatchObject({ code: "JOB_TOO_LATE" });
+    expect(calls).toEqual([]);
+    expect(db.rows("job_runs")).toEqual([]);
+  });
+});

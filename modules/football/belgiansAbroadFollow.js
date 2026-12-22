@@ -34,6 +34,7 @@ export const FIXTURES_RETRY_HOURS = 2;
 export const DETAIL_MATCHES_PER_RUN = 2;
 export const DETAIL_BACKLOG_PER_RUN = 4;
 const DETAIL_BACKLOG_MARGIN_MS = 12000;
+const DETAIL_GRACE_MS = 6000;
 // Budget des passages ordinaires : les historiques ne profitent pas du surplus
 // accordé aux feuilles en attente.
 const HISTORY_CALLS_CEILING = 12;
@@ -329,7 +330,10 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     const errors = [];
     for (const sync of [syncLineups, syncEvents]) {
       try {
-        await sync(db, competition, matchCtx);
+        // Près de l'échéance, ne pas attendre le fournisseur 20 s : la fonction est
+        // coupée 12 s après elle. La feuille sera reprise.
+        const left = deadline === Infinity ? 20000 : Math.min(20000, deadline + DETAIL_GRACE_MS - Date.now());
+        await sync(db, competition, { ...matchCtx, providerTimeoutMs: Math.max(3000, left), providerAttempts: 1 });
       } catch (error) {
         if (isLeaseLost(error)) throw error;
         errors.push(String(error?.message || error).slice(0, 130));

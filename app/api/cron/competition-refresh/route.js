@@ -47,6 +47,13 @@ const ABROAD_START_BEFORE_MS = 32000;
 const ABROAD_DEADLINE_MS = 48000;
 // Programme 1, quatre feuilles 16, balayage 3. Atteint seulement si des feuilles attendent.
 const ABROAD_CALLS = 20;
+// Démarrage réel au plus tard, contrôles compris : au-delà, la tâche est rendue
+// au passage suivant plutôt que coupée à 60 s (résultats et statistiques : 14 s
+// dans 95 % des cas ; entraîneurs : 7 s).
+const JOB_START_LIMIT_MS = 40000;
+const ABROAD_START_LIMIT_MS = 36000;
+const COACH_START_LIMIT_MS = 46000;
+const tooLate = (error) => error?.code === "JOB_TOO_LATE";
 
 function safeDetailError(error) {
   let text = String(error?.message || error || "Erreur inconnue");
@@ -269,9 +276,10 @@ export async function GET(request) {
       if (candidate) {
         let outcome;
         try {
-          const result = await runJob("football.campaign-rollover", { db, competitionId: candidate.id, requestLimit: ROLLOVER_CALLS, apifootballKey: process.env.APIFOOTBALL_KEY });
+          const result = await runJob("football.campaign-rollover", { db, competitionId: candidate.id, requestLimit: ROLLOVER_CALLS, startBefore: startedAt + JOB_START_LIMIT_MS, apifootballKey: process.env.APIFOOTBALL_KEY });
           outcome = { ok: true, status: result?.meta?.status || null, label: result?.meta?.label || null, detail: String(result?.detail || "").slice(0, 300) };
         } catch (error) {
+          if (tooLate(error)) return; // pas une tentative : aucun délai de 24 h
           outcome = { ok: false, error: String(error?.message || error).slice(0, 300) };
         }
         // Tentative mémorisée même en échec : pas de nouvel essai avant 24 h
@@ -338,6 +346,7 @@ export async function GET(request) {
           clubBatchSize: competition.competition_scope === "international" ? 1 : statsClubBatch, requestLimit: statsPerCall,
           optimizeEuropeanSquads: optimizeSquads, incrementalEuropeanMain: incrementalMain, europeChangedClubIds: changedClubIds, europeBaselineAt,
           resumeState: { competitionIndex: 0, clubIndex: startClubIndex },
+          startBefore: startedAt + JOB_START_LIMIT_MS,
           apifootballKey: process.env.APIFOOTBALL_KEY,
         });
         statsUsed += statsPerCall;
@@ -368,6 +377,7 @@ export async function GET(request) {
         results.push({ pass: "stats", competition: competition.name, ok: true, complete, progress: result?.progress || null });
         await persistState();
       } catch (error) {
+        if (tooLate(error)) break; // comptées comme repoussées, prioritaires ensuite
         results.push({ pass: "stats", competition: competition.name, ok: false, error: String(error?.message || error).slice(0, 300) });
       }
     }
@@ -378,10 +388,10 @@ export async function GET(request) {
     const runAbroad = async () => {
       if (Date.now() - startedAt <= ABROAD_START_BEFORE_MS) {
         try {
-          const result = await runJob("football.abroad-follow", { db, globalScope: true, requestLimit: ABROAD_CALLS, deadline: startedAt + ABROAD_DEADLINE_MS, apifootballKey: process.env.APIFOOTBALL_KEY });
+          const result = await runJob("football.abroad-follow", { db, globalScope: true, requestLimit: ABROAD_CALLS, deadline: startedAt + ABROAD_DEADLINE_MS, startBefore: startedAt + ABROAD_START_LIMIT_MS, apifootballKey: process.env.APIFOOTBALL_KEY });
           abroad = { ok: true, detail: String(result?.detail || "").slice(0, 300) };
         } catch (error) {
-          abroad = { ok: false, error: String(error?.message || error).slice(0, 300) };
+          abroad = tooLate(error) ? { ok: false, skipped: "temps du passage épuisé" } : { ok: false, error: String(error?.message || error).slice(0, 300) };
         }
       } else abroad = { ok: false, skipped: "temps du passage épuisé" };
       await updateSiteSettings(db, { football_abroad_follow_last: { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, ...abroad } });
@@ -407,12 +417,13 @@ export async function GET(request) {
       if (used + perSyncCalls > reservedCalls) break;
       if (outOfTime()) { timeLimited = pickedResults.length - results.filter((r) => r.pass === "results").length; break; }
       try {
-        const result = await runJob("football.sync", { db, competitionId: competition.id, season: seasonOf[competition.id].label, requestLimit: perSyncCalls, apifootballKey: process.env.APIFOOTBALL_KEY, thesportsdbKey: process.env.THESPORTSDB_KEY });
+        const result = await runJob("football.sync", { db, competitionId: competition.id, season: seasonOf[competition.id].label, requestLimit: perSyncCalls, startBefore: startedAt + JOB_START_LIMIT_MS, apifootballKey: process.env.APIFOOTBALL_KEY, thesportsdbKey: process.env.THESPORTSDB_KEY });
         used += perSyncCalls;
         refreshState[competition.id] = now.toISOString();
         results.push({ pass: "results", competition: competition.name, season: seasonOf[competition.id].label, windowActive, awaitingDraw, ok: true, result });
         await persistState();
       } catch (error) {
+        if (tooLate(error)) { timeLimited = pickedResults.length - results.filter((r) => r.pass === "results").length; break; }
         results.push({ pass: "results", competition: competition.name, windowActive, awaitingDraw, ok: false, error: String(error?.message || error).slice(0, 300) });
       }
     }
@@ -535,6 +546,7 @@ export async function GET(request) {
         const result = await runJob("football.coaches", {
           db, ...ctx, clubBatchSize: COACH_CLUB_BATCH, requestLimit: COACH_CLUB_BATCH + 1,
           resumeState: { competitionIndex: 0, clubIndex: Number(state.clubIndex) || 0 },
+          startBefore: startedAt + COACH_START_LIMIT_MS,
           apifootballKey: process.env.APIFOOTBALL_KEY,
         });
         const complete = typeof result !== "object" || result.complete !== false;
@@ -543,8 +555,9 @@ export async function GET(request) {
           : { checkedAt: state.checkedAt || null, clubIndex: Number(result.progress?.current) || 0 };
         coaches = { competition: competition?.name, ok: true, complete, detail: String(result?.detail || result || "").slice(0, 300) };
       } catch (error) {
-        // Préserver le dernier lot terminé ; attendre 24 h avant de réessayer.
-        coachState[coachCandidate] = { checkedAt: state.checkedAt || null, clubIndex: Number(state.clubIndex) || 0, failedAt: now.toISOString(), error: String(error?.message || error).slice(0, 200) };
+        // Préserver le dernier lot terminé ; attendre 24 h avant de réessayer,
+        // sauf si la tâche n'a même pas démarré.
+        if (!tooLate(error)) coachState[coachCandidate] = { checkedAt: state.checkedAt || null, clubIndex: Number(state.clubIndex) || 0, failedAt: now.toISOString(), error: String(error?.message || error).slice(0, 200) };
         coaches = { competition: competition?.name, ok: false, error: String(error?.message || error).slice(0, 300) };
       }
       await persistState();

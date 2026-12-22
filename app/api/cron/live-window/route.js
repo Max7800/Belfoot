@@ -123,6 +123,8 @@ export async function GET(request) {
           lineupMatchIds: group.lineupMatchIds,
           lineupsOnlyTick: group.lineupsOnlyTick,
           deadline: now.getTime() + 40000,
+          // Contrôles trop lents : rendu au passage suivant, 3 minutes plus tard.
+          startBefore: now.getTime() + 45000,
           apifootballKey: process.env.APIFOOTBALL_KEY,
           thesportsdbKey: process.env.THESPORTSDB_KEY,
         });
