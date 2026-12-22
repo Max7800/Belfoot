@@ -243,3 +243,29 @@ it("pilote fermé par défaut, quatre réservations maximum, ticket privé et no
   expect((await rows("select remaining_attempts from belfoot_projection.final_match_season_pilot"))[0]).toEqual({remaining_attempts:0});
   expect(await rows("select match_id from public.final_match_season_queue")).toEqual([{match_id:other}]);
 });
+
+it("palier 2 : fermé par la migration, 72 tentatives et 72 h au plus, ouverture sans doublon",async()=>{
+  const sql=(file)=>readFile(new URL("../../supabase/"+file,import.meta.url),"utf8");
+  const pilot=async()=>(await rows("select remaining_attempts,extract(epoch from expires_at-starts_at)/3600 as hours,reservation from belfoot_projection.final_match_season_pilot"))[0];
+  await db.exec("delete from public.final_match_season_queue; insert into public.final_match_season_queue(match_id) values('"+other+"'); update belfoot_projection.final_match_season_pilot set remaining_attempts=0,reservation=null,reserved_until=null; create table public.site_settings(id integer primary key,data jsonb);");
+  await db.exec("begin; "+await sql("migrations/20261222110000_final_match_pilot_second_step.sql")+" commit;");
+  expect((await pilot()).remaining_attempts).toBe(0);
+  expect((await rows("select public.reserve_final_match_season_pilot() as r"))[0].r).toEqual({status:"paused"});
+  await expect(db.exec("update belfoot_projection.final_match_season_pilot set remaining_attempts=73")).rejects.toThrow();
+  await expect(db.exec("update belfoot_projection.final_match_season_pilot set expires_at=starts_at+interval '73 hours'")).rejects.toThrow();
+  const open=await sql("final_match_pilot_open.sql");
+  // Sans réglages du site, le pilote reste fermé.
+  await expect(db.exec(open)).rejects.toThrow("Réglages du site introuvables");
+  expect((await pilot()).remaining_attempts).toBe(0);
+  await db.exec("insert into public.site_settings values(1,'{\"_rev\":7,\"autre\":true}')");
+  await db.exec(open);
+  expect(await pilot()).toMatchObject({remaining_attempts:72,reservation:null});
+  expect(Number((await pilot()).hours)).toBe(72);
+  const [{data,aligned}]=await rows("select s.data,(s.data->>'football_final_match_queue_pilot_until')::timestamptz=p.expires_at as aligned from public.site_settings s,belfoot_projection.final_match_season_pilot p");
+  expect(data).toMatchObject({_rev:8,autre:true,football_final_match_queue_enabled:true}); expect(aligned).toBe(true);
+  await expect(db.exec(open)).rejects.toThrow("encore ouvert");
+  const ticket=(await rows("select public.reserve_final_match_season_pilot() as r"))[0].r;
+  expect(ticket).toMatchObject({status:"reserved",remaining:71});
+  expect((await rows("select public.drain_final_match_season_pilot($1) as r",[ticket.ticket]))[0].r).toMatchObject({status:"processed",match_id:other});
+  expect(await rows("select * from public.final_match_season_queue")).toEqual([]);
+});
