@@ -326,6 +326,19 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     notes.push(`balayage : ${result.detail}`);
   }
 
+  // Matchs joués depuis le dernier relevé de chaque joueur : un seul calcul SQL,
+  // aucun appel API. Un échec n'annule jamais les imports du passage.
+  if (Date.now() < deadline) {
+    try {
+      const { data, error } = await db.rpc("refresh_belgian_league_since_scan");
+      if (error) throw error;
+      if (data > 0) notes.push(`${data} bilan(s) complété(s) depuis le relevé`);
+    } catch (error) {
+      if (isLeaseLost(error)) throw error;
+      notes.push("bilans depuis le relevé non recalculés");
+    }
+  }
+
   // 4. Nouveaux Belges du balayage complétés tout seuls (30/10/2026) : parcours en
   // club, puis saisons passées, un joueur par passage et seulement avec les appels
   // restants du passage (le programme et les feuilles de match passent d'abord).
