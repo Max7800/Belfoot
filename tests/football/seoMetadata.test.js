@@ -7,7 +7,7 @@ import CompetitionBannerPreload from "@/components/football/CompetitionBannerPre
 import StructuredData from "@/components/StructuredData";
 import siteConfig from "@/config/site";
 import { absoluteUrl, siteOrigin } from "@/lib/siteUrl";
-import { clubMetadata, competitionMetadata, matchMetadata, playerMetadata } from "@/lib/pageMetadata";
+import { clubMetadata, competitionMetadata, competitionTransfersMetadata, forumCategoryMetadata, matchMetadata, playerMetadata, topicMetadata } from "@/lib/pageMetadata";
 import { loadClubMetadata, loadCompetitionIdentity, loadCompetitionMetadata, loadMatchMetadata, loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
 import { sectionMetadata } from "@/lib/seo";
 import { newsSeo } from "@/lib/newsSeo";
@@ -74,10 +74,27 @@ describe("métadonnées des pages", () => {
     expect(matchMetadata({ id: "m1", status: "finished", home_score: 2, away_score: 1, kickoff: "2026-10-25T18:00:00Z" }, home, away, { name: "Pro League" })).toMatchObject({ title: "Gent 2-1 Club Brugge", description: "Pro League · 25 octobre 2026 · Score final 2-1" });
     expect(matchMetadata({ id: "m2", status: "scheduled", home_score: null, away_score: null, kickoff: "2026-10-30T19:00:00Z" }, home, away, null)).toMatchObject({ title: "Gent – Club Brugge", description: "30 octobre 2026" });
   });
-  it("section (layout couvrant des sous-pages) : modèle de titre transmis, pas d'adresse canonique", () => {
+  it("section : modèle de titre transmis, adresse canonique seulement si un chemin est donné", () => {
     const meta = sectionMetadata({ title: "Diables Rouges", description: "x" });
     expect(meta.title).toEqual({ default: "Diables Rouges", template: "%s · Belfoot" });
     expect(meta.alternates).toBeUndefined();
+    expect(sectionMetadata({ title: "Matchs", path: "/matchs" }).alternates.canonical).toBe(absoluteUrl("/matchs"));
+  });
+  it("sous-pages : adresse propre ; contenu absent ou compétition masquée : jamais indexés", () => {
+    const pro = competitionTransfersMetadata({ id: "c1", name: "Pro League", slug: "jupiler-pro-league", public_visible: true });
+    expect(pro.title).toEqual({ absolute: "Transferts · Pro League · Belfoot" });
+    expect(pro.alternates.canonical).toMatch(/\/competitions\/jupiler-pro-league\/transferts$/);
+    expect(pro.robots).toBeUndefined();
+    const noindex = { index: false, follow: false };
+    expect(competitionTransfersMetadata({ id: "c2", name: "Eredivisie", public_visible: false }).robots).toEqual(noindex);
+    expect(competitionTransfersMetadata(null).robots).toEqual(noindex);
+    for (const missing of [topicMetadata(null), forumCategoryMetadata(null)]) {
+      expect(missing.robots).toEqual(noindex);
+      expect(missing.alternates).toBeUndefined();
+    }
+    const category = forumCategoryMetadata({ name: "La Tribune", slug: "la-tribune", description: "Premier.\n\nSecond." });
+    expect(category).toMatchObject({ title: "La Tribune — Le Noyau", description: "Premier." });
+    expect(category.alternates.canonical).toBe(absoluteUrl("/forum/c/la-tribune"));
   });
 });
 
@@ -121,12 +138,24 @@ describe("lecture des métadonnées (tolérante)", () => {
 });
 
 describe("branchement des layouts", () => {
+  it("une sous-page ne reprend jamais l'adresse canonique de sa section", () => {
+    const offenders = [];
+    for (const layout of files("app").filter((file) => file.endsWith("/layout.js") && file !== "app/layout.js" && /path: "\//.test(read(file)))) {
+      const section = path.dirname(layout);
+      for (const page of files(section).filter((file) => file.endsWith("/page.js") && path.dirname(file) !== section)) {
+        let own = /export (const metadata|async function generateMetadata|function generateMetadata)/.test(read(page));
+        for (let dir = path.dirname(page); dir !== section; dir = path.dirname(dir)) own ||= fs.existsSync(path.join(dir, "layout.js")) && /etadata/.test(read(path.join(dir, "layout.js")));
+        if (!own) offenders.push(page);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
   it("pages à contenu : métadonnées lues côté serveur", () => {
     for (const [file, loader] of [["app/players/[id]/layout.js", "loadPlayerMetadata"], ["app/clubs/[id]/layout.js", "loadClubMetadata"], ["app/competitions/[slug]/layout.js", "loadCompetitionMetadata"], ["app/matchs/[id]/layout.js", "loadMatchMetadata"]]) {
       expect(read(file), file).toContain(`return ${loader}(publicServerClient(),`);
     }
   });
-  it("sections : sectionMetadata (sans canonique) ; pages légales sans « · Belfoot » en double", () => {
+  it("sections : sectionMetadata ; pages légales sans « · Belfoot » en double", () => {
     for (const dir of ["competitions", "diables-rouges", "belges-a-l-etranger", "classement", "direct", "onze", "forum", "matchs"]) {
       expect(read(`app/${dir}/layout.js`), dir).toContain("export const metadata = sectionMetadata({");
     }
