@@ -21,7 +21,7 @@ const ELEVEN_MODES = [
   { key: "season", label: "Toute la saison", text: "Ceux qui ont joué le plus de minutes à chaque poste." },
 ];
 const MAIN_LEAGUES = ["Pro League", "Challenger Pro League"];
-const EMPTY = { prospects: [], matches: [], clubs: {}, teams: [], unlisted: [] };
+const EMPTY = { prospects: [], matches: [], clubs: {}, teams: [], unlisted: [], latest: [] };
 const field = "w-full min-w-0 truncate rounded-lg border border-white/15 bg-[#071527] px-2.5 py-2.5 text-sm text-white min-h-11";
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400";
 
@@ -147,12 +147,32 @@ function Figure({ value, label }) {
   return <span className="whitespace-nowrap text-xs text-slate-400"><b className="text-sm font-black tabular-nums text-white">{value}</b> {label}</span>;
 }
 
+// Les derniers buts et passes, limités aux joueurs du championnat choisi.
+function LatestDecisive({ data, items }) {
+  const [all, setAll] = useState(false);
+  const players = new Map(items.filter((item) => !item.otherCountry).map((item) => [item.player.id, item]));
+  const rows = (data.latest || []).filter((row) => players.has(row.playerId));
+  if (!rows.length) return null;
+  return <section aria-labelledby="derniers-buts" className="min-w-0 text-fg">
+    <h2 id="derniers-buts" className="text-xl font-black tracking-tight">Derniers buts et passes</h2>
+    <ul className="mt-3 divide-y divide-line/15 border-y border-line/15">{rows.slice(0, all ? 30 : 5).map((row) => {
+      const { player } = players.get(row.playerId);
+      return <li key={`${row.playerId}${row.matchId}`} className="flex items-center gap-3 py-2.5">
+        <Portrait player={player} className="h-11 w-11 rounded-full text-xs" />
+        <span className="min-w-0 flex-1"><Link href={`/players/${player.id}`} prefetch={false} className={`block truncate font-bold ${focus}`}>{player.name}</Link><Link href={`/matchs/${row.matchId}`} prefetch={false} className={`block truncate text-[13px] text-muted underline decoration-line/30 underline-offset-4 sm:text-sm ${focus}`}>{row.home} {row.score} {row.away}</Link></span>
+        <span className="shrink-0 text-right"><b className="block text-sm">{decisive(row)}</b><span className="block text-xs text-muted">{new Date(row.kickoff).toLocaleDateString("fr-BE", { timeZone: "Europe/Brussels", weekday: "short", day: "numeric", month: "short" })}</span></span>
+      </li>;
+    })}</ul>
+    {rows.length > 5 && !all && <button type="button" onClick={() => setAll(true)} className={`mt-2 min-h-11 text-sm font-bold underline underline-offset-4 ${focus}`}>Voir les {Math.min(rows.length, 30)} derniers</button>}
+  </section>;
+}
+
 function NextMatches({ data, items }) {
   const clubIds = new Set(items.map((item) => item.club.id).filter(Boolean));
   const matches = data.matches.filter((match) => clubIds.has(match.home_club_id) || clubIds.has(match.away_club_id)).slice(0, 4);
   if (!matches.length) return null;
   const names = (match) => items.filter((item) => item.club.id && [match.home_club_id, match.away_club_id].includes(item.club.id)).slice(0, 3).map((item) => shortName(item.player.name));
-  return <section aria-labelledby="prochains" className="text-fg"><h2 id="prochains" className="text-xl font-black tracking-tight">Leurs prochains matchs</h2><ul className="mt-3 divide-y divide-line/15 border-y border-line/15">{matches.map((match) => <li key={match.id}><Link href={`/matchs/${match.id}`} prefetch={false} className={`grid gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[13rem_1fr_auto] ${focus}`}><span className="text-sm text-muted">{new Date(match.kickoff).toLocaleString("fr-BE", { timeZone: "Europe/Brussels", weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span><b>{data.clubs[match.home_club_id]?.name || "Club"} – {data.clubs[match.away_club_id]?.name || "Club"}</b><span className="text-sm text-muted">avec {names(match).join(", ")}</span></Link></li>)}</ul></section>;
+  return <section aria-labelledby="prochains" className="min-w-0 text-fg"><h2 id="prochains" className="text-xl font-black tracking-tight">Leurs prochains matchs</h2><ul className="mt-3 divide-y divide-line/15 border-y border-line/15">{matches.map((match) => <li key={match.id}><Link href={`/matchs/${match.id}`} prefetch={false} className={`grid gap-y-0.5 py-3 ${focus}`}><span className="text-sm text-muted">{new Date(match.kickoff).toLocaleString("fr-BE", { timeZone: "Europe/Brussels", weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span><b>{data.clubs[match.home_club_id]?.name || "Club"} – {data.clubs[match.away_club_id]?.name || "Club"}</b><span className="text-sm text-muted">avec {names(match).join(", ")}</span></Link></li>)}</ul></section>;
 }
 
 function Unlisted({ people, teams }) {
@@ -242,7 +262,7 @@ export default function ProspectsExplorer({ initial = null, children = null }) {
     {!data.loading && data.error && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-fg">{data.error}</p>}
     {data.prospects.length > 0 && <>
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.15fr_1fr]"><Eleven items={items} scope={scope} mode={mode} onMode={(value) => change({ mode: value, limit })} /><Spotlight items={items} scope={scope} ranking={ranking} onRanking={(value) => change({ ranking: value, limit })} /></div>
-      <NextMatches data={data} items={items} />
+      <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-2"><LatestDecisive data={data} items={items} /><NextMatches data={data} items={items} /></div>
       <section aria-labelledby="joueurs">
         <h2 id="joueurs" className="text-3xl font-black tracking-tight text-fg">Tous les joueurs{scope !== "all" && <span className="block text-lg font-bold tracking-normal text-muted first-letter:uppercase">{scopeName(scope)}</span>}</h2>
         <Choices label="Âge et sélection" options={views} value={view} onChange={(value) => change({ view: value })} className="mt-4 flex flex-wrap gap-2" />

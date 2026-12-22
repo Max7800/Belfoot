@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadBelgianProspects, selectProspects, upcomingMatches } from "@/lib/belgianProspects";
+import { latestDecisive, loadBelgianProspects, selectProspects, upcomingMatches } from "@/lib/belgianProspects";
 import { ageGroup, bestEleven, highlights, inScope, inView } from "@/lib/prospectViews";
 import { withFirstName } from "@/lib/officialNames";
 import { sameClubFamily } from "@/lib/clubFamily";
@@ -193,6 +193,7 @@ describe("résultat partagé de la page Espoirs", () => {
         totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
       }],
       teams: [{ id: "t", level: "u18" }],
+      latest: [],
       unlisted: [{ name: "Jeune Exemple", club: "Club belge", level: "u17" }],
       matches: [{ id: "m", home_club_id: "local", away_club_id: "away", kickoff: "2026-12-26T19:00:00Z" }],
       clubs: { local: { id: "local", name: "Club belge" }, away: { id: "away", name: "Club étranger" } },
@@ -287,6 +288,12 @@ describe("onze de la relève et joueurs sans fiche", () => {
 });
 
 describe("affichage", () => {
+  it("liste les derniers buts et passes, matchs terminés seulement, du plus récent au plus ancien", () => {
+    const row = (matchId, kickoff, goals, assists) => ({ matchId, kickoff, goals, assists });
+    const people = [{ player: { id: "a" }, latest: [row("m1", "2026-12-05", 1, 0), row("direct", "2026-12-07", 2, 0)] }, { player: { id: "b" }, latest: [row("m2", "2026-12-06", 0, 1)] }];
+    const match = (id, status) => ({ id, status, home_club_id: "local", away_club_id: "away", home_score: 2, away_score: 1 });
+    expect(latestDecisive(people, [match("m1", "finished"), match("m2", "finished"), match("direct", "live")], clubs).map((item) => [item.playerId, item.home, item.score, item.away])).toEqual([["b", "Club belge", "2-1", "Club étranger"], ["a", "Club belge", "2-1", "Club étranger"]]);
+  });
   it("complète le prénom sans jamais changer de personne", () => {
     expect(withFirstName("K. Exemple", ["K. Exemple", "Kevin Exemple", "Kevin Exemple"])).toBe("Kevin Exemple");
     expect(withFirstName("M. Exemple-Fictif", ["Mathias Exemple"])).toBe("Mathias Exemple-Fictif");
