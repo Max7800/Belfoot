@@ -45,10 +45,15 @@ describe("statistiques des saisons récentes seulement", () => {
       }
     }
   });
-  it("accueil : saison en cours, lue en même temps que les matchs ; page Belges : en cours et précédente", () => {
-    const home = fs.readFileSync("app/HomeClient.js", "utf8");
-    expect(home).toContain("{ sinceSeason: currentSeasonStart() }");
-    expect(home).toContain("const [statsResult, ...carouselMatchResults] = await Promise.all([statsPromise,");
-    expect(fs.readFileSync("lib/abroadForm.js", "utf8")).toContain("{ sinceSeason: currentSeasonStart() - 1, includeCupSheets: true }");
+  it("calcul partagé : relit après un délai dépassé, sans se rabattre sur les anciens cumuls", async () => {
+    let calls = 0;
+    const q = { select: () => q, in: () => q, gte: () => q, order: () => q, range: async () => ({ data: null, error: { code: "57014" } }) };
+    const db = { from(name) { calls++; expect(name).toBe("public_reconciled_player_season_stats"); return q; } };
+    await expect(loadPlayerStatsForPlayers(db, ["p1"], { includeCupSheets: true, strict: true })).rejects.toMatchObject({ code: "57014" });
+    expect(calls).toBe(3);
+  });
+  it("accueil : saison en cours ; page Belges : en cours et précédente", () => {
+    expect(fs.readFileSync("lib/homeBelgians.js", "utf8")).toContain("{ sinceSeason: currentSeasonStart(), strict: true }");
+    expect(fs.readFileSync("lib/abroadForm.js", "utf8")).toContain("{ sinceSeason: currentSeasonStart() - 1, includeCupSheets: true, strict }");
   });
 });

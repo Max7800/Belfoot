@@ -88,9 +88,9 @@ describe("saison en cours seulement (import des 5 saisons passées, 29/10/2026)"
   });
   it("accueil : même calcul, chiffres du balayage lus", async () => {
     const fs = await import("node:fs");
-    const home = fs.readFileSync("app/HomeClient.js", "utf8");
+    const home = fs.readFileSync("lib/homeBelgians.js", "utf8");
     expect(home).toContain("seasonTotals(rows, player.league_stats, now, { clubId: player.club_id, competitions: competitionsById })");
-    expect(home).toContain("readFollowedPlayers(supabase)");
+    expect(home).toContain("readFollowedPlayers(db)");
     expect(fs.readFileSync("lib/footballOverviewReads.js", "utf8")).toContain("league_stats:ext->league_stats");
   });
 });
