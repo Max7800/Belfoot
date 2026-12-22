@@ -136,7 +136,7 @@ export function HomeFeed({ entries, settings = editorialSettings(), showNews, er
   const feed = homeFeedSelection(entries, settings, showNews);
   if (!feed.length && (showNews || !error)) return null;
   return <HomeNewsFeed error={error}>
-    {feed.map((item) => <li key={item.id} className="border-t border-line/10 first:border-t-0 lg:[&:nth-child(2)]:border-t-0">
+    {feed.map((item) => <li key={item.id} className="border-t border-line/10 first:border-t-0 max-sm:[&:nth-child(n+5)]:hidden lg:[&:nth-child(2)]:border-t-0">
       <Link href={articlePath(item.slug)} prefetch={false}
         className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-2 px-3 sm:px-4 py-2.5 text-sm leading-snug transition hover:bg-surface2 hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
         <PublicationTime item={item} className="col-start-1 row-start-1 whitespace-nowrap text-[11px] tabular-nums text-muted" />
