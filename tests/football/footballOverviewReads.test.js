@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { readFollowedPlayers, readOverviewCompetitions, readOverviewSeasons } from "@/lib/footballOverviewReads";
+import { readFollowedPlayers, readCompetitionSeasons, readHomeCompetitions, readOverviewCompetitions } from "@/lib/footballOverviewReads";
 import { matchesAbroadAge } from "@/lib/abroadAgeFilter";
+import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 describe("lectures partagées de l'accueil", () => {
   it("fournit la date de naissance nécessaire aux filtres jeunes", async () => {
@@ -30,13 +31,20 @@ describe("lectures partagées de l'accueil", () => {
   });
 });
 
-it("charge aussi les saisons publiées situées après les 1000 premières lignes", async () => {
-  const seasons = Array.from({ length: 1000 }, (_, i) => ({ id: String(i).padStart(4, "0"), competition_id: "autre" }));
-  seasons.push({ id: "1000", competition_id: "mondial", label: "2026-2027", public_active: true, import_status: "active" });
-  const db = { from: vi.fn(() => ({ select() { return this; }, order() { return this; }, range(from, to) { return Promise.resolve({ data: seasons.slice(from, to + 1), error: null }); } })) };
-  const result = await readOverviewSeasons(db);
-  expect(result.error).toBeNull();
-  expect(result.data).toHaveLength(1001);
-  expect(result.data.find((season) => season.competition_id === "mondial")?.public_active).toBe(true);
-  expect(db.from).toHaveBeenCalledTimes(2);
+it("accueil : compétitions publiques et choisies dans l'admin, rien d'autre", async () => {
+  const chosen = "00000000-0000-4000-8000-000000000001";
+  const db = createFakeSupabase({ competitions: [{ id: "a", public_visible: true }, { id: "b", public_visible: null }, { id: "c", public_visible: false }, { id: chosen, public_visible: false }] });
+  expect((await readHomeCompetitions(db)).data.map(({ id }) => id)).toEqual(["a", "b"]);
+  // Lue plusieurs fois par l'accueil, envoyée une seule.
+  expect(readHomeCompetitions(db)).toBeInstanceOf(Promise);
+  // « followed-belgians » est un bloc de l'accueil, pas une compétition.
+  expect((await readHomeCompetitions(db, [chosen, "followed-belgians"])).data.map(({ id }) => id)).toEqual(["a", "b", chosen]);
+});
+
+it("accueil : saisons des compétitions affichées, même au-delà de 1 000 lignes", async () => {
+  const seasons = Array.from({ length: 1200 }, (_, index) => ({ id: String(index).padStart(4, "0"), competition_id: index % 12 ? "a" : "z", label: "2026-2027" }));
+  const { data, error } = await readCompetitionSeasons(createFakeSupabase({ seasons }), ["a"]);
+  expect(error).toBeNull();
+  expect(data).toHaveLength(1100);
+  expect(await readCompetitionSeasons(null, [])).toEqual({ data: [], error: null });
 });
