@@ -4,6 +4,7 @@ import { getCollection } from "@/config/collections";
 import { getAdmin } from "@/lib/supabaseAdmin";
 import { sanitizeRichHtml } from "@/lib/sanitizeRichHtml";
 import { slugify } from "@/lib/slugify";
+import { articlePath } from "@/lib/editorialTaxonomy";
 
 export const dynamic = "force-dynamic";
 
@@ -137,7 +138,10 @@ export async function POST(req) {
       const row = contributionToEntry(contribution, collection, existing);
       const { data: saved, error: saveError } = await admin.from("entries").upsert(entryWritePayload(row)).select("id").single();
       if (saveError) throw saveError;
-      if (row.collection === "news" && row.published && !row.deleted_at) revalidatePath("/");
+      if (row.collection === "news" && row.published && !row.deleted_at) {
+        revalidatePath("/");
+        if (row.slug) revalidatePath(articlePath(row.slug));
+      }
       entryId = saved.id;
     }
 

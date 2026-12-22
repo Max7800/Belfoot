@@ -2,7 +2,7 @@ import { cache } from "react";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import Link from "next/link";
 import { collectionByRoute } from "@/config/collections";
-import { findLegacyNewsSlug, getEntry } from "@/lib/entries";
+import { findLegacyNewsSlug, readEntry } from "@/lib/entries";
 import CategoryBadge from "@/components/CategoryBadge";
 import RichContent from "@/components/RichContent";
 import { categoryColorMap } from "@/lib/categories";
@@ -21,9 +21,16 @@ import { loadRelatedCandidates, selectRelatedNews } from "@/lib/relatedNews";
 import { newsSeo } from "@/lib/newsSeo";
 import { movedNewsSlug } from "@/lib/movedNewsSlugs";
 
-export const dynamic = "force-dynamic";
+// Page gardée en mémoire et servie sans relire la base : le 22/12/2026, un article
+// attendait 12 secondes derrière les calculs de l'accueil. Un enregistrement dans
+// l'admin la renouvelle aussitôt (revalidateHomeNews) ; sinon, toutes les 5 minutes.
+export const revalidate = 300;
+// Aucun article préparé à la compilation : une base lente ferait échouer la mise en ligne.
+export function generateStaticParams() { return []; }
 
-const loadEntry = cache((collection, slug) => getEntry(collection, slug).catch(() => null));
+// Une lecture en échec lève une erreur : la version précédente reste en place, au
+// lieu de garder « page introuvable » en mémoire.
+const loadEntry = cache((collection, slug) => readEntry(collection, slug));
 
 function decodeNewsSlug(slug) {
   // Next peut fournir le segment encore encodé au rendu initial.
