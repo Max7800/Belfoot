@@ -190,7 +190,7 @@ describe("résultat partagé de la page Espoirs", () => {
       generatedAt: now.toISOString(),
       prospects: [{
         player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, place: null, club: { id: "away", name: "Club étranger", logo_url: null }, clubNeedsConfirmation: false, competition: "Ligue 1",
-        totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
+        totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, benched: 0, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
       }],
       teams: [{ id: "t", level: "u18" }],
       latest: [],
@@ -300,6 +300,12 @@ describe("affichage", () => {
     // Autre prénom, autre nom, ou deux prénoms possibles : l'initiale reste.
     expect([["Benoit Exemple"], ["Kevin Autre"], ["Kevin Exemple", "Karim Exemple"], []].map((names) => withFirstName("K. Exemple", names))).toEqual(Array(4).fill("K. Exemple"));
     expect(withFirstName("Kevin Exemple", ["Karim Exemple"])).toBe("Kevin Exemple");
+  });
+  it("affiche un Belge du groupe qui n'a pas encore joué, pas celui qui n'est que dans l'effectif", () => {
+    const row = (id, club) => ({ player_id: id, club_id: club, minutes: 0, matches: { kickoff: "2026-12-01T19:00:00Z", status: "finished" } });
+    const people = [player("banc", "2006-11-26", "away"), player("effectif", "2006-11-26", "away"), player("ailleurs", "2006-11-26", "away")];
+    const items = selectProspects(people, clubs, [], [], now, [], {}, [], [], [row("banc", "away"), row("banc", "away"), row("ailleurs", "local")]);
+    expect(items.map((item) => [item.player.id, item.benched, item.totals.minutes])).toEqual([["banc", 2, 0]]);
   });
   it("garde des matchs pour chaque championnat, même s'ils viennent après les autres", () => {
     const item = (club, competition) => ({ club: { id: club }, competition });

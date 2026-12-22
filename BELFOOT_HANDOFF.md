@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Espoirs : même style que Belges à l'étranger | Claude, 22/12 | `claude/espoirs-tuiles` | `app/espoirs-belges/`, `components/football/ProspectsExplorer.js`, `lib/prospectViews.js`, `lib/youthSelections.js`, `lib/belgianProspects.js`, `lib/sharedProspects.js` | PR ouverte, attend l'avis de Max ; #346 et #347 sont en ligne |
+| Espoirs : joueurs du groupe sans minute ; « En forme » aligné | Claude, 23/12 | `claude/belges-en-forme` | `app/espoirs-belges/`, `components/football/ProspectsExplorer.js`, `lib/prospectViews.js`, `lib/youthSelections.js`, `lib/belgianProspects.js`, `lib/sharedProspects.js` | PR ouverte ; #346 à #348 sont en ligne |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
@@ -22,7 +22,7 @@ L'offre gratuite refuse tout déploiement au-delà de 100 par jour, tous projets
 - Trou connu : 95 joueurs de clubs belges sans date ni nationalité (39 avec 270 minutes ou plus) n'apparaissent pas. Ne pas relire leurs profils : ils viennent déjà de `/players` (relus jusqu'au 21/12), le fournisseur n'a pas l'information. Seules des sources publiques (club, presse) peuvent la donner, joueur par joueur.
 - Derniers buts et passes (`latestDecisive`) : 10 jours, matchs terminés seulement.
 - Jeunes des listes officielles sans fiche (`unlinkedYouth`) : nom, club, sélection. Jamais de date de naissance.
-- Clé de cache `espoirs-partages-v9`.
+- Clé de cache `espoirs-partages-v10`.
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
 
