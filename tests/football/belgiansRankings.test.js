@@ -54,6 +54,14 @@ describe("chiffres de saison d'un Belge à l'étranger", () => {
     expect(seasonTotals([], league, NOW, { clubId: "other", competitions: {} }).minutes).toBe(0);
     expect(seasonTotals([row], { ...league, season: "2027" }, NOW, scope).minutes).toBe(430);
   });
+  it("championnat importé en octobre, balayé en décembre : le relevé le plus récent compte une seule fois, avec la coupe", () => {
+    const row = { competition_id: "liga", club_id: "psv", season: "2026", source: "apifootball", appearances: 5, minutes: 404, goals: 0, rating: 6.5 };
+    const cup = { competition_id: "ucl", club_id: "psv", season: "2026", source: "apifootball", appearances: 3, minutes: 200, goals: 1, rating: 7 };
+    const league = { league_id: 88, club_id: "psv", season: "2026-2027", appearances: 13, minutes: 971, goals: 1, rating: 7 };
+    const scope = { clubId: "psv", competitions: { liga: { external_id: "88", competition_type: "league" }, ucl: { external_id: "2", competition_scope: "europe" } } };
+    expect(seasonTotals([row, cup], league, NOW, scope)).toMatchObject({ appearances: 16, minutes: 1171, goals: 2, rating: 7 });
+    expect(seasonTotals([row, cup], { ...league, club_id: "ajax" }, NOW, scope)).toMatchObject({ appearances: 8, minutes: 604, goals: 1 });
+  });
 });
 
 describe("saison en cours seulement (import des 5 saisons passées, 29/10/2026)", () => {
