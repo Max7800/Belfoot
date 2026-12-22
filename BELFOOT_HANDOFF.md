@@ -1,35 +1,32 @@
 ## Coordination Claude / Codex — chantiers occupés
 
-Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée une fois la PR fusionnée. Tant que cette branche n'est pas fusionnée, la version à jour est sur `claude/handoff-coordination`.
+Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée une fois la PR fusionnée.
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Liens d'article en doré (#311) | Claude, 22/12 | `claude/liens-article-dores` | `app/globals.css`, `docs/BELFOOT_CHARTE_REDACTIONNELLE.md`, `tests/articleLinkStyles.test.js` | PR prête, à fusionner |
-| Sécurité des dépendances (#313) | Claude, 22/12 | `claude/securite-dependances` | `package.json`, `package-lock.json` | PR prête, à fusionner |
-| Ouverture des articles (#314) | Claude, 22/12 | `claude/articles-ouverture` | `app/[collection]/[slug]/page.js`, `components/admin/ArticleEditBoundary.js`, `components/admin/ArticleEditForm.js`, `lib/editorialSettings.js`, `lib/relatedNews.js`, `tests/articleOpening.test.js` | PR prête, à fusionner |
 | Filtre des directs (#315) | Claude, 22/12 | `claude/direct-filtre-cpu` | `supabase/live_window_cpu_preflight.sql`, `tests/liveWindowCpuPreflight.test.js` | Brouillon, SQL non appliqué |
 | Pilote post-match, palier 2 (#316) | Claude, 22/12 | `claude/pilote-palier-2` | `lib/finalMatchQueue.js`, `supabase/final_match_pilot_open.sql`, `supabase/migrations/20261222110000_final_match_pilot_second_step.sql`, tests `finalMatch*` | Brouillon, migration non appliquée |
+| Qualifications européennes (#317) | Claude, 22/12 | `claude/qualifications-europeennes` | `supabase/migrations/20261222130000_complete_belgian_european_qualifiers.sql`, `tests/football/europeanQualifiersSql.test.js` | Brouillon, migration non appliquée |
 
 ## Compte rendu du 22 décembre 2026 (Claude)
 
-Rien n'est fusionné, déployé ni écrit en base. Aucun appel API-Football. Les cinq branches de code réunies : 1 599 tests réussis, build réussi, aucune alerte `npm audit`. Le site et Supabase ne sont pas joignables depuis le terminal de cette session : le rendu a été contrôlé sur un build local, avec le contenu réel des articles.
+Fusionnées avec l'accord de Max : #311 (liens dorés), #313 (dépendances) et #314 (ouverture des articles). Production READY sur `8f3c234`. Rien n'est écrit en base, aucun appel API-Football. À contrôler sur un vrai téléphone : liens dorés et bouton « Modifier cet article ». Le site et Supabase ne sont pas joignables depuis le terminal de cette session : le rendu a été contrôlé sur un build local, avec le contenu réel des articles.
 
 **Écarts entre les documents et la production**
 
-- `belfoot-live-window` tourne toutes les 3 minutes (480 appels par jour), et non toutes les 15 minutes. Cadence voulue à confirmer par Max.
-- `belfoot-resume-history-20261231` est actif. Le 31 décembre à 11 h 07, heure belge, il réactive le cron horaire `belfoot-jpl-history` et lève la pause des imports historiques. À confirmer ou à retirer avant cette date.
+- `belfoot-live-window` tourne toutes les 3 minutes (480 appels par jour), et non toutes les 15 minutes. Max confirme la cadence de 3 minutes le 22 décembre.
+- `belfoot-resume-history-20261231` est actif. Le 31 décembre à 11 h 07, heure belge, il réactive le cron horaire `belfoot-jpl-history` et lève la pause des imports historiques. Max la garde pour le moment (22 décembre).
 - Consommation CPU illisible par l'API Vercel sur ce plan. Max la relève lui-même.
 
 **Pilote post-match.** Quatre traitements réussis (383 ms en moyenne, 617 ms au plus). 321 fiches comparées aux feuilles : aucun écart d'apparitions, de titularisations, de minutes ni de buts. 12 fiches de Pro League comptent moins de passes que les feuilles, par application de la règle qui exige une confirmation. En attente : MVV–Jong PSV, NAC–Den Bosch, PSV–Zwolle. Pilote fermé, les nouveaux matchs terminés n'entrent pas dans la file.
 
-**Qualifications européennes.** Pour les clubs belges, 12 matchs sur 16 n'ont aucune minute, et non 10 : Gand 5, Anderlecht 6 (Hammarby, PAOK et Kairat, aller et retour), Union 1. Les compositions sont présentes. Ces matchs sont marqués synchronisés depuis fin septembre, sans date de reprise : aucun nouvel essai n'est prévu. Le fournisseur annonce couvrir les statistiques joueurs dans ces compétitions. L'écart 52/60 n'a pas été reproduit : avec les joueurs suivis présents sur les feuilles, le relevé du jour donne 86 matchs sans minutes sur 160.
+**Qualifications européennes et buts manquants (#317).** Pour les clubs belges, 12 matchs sur 16 n'ont aucune minute, et non 10 : Gand 5, Anderlecht 6, Union 1.
 
-**Buts à contrôler.** Lecture probable de « Gand 5 2 / Union SG 1 3 » : matchs sans minutes, puis buts concernés. Elle correspond aux données. À confirmer par Max.
-
-- Gand, 2 buts dans les événements mais absents des feuilles : Goore (Göteborg, 6 août), Volckaert (Göteborg, 13 août).
-- Anderlecht, 13 buts dans le même cas : Sikan 5, Cvetković 3, Ambros 2, Degreef, Petrot, Biancone.
-- Contre son camp, bien enregistrés et à ne créditer à aucun joueur du club : Chaiwa pour Gand (Hibernian), Oksanen pour Anderlecht (Kairat).
-- Union–Bodø/Glimt : les 3 buts sont sur la feuille (Florucz 2, David 1), mais le cumul public en C1 reste à 0, car une feuille sans minutes n'est pas projetée. Rétablir les buts sur les feuilles ne suffira donc pas : il faut aussi les minutes, ou une règle de cumul pour les buts vérifiés.
+- Cause : le fournisseur n'a donné que les compositions et les événements. Ses cumuls comptent ces matchs dans les apparitions, avec zéro minute et zéro but. Ne pas dépenser d'appels pour un nouvel import.
+- Manquaient sur les feuilles : 13 buts d'Anderlecht (Sikan 5, Cvetković 3, Ambros 2, Degreef, Pétrot, Biancone) et 2 de Gand (Goore, Volckaert). Les 3 buts de l'Union (Florucz 2, David 1) sont sur la feuille, mais absents du cumul, car une feuille sans minutes n'est pas projetée.
+- Contre son camp, à ne créditer à aucun joueur du club : Chaiwa pour Gand (Hibernian), Oksanen pour Anderlecht (Kairat).
+- Correction préparée : minutes calculées avec la composition, les remplacements et les exclusions. Sur 180 matchs aux minutes connues, ce calcul est exact à 92 %, et à une minute près à 98 %.
+- Suite : 74 autres matchs de qualification sans minutes concernent des joueurs suivis de clubs étrangers. L'ancien écart 52/60 n'a pas été reproduit.
 
 **Challenger.** Deux matchs sans minutes : Lierse–Patro Eisden et Seraing–Lierse, 40 lignes chacun. Reprises programmées le 24 décembre à 20 h 33 et 20 h 32, heure belge.
 
