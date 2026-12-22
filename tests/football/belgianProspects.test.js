@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadBelgianProspects, selectProspects } from "@/lib/belgianProspects";
+import { computeSharedProspects, prospectsPayload } from "@/lib/sharedProspects";
 
 const now = new Date("2026-12-07T10:00:00Z");
 const clubs = { local: { id: "local", name: "Club belge" }, away: { id: "away", name: "Club étranger" } };
@@ -66,6 +67,32 @@ describe("repérage de la relève", () => {
   });
 });
 
+describe("jeune prêté ou transféré récemment", () => {
+  it("affiche le club de son dernier match, sans demander de confirmation", () => {
+    const players = [player("prêté", "2007-01-01")];
+    const sheets = [{ player_id: "prêté", match_id: "m1", club_id: "away", minutes: 90, matches: { kickoff: "2026-12-05T19:00:00Z" } }, { player_id: "prêté", match_id: "m0", club_id: "local", minutes: 90, matches: { kickoff: "2026-11-20T19:00:00Z" } }];
+    const [item] = selectProspects(players, clubs, [stat("prêté", "away", 600)], [], now, [], {}, sheets);
+    expect(item).toMatchObject({ club: { id: "away" }, clubNeedsConfirmation: false, totals: { minutes: 600 } });
+  });
+});
+
+describe("résultat partagé de la page Espoirs", () => {
+  it("n'envoie que les champs affichés", () => {
+    const prospects = [{ player: { ...player("a", "2007-01-01"), photo_url: "a.png", position: "Defender", external_id: "caché" }, age: 19, club: { ...clubs.away, ext: { caché: 1 } }, clubNeedsConfirmation: false, competition: "Ligue 1", totals: { minutes: 90, goals: 1 }, official: true, followedWithMinutes: true }];
+    const matches = [{ id: "m", home_club_id: "local", away_club_id: "away", kickoff: "2026-12-26T19:00:00Z", ext: { caché: 1 } }];
+    const payload = prospectsPayload({ prospects, clubs, matches }, now);
+    expect(payload).toEqual({
+      generatedAt: now.toISOString(),
+      prospects: [{ player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 19, club: { id: "away", name: "Club étranger" }, clubNeedsConfirmation: false, competition: "Ligue 1", totals: { minutes: 90 }, official: true }],
+      matches: [{ id: "m", home_club_id: "local", away_club_id: "away", kickoff: "2026-12-26T19:00:00Z" }],
+      clubs: { local: { id: "local", name: "Club belge" }, away: { id: "away", name: "Club étranger" } },
+    });
+  });
+  it("sans base configurée : une erreur, jamais une page vide gardée en mémoire", async () => {
+    await expect(computeSharedProspects(null)).rejects.toThrow("non configurée");
+  });
+});
+
 describe("chargement de la relève", () => {
   it("conserve les profils si les matchs sont indisponibles et complète la liste officielle", async () => {
     const data = {
@@ -80,7 +107,7 @@ describe("chargement de la relève", () => {
       select() { return this; } eq(key, value) { this.filters.push(["eq", key, value]); return this; }
       in(key, value) { this.filters.push(["in", key, value]); return this; }
       ilike(key, value) { this.filters.push(["ilike", key, value]); return this; }
-      gte() { return this; } order() { return this; } range() { return this; } or() { return this; } limit() { return this; }
+      gte() { return this; } gt() { return this; } lte() { return this; } order() { return this; } range() { return this; } or() { return this; } limit() { return this; }
       then(resolve, reject) {
         if (this.table === "matches") return Promise.resolve({ data: null, error: { code: "timeout" } }).then(resolve, reject);
         if (this.table === "clubs") {
