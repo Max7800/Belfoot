@@ -109,7 +109,7 @@ async function savePlayers(db, providerKey, league, season, found, now) {
     const club = player.team ? clubs.get(player.team.external_id) : null;
     const birth = birthExtPatch(current, player).ext?.birth || current?.ext?.birth;
     const writes = scanWrites({ current, clubId: club?.id || null, stats: player.stats, seasonLabel, activeClubId: current ? activeClubOf.get(current.id) || null : null });
-    const leagueStats = { season: seasonLabel, league: league.name, league_id: league.id, league_logo: league.logo || null, country: league.country, club_id: club?.id || null, ...player.stats };
+    const leagueStats = { season: seasonLabel, league: league.name, league_id: league.id, league_logo: league.logo || null, country: league.country, club_id: club?.id || null, scanned_at: now.toISOString(), ...player.stats };
     const patch = {
       source: providerKey,
       external_id: player.external_id,

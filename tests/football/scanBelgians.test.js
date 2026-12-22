@@ -56,7 +56,7 @@ describe("balayage des championnats : écriture", () => {
     expect(Object.keys(byExternal).sort()).toEqual(["1", "3", "4", "5"]); // ni le Néerlandais (2), ni le faux championnat (9)
     // Joueur existant : nationalité éditoriale et marqueurs conservés, suivi, club et championnat à jour.
     expect(byExternal["1"]).toMatchObject({ nationality: "Belgium, Ghana", tracked: true, active: true, club_id: "k-ajax", country: "Netherlands", competition: "Eredivisie" });
-    expect(byExternal["1"].ext).toMatchObject({ editorial_nationality: true, binational_watch: true, birth: { country: "Netherlands", place: "Utrecht" }, league_stats: { season: "2026-2027", league: "Eredivisie", league_logo: "ere.png", goals: 2, assists: 3, appearances: 9, rating: 7.1 } });
+    expect(byExternal["1"].ext).toMatchObject({ editorial_nationality: true, binational_watch: true, birth: { country: "Netherlands", place: "Utrecht" }, league_stats: { season: "2026-2027", league: "Eredivisie", scanned_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), league_logo: "ere.png", goals: 2, assists: 3, appearances: 9, rating: 7.1 } });
     // Né à Genk, « Morocco » pour l'API : suivi.
     expect(byExternal["3"]).toMatchObject({ nationality: "Morocco", tracked: true, ext: { birth: { country: "Belgium", place: "Genk" } } });
     // Fiche verrouillée : jamais modifiée.

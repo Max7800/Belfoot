@@ -177,11 +177,12 @@ export default function PlayerPage() {
       seasonIds.length ? supabase.from("seasons").select("id,label").in("id", seasonIds) : Promise.resolve({ data: [] }),
     ]);
     if (!alive) return;
-    // Chiffres du balayage (championnat non importé) : une ligne de saison de plus.
-    const withLeague = withLeagueStats(statsRows, player, Object.fromEntries((competitionsResult.data || []).map((row) => [row.id, row])));
+    // Chiffres du balayage : une ligne de saison de plus (championnat non importé)
+    // ou une ligne remise à jour. Les verrous admin sont connus avant.
+    const locks = new Map((lockResult.data || []).map((row) => [row.id, row.locked]));
+    const withLeague = withLeagueStats(statsRows.map((row) => ({ ...row, locked: locks.get(row.id) })), player, Object.fromEntries((competitionsResult.data || []).map((row) => [row.id, row])));
     const performances = finishedPlayerPerformances(performancesResult.data || [], matches, player.id);
     const seasons = seasonResult.error ? [] : (seasonResult.data || []);
-    const locks = new Map((lockResult.data || []).map((row) => [row.id, row.locked]));
     const assigned = dedupeSeasonStats(withLeague.stats, withLeague.competitions).map((row) => ({ ...row, player_id: row.player_id || player.id, locked: locks.get(row.id) }));
     const latestYear = Math.max(0, ...assigned.map((row) => Number(String(row.season || "").slice(0, 4)) || 0), ...seasons.map((row) => Number(String(row.label || "").slice(0, 4)) || 0));
     const currentSeasonIds = new Set(seasons.filter((row) => Number(String(row.label || "").slice(0, 4)) === latestYear).map((row) => row.id));

@@ -1,5 +1,5 @@
 -- Ouverture du palier 2 du pilote post-match. À exécuter seulement avec
--- l'accord de Max, après la migration 20261222140000 ET le déploiement du code
+-- l'accord de Max, après la migration 20261222123308 ET le déploiement du code
 -- qui accepte plus de quatre tentatives. Ce n'est pas une migration.
 --
 -- Les réglages du site et le pilote reçoivent la même échéance dans la même

@@ -4,9 +4,9 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Pilote post-match, palier 2 (#316) | Claude, 22/12 | `claude/pilote-palier-2` | `lib/finalMatchQueue.js`, `supabase/final_match_pilot_open.sql`, `supabase/migrations/20261222110000_final_match_pilot_second_step.sql`, tests `finalMatch*` | Brouillon, migration non appliquée |
-| Belges à l'étranger, qualifications (#319) | Claude, 22/12 | `claude/qualifications-belges-etranger` | `supabase/migrations/20261222140000_complete_belgians_abroad_european_qualifiers.sql`, `tests/helpers/finalProjectionDb.js`, tests `*Qualifiers*` | Brouillon, migration non appliquée |
-| Accueil mobile et titre de `/joueurs` | Claude, 22/12 | `claude/accueil-mobile` | `app/HomeClient.js`, `components/FootballDirectory.js`, `components/Footer.js`, `app/players/[id]/layout.js` | PR prête |
+| Pilote post-match ouvert jusqu'au 30/12 | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_pilot_*.sql` | En production, à surveiller |
+| Bilans de championnat à l'étranger (#321) | Claude, 22/12 | `claude/championnats-belges-etranger` | `lib/playerStats.js`, `lib/playerSeasonWidget.js`, `lib/belgiansRankings.js`, `app/players/[id]/page.js`, `modules/football/scanBelgians.js` | PR prête, accord attendu |
+| Feuilles de Jong PSV (#322) | Claude, 22/12 | `claude/feuilles-jong-psv` | `supabase/migrations/20261222150000_assign_jong_psv_match_sheets.sql`, `tests/football/jongPsvSheetsSql.test.js` | Brouillon, migration non appliquée |
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
 
@@ -15,8 +15,24 @@ Appliqué en production avec l'accord de Max :
 - **Filtre des directs (#315).** `belfoot-live-window` n'appelle plus Vercel sans match proche. Cadence inchangée : 3 minutes. Dernier appel inutile à 12 h 48, heure belge. Retour arrière : rejouer `supabase/live_cron_setup.sql`.
 - **Qualifications des clubs belges (#317).** Migration `20261222115430` : 185 lignes, identiques à celles testées. Cumuls publics contrôlés : Sikan 5 buts, Cvetković 5, Ambros 2, Pétrot, Biancone et Degreef 1, Goore 2, Volckaert 1, Florucz 2 et David 1 en C1. Lignes repérables par `ext.minutes_source`.
 - **Région (#318).** Les fonctions Vercel tournent à Dublin (`dub1`), dans la même région que Supabase, au lieu de Washington.
+- **Qualifications des Belges à l'étranger (#319).** Migration `20261222121751` : 40 lignes, 33 matchs, 12 joueurs, identiques à celles testées. Le chiffre de 74 matchs donné plus bas était faux : il comptait des joueurs non belges.
+- **Accueil mobile (#320).** Les scores ne passent en haut que pendant un direct.
 
-En attente d'accord : #319 (40 feuilles de Belges à l'étranger) et #316 (pilote, à ouvrir le 26 décembre avant les matchs).
+**Pilote post-match, 2e palier (#316), ouvert le 22 décembre à 13 h 33, heure belge.** Max a délégué sa conduite.
+
+- Migration `20261222123308`. Fenêtre de 8 jours, jusqu'au 30 décembre à 13 h 33, et 400 tentatives au plus. Un match toutes les 20 minutes, arrêt à la première erreur, aucun appel API, aucun nouveau cron.
+- Constat avant ouverture : 722 cumuls publics 2026-2027 inférieurs à nos propres feuilles, surtout sur les matchs de décembre et les journées européennes, jamais recalculés.
+- `supabase/final_match_pilot_backlog.sql` a mis 128 matchs en file, la Belgique d'abord. Simulation annulée : 4 retards restants, tous des U17 étrangers. Fin attendue le 24 décembre.
+- Premier passage à 13 h 50 : 38 cumuls corrigés, 1 559 ms au total, aucune erreur. Vanaken passe de 1 163 à 1 236 minutes.
+- Arrêt immédiat : `update belfoot_projection.final_match_season_pilot set remaining_attempts=0 where id=1;`
+- **Le 30 décembre, le pilote se referme et les retards reviennent.** Décider avant cette date d'un fonctionnement permanent.
+
+**Belges à l'étranger, audit du 22 décembre**
+
+- 200 des 204 joueurs suivis ont un bilan de championnat relevé par le balayage. Pour 29 d'entre eux, l'affichage gardait un import plus ancien, du 30 septembre au 29 octobre : 150 matchs et 16 buts manquants. Corrigé dans #321, sans écriture en base.
+- Le balayage complet a pris 11 jours (9 au 20 décembre) : un but récent peut manquer jusqu'au relevé suivant. Quatre cas certains, 6 buts : Fernandez-Pardo 3, Bornauw, Peersman et Van Den Eynden 1. #321 enregistre la date du relevé ; ensuite, ajouter seulement les matchs joués après cette date.
+- 104 feuilles de Jong PSV sans club, dont celles de Noah Fernandez et de Monamay : #322.
+- Nos feuilles de championnats étrangers commencent fin octobre. Elles ne suffisent donc pas à calculer une saison entière.
 
 ## Compte rendu du 22 décembre 2026 (Claude)
 

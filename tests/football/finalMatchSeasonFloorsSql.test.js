@@ -248,7 +248,7 @@ it("palier 2 : fermé par la migration, 400 tentatives et 8 jours au plus, ouver
   const sql=(file)=>readFile(new URL("../../supabase/"+file,import.meta.url),"utf8");
   const pilot=async()=>(await rows("select remaining_attempts,extract(epoch from expires_at-starts_at)/3600 as hours,reservation from belfoot_projection.final_match_season_pilot"))[0];
   await db.exec("delete from public.final_match_season_queue; insert into public.final_match_season_queue(match_id) values('"+other+"'); update belfoot_projection.final_match_season_pilot set remaining_attempts=0,reservation=null,reserved_until=null; create table public.site_settings(id integer primary key,data jsonb);");
-  await db.exec("begin; "+await sql("migrations/20261222140000_final_match_pilot_second_step.sql")+" commit;");
+  await db.exec("begin; "+await sql("migrations/20261222123308_final_match_pilot_second_step.sql")+" commit;");
   expect((await pilot()).remaining_attempts).toBe(0);
   expect((await rows("select public.reserve_final_match_season_pilot() as r"))[0].r).toEqual({status:"paused"});
   await expect(db.exec("update belfoot_projection.final_match_season_pilot set remaining_attempts=401")).rejects.toThrow();
