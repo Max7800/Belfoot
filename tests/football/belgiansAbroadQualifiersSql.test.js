@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createProjectionDb, readMigration } from "../helpers/finalProjectionDb";
 
-const sql = await readMigration("20261222140000_complete_belgians_abroad_european_qualifiers");
+const sql = await readMigration("20261222121751_complete_belgians_abroad_european_qualifiers");
 const sheet = [...sql.matchAll(/^ {2}\('(\d+)','(\d+)','(\d+)',(\d+),(\d+),(\d+),(\d+),(\d+)\)/gm)]
   .map(([, fixture, club, player, ...stats]) => ({ fixture, club, player, stats: stats.map(Number) }));
 const id = (prefix, n) => `${prefix}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
