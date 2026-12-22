@@ -33,6 +33,32 @@ describe("club actuel d'un joueur", () => {
     expect(resolveCurrentClubId({ player: { club_id: "belgium", nationality: "Belgium" }, memberships: old, clubsById })).toBe("ajax");
     expect(resolveCurrentClubId({ player: { club_id: "belgium", nationality: "Belgium" }, memberships: [membership("belgium", 2026)], clubsById })).toBeNull();
   });
+  describe("affectation restée active alors qu'une saison plus récente existe (L. Noubi, 22/12/2026)", () => {
+    const now = new Date("2026-12-22T12:00:00Z");
+    const clubs = { ...clubsById, standard: { id: "standard", name: "Standard de Liège", team_type: "first_team" }, depor: { id: "depor", name: "Deportivo La Coruna", team_type: "first_team" }, indo: { id: "indo", name: "Indonesia", team_type: "first_team" } };
+    const off = { active: false };
+    const noubi = [membership("standard", 2021, off), membership("standard", 2024), membership("standard", 2024, off), membership("depor", 2025, off), membership("depor", 2026, off)];
+    it("La Corogne, pas le Standard de 2024", () => {
+      expect(resolveCurrentClubId({ player: { club_id: "depor", nationality: "Belgium" }, memberships: noubi, clubsById: clubs, now })).toBe("depor");
+      // Même sans fiche à jour : un seul club dans la dernière saison.
+      expect(resolveCurrentClubId({ player: { club_id: "standard" }, memberships: noubi, clubsById: clubs, now })).toBe("depor");
+      const stints = careerStints(noubi, "depor");
+      expect(stints[0]).toMatchObject({ club_id: "depor", is_current: true, range: "2025 — 2027" });
+      expect(stints[1]).toMatchObject({ club_id: "standard", is_current: false });
+    });
+    it("deux clubs dans la dernière saison : celui de la fiche, sinon rien n'est deviné", () => {
+      const rows = [membership("standard", 2024), membership("ajax", 2026, off), membership("psg", 2026, off)];
+      expect(resolveCurrentClubId({ player: { club_id: "psg" }, memberships: rows, clubsById: clubs, now })).toBe("psg");
+      expect(resolveCurrentClubId({ player: { club_id: "standard" }, memberships: rows, clubsById: clubs, now })).toBe("standard");
+    });
+    it("une sélection non marquée et une saison future ne prennent jamais la place d'un club", () => {
+      const rows = [membership("standard", 2025), membership("indo", 2026, off), membership("depor", 2027, off)];
+      expect(resolveCurrentClubId({ player: { club_id: "standard", nationality: "Netherlands" }, memberships: rows, clubsById: clubs, now })).toBe("standard");
+    });
+    it("Monaco reste un club", () => {
+      expect(resolveCurrentClubId({ player: {}, memberships: [membership("asm", 2026)], clubsById: { asm: { id: "asm", name: "Monaco", team_type: "first_team" } }, now })).toBe("asm");
+    });
+  });
   it("saison lue depuis le libellé quand season_start_year manque", () => {
     const memberships = [{ club_id: "city", season: "2024-2025", active: true }, { club_id: "napoli", season: "2026-2027", active: true }];
     expect(resolveCurrentClubId({ player: {}, memberships, clubsById })).toBe("napoli");
