@@ -1,4 +1,8 @@
 import { sectionMetadata } from "@/lib/seo";
 
-export const metadata = sectionMetadata({ title: "Espoirs & relève", description: "Les jeunes joueurs belges à suivre, en Belgique et à l'étranger.", path: "/espoirs-belges" });
+export const metadata = sectionMetadata({
+  title: "Espoirs belges : les jeunes joueurs à suivre",
+  description: "Le onze de la relève, les joueurs en forme et tous les Belges de 23 ans et moins : minutes, buts, passes et sélections U21, U19, U18 et U17.",
+  path: "/espoirs-belges",
+});
 export default function Layout({ children }) { return children; }

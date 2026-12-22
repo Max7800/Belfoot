@@ -139,6 +139,18 @@ describe("côté navigateur", () => {
     expect(seen).toEqual(["ok"]);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it("version livrée avec la page : relue seulement si elle date", async () => {
+    const fresh = new Date(NOW).toISOString(); const old = new Date(NOW - SHARED_SECONDS * 2000).toISOString();
+    const fetcher = vi.fn().mockImplementation(async () => reply(fresh));
+    vi.stubGlobal("fetch", fetcher);
+    const seen = []; const options = { onData: (payload) => seen.push(payload.generatedAt), onError: () => seen.push("erreur") };
+    followSharedJson("/x", { ...options, initial: { generatedAt: fresh } });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(fetcher).not.toHaveBeenCalled();
+    followSharedJson("/x", { ...options, initial: { generatedAt: old } });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(seen).toEqual([fresh]);
+  });
   it("retente une lecture en échec, et ne signale l'erreur qu'à la fin", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response("{}", { status: 503 })).mockImplementation(async () => reply(new Date().toISOString())));
     const seen = []; const onError = vi.fn();

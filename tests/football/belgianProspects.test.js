@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { loadBelgianProspects, selectProspects } from "@/lib/belgianProspects";
-import { ageGroup, highlights, inView } from "@/lib/prospectViews";
+import { loadBelgianProspects, selectProspects, upcomingMatches } from "@/lib/belgianProspects";
+import { ageGroup, bestEleven, highlights, inScope, inView } from "@/lib/prospectViews";
+import { withFirstName } from "@/lib/officialNames";
 import { sameClubFamily } from "@/lib/clubFamily";
-import { linkYouthSelections, officialYouthRosters, oldestBirthYear } from "@/lib/youthSelections";
+import { linkYouthSelections, officialYouthRosters, oldestBirthYear, unlinkedYouth } from "@/lib/youthSelections";
 import { computeSharedProspects, prospectsPayload } from "@/lib/sharedProspects";
 
 const now = new Date("2026-12-07T10:00:00Z");
@@ -104,7 +105,7 @@ describe("forme et catégories", () => {
     const national = { ...clubs, belgique: { id: "belgique", name: "Belgique U21", team_type: "national", national_category: "u21" } };
     const sheets = [sheet("m1", "2026-12-05T19:00:00Z", { assists: 2 }), sheet("m2", "2026-11-10T19:00:00Z"), sheet("m3", "2026-11-01T19:00:00Z"), sheet("m4", "2026-12-20T19:00:00Z"), sheet("m5", "2026-11-20T19:00:00Z", { club_id: "belgique" })];
     const [item] = selectProspects([player("a", "2007-01-01", "away")], national, [stat("a", "away", 900)], [], now, [], {}, sheets);
-    expect(item.form).toEqual({ appearances: 2, minutes: 180, goals: 2, assists: 2 });
+    expect(item.form).toEqual({ appearances: 2, minutes: 180, goals: 2, assists: 2, team: "Club étranger", points: 420 });
     expect(item.lastMatch).toEqual({ kickoff: "2026-12-05T19:00:00Z", minutes: 90 });
   });
   it("signale un Belge vu en équipe A d'un autre pays et ne le met pas en avant", () => {
@@ -132,7 +133,8 @@ describe("forme et catégories", () => {
     expect(groups).toEqual(["gems", "gems", "prospects", "prospects", "confirm", "confirm", "gems", null]);
     expect(inView({ age: 20, selection: { level: "senior", current: true } }, "devils")).toBe(true);
     expect(inView({ age: 20, selection: { level: "u21", current: true } }, "devils")).toBe(false);
-    expect(inView({ age: 20, abroad: null }, "abroad")).toBe(false);
+    expect(["all", "abroad", "Ligue 1"].map((scope) => inScope({ abroad: null, competition: "Pro League" }, scope))).toEqual([true, false, false]);
+    expect(["all", "abroad", "Ligue 1"].map((scope) => inScope({ abroad: true, competition: "Ligue 1" }, scope))).toEqual([true, true, true]);
   });
 });
 
@@ -183,14 +185,15 @@ describe("résultat partagé de la page Espoirs", () => {
       selection: { level: "u18", current: true, worldCup: true, birthDate: "2009-01-01", clubName: "caché" },
     }];
     const matches = [{ id: "m", home_club_id: "local", away_club_id: "away", kickoff: "2026-12-26T19:00:00Z", ext: { caché: 1 } }];
-    const payload = prospectsPayload({ prospects, clubs, matches, teams: [{ id: "t", level: "u18", name: "Belgique U18" }] }, now);
+    const payload = prospectsPayload({ prospects, clubs, matches, teams: [{ id: "t", level: "u18", name: "Belgique U18" }], unlisted: [{ name: "Jeune Exemple", club: "Club belge", level: "u17", birthDate: "2009-01-01" }] }, now);
     expect(payload).toEqual({
       generatedAt: now.toISOString(),
       prospects: [{
-        player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, club: { id: "away", name: "Club étranger" }, clubNeedsConfirmation: false, competition: "Ligue 1",
+        player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, place: null, club: { id: "away", name: "Club étranger" }, clubNeedsConfirmation: false, competition: "Ligue 1",
         totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
       }],
       teams: [{ id: "t", level: "u18" }],
+      unlisted: [{ name: "Jeune Exemple", club: "Club belge", level: "u17" }],
       matches: [{ id: "m", home_club_id: "local", away_club_id: "away", kickoff: "2026-12-26T19:00:00Z" }],
       clubs: { local: { id: "local", name: "Club belge" }, away: { id: "away", name: "Club étranger" } },
     });
@@ -238,7 +241,7 @@ describe("chargement de la relève", () => {
       select() { return this; } eq(key, value) { this.filters.push(["eq", key, value]); return this; }
       in(key, value) { this.filters.push(["in", key, value]); return this; }
       ilike(key, value) { this.filters.push(["ilike", key, value]); return this; }
-      is() { return this; } maybeSingle() { return Promise.resolve({ data: null, error: null }); } gte() { return this; } gt() { return this; } lte() { return this; } order() { return this; } range() { return this; } or() { return this; } limit() { return this; }
+      not() { return this; } is() { return this; } maybeSingle() { return Promise.resolve({ data: null, error: null }); } gte() { return this; } gt() { return this; } lte() { return this; } order() { return this; } range() { return this; } or() { return this; } limit() { return this; }
       then(resolve, reject) {
         if (this.table === "matches") return Promise.resolve({ data: null, error: { code: "timeout" } }).then(resolve, reject);
         if (this.table === "clubs") {
@@ -258,5 +261,49 @@ describe("chargement de la relève", () => {
     expect(result.prospects.map((item) => item.player.id)).toEqual(["belge", "sélectionné"]);
     expect(result.matchesUnavailable).toBe(true);
     expect(result.matches).toEqual([]);
+  });
+});
+
+describe("onze de la relève et joueurs sans fiche", () => {
+  const item = (id, slot, minutes, extra = {}) => ({ player: { id }, competition: "Pro League", totals: { minutes }, form: { minutes, goals: 0, assists: 0, points: minutes }, place: { slot, role: slot, flank: 0.5 }, ...extra });
+  const base = ["GK", "LB", "CB", "CB", "RB", "CM", "CM", "AM", "LW", "RW", "ST"].map((slot, index) => item(`${slot}${index}`, slot, 100));
+  it("place chacun à son poste et ne retient jamais un joueur d'une autre sélection", () => {
+    const eleven = bestEleven([...base, item("buteur", "ST", 80, { form: { minutes: 80, goals: 1, assists: 0, points: 140 } }), item("d2e", "CM", 130, { competition: "Challenger Pro League" }), item("gauche", "CB", 300, { place: { slot: "CB", flank: 0.33 } }), item("droit", "CB", 400, { place: { slot: "CB", flank: 0.67 } }),
+      item("ailleurs", "LW", 900, { otherCountry: "Maroc" }), item("jeune", "RW", 900, { otherYouth: "Portugal U21" }), item("sans poste", "ST", 900, { place: null })]);
+    expect(eleven.map((line) => line.map((entry) => `${entry.slot} ${entry.item.player.id}`))).toEqual([["GK GK0"], ["LB LB1", "CB gauche", "CB droit", "RB RB4"], ["CM CM5", "CM CM6", "CM AM7"], ["LW LW8", "ST buteur", "RW RW9"]]);
+  });
+  it("laisse une place vide plutôt que d'aligner un joueur à un autre poste", () => {
+    expect(bestEleven(base.slice(1))[0]).toEqual([{ slot: "GK", item: null }]);
+    expect(bestEleven(base.slice(4))).toBeNull();
+  });
+  it("sur la saison, ne compte que les minutes avec l'équipe affichée", () => {
+    const eleven = bestEleven([...base, item("réserve", "ST", 1200, { otherTeam: { minutes: 1150 } }), item("titulaire", "ST", 800, { form: null })], "season");
+    expect(eleven[3][1].item.player.id).toBe("titulaire");
+  });
+  it("liste une seule fois un jeune sans fiche, à son niveau le plus élevé, sans date de naissance", () => {
+    const rosters = [{ name: "Jeune Inconnu", club: "Club X", level: "u17", birthDate: "2010-01-01" }, { name: "Jeune Inconnu", club: "Club X", level: "u18" }, { name: "Grand Diable", club: "Club X", level: "senior" }];
+    expect(unlinkedYouth({ rosters, now })).toEqual([{ name: "Jeune Inconnu", club: "Club X", level: "u18" }]);
+  });
+});
+
+describe("affichage", () => {
+  it("complète le prénom sans jamais changer de personne", () => {
+    expect(withFirstName("K. Exemple", ["K. Exemple", "Kevin Exemple", "Kevin Exemple"])).toBe("Kevin Exemple");
+    expect(withFirstName("M. Exemple-Fictif", ["Mathias Exemple"])).toBe("Mathias Exemple-Fictif");
+    // Autre prénom, autre nom, ou deux prénoms possibles : l'initiale reste.
+    expect([["Benoit Exemple"], ["Kevin Autre"], ["Kevin Exemple", "Karim Exemple"], []].map((names) => withFirstName("K. Exemple", names))).toEqual(Array(4).fill("K. Exemple"));
+    expect(withFirstName("Kevin Exemple", ["Karim Exemple"])).toBe("Kevin Exemple");
+  });
+  it("garde des matchs pour chaque championnat, même s'ils viennent après les autres", () => {
+    const item = (club, competition) => ({ club: { id: club }, competition });
+    const match = (id, home) => ({ id, home_club_id: home, away_club_id: "x" });
+    const kept = upcomingMatches([match(1, "a"), match(2, "a"), match(3, "a"), match(4, "b"), match(5, "sans espoir")], [item("a", "Pro League"), item("b", "Challenger Pro League")], 2);
+    expect(kept.map((row) => row.id)).toEqual([1, 2, 4]);
+  });
+  it("prend le championnat des dernières feuilles si rien d'autre ne le donne, jamais une coupe", () => {
+    const competitions = { serie: { id: "serie", name: "Serie A (Italie)", type: "league", competition_type: "league", ext: { country: "Italy" } } };
+    const sheets = ["m1", "m2"].map((id, index) => ({ id, player_id: "a", match_id: id, club_id: "away", minutes: 90, goals: 0, assists: 0, matches: { kickoff: `2026-12-0${index + 1}T19:00:00Z`, competition_id: "serie" } }));
+    const read = (rows) => selectProspects([player("a", "2007-01-01", "away")], clubs, [stat("a", "away", 900)], [], now, [], competitions, rows)[0].competition;
+    expect([read(sheets), read(sheets.slice(1))]).toEqual(["Serie A (Italie)", null]);
   });
 });
