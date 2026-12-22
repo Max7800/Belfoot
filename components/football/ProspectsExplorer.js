@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { CalendarDays, Clock3, Flag, Flame, MapPin, Search, Shirt, Sparkles, Trophy, Users } from "lucide-react";
 import { followSharedJson } from "@/lib/sharedPublicJson";
 import { positionGroup, positionLabel } from "@/lib/positions";
 import { ROLE_LABELS } from "@/lib/pitchRole";
@@ -10,11 +10,10 @@ import { searchText } from "@/lib/abroadExperience";
 import { PROSPECT_VIEWS, bestEleven, highlights, inScope, inView, involvement, ownMinutes } from "@/lib/prospectViews";
 
 const LEVELS = { senior: "Diables Rouges", u21: "U21", u19: "U19", u18: "U18", u17: "U17" };
-const HIGHLIGHTS = [
-  { key: "form", label: "En forme", text: "Le plus de buts et de passes décisives ces 30 derniers jours." },
-  { key: "minutes", label: "Temps de jeu", text: "Ceux qui ont le plus joué depuis le début de la saison." },
-  { key: "decisive", label: "Buts et passes", text: "Le plus de buts et de passes décisives depuis le début de la saison." },
-  { key: "gems", label: "18 ans et moins", text: "Les plus jeunes qui ont le plus joué cette saison." },
+const BOARDS = [
+  { key: "minutes", title: "Temps de jeu" },
+  { key: "decisive", title: "Buts et passes" },
+  { key: "gems", title: "18 ans et moins, temps de jeu" },
 ];
 const ELEVEN_MODES = [
   { key: "form", label: "30 derniers jours", text: "Ceux qui jouent et marquent en ce moment, chacun à son poste en club." },
@@ -22,7 +21,9 @@ const ELEVEN_MODES = [
 ];
 const MAIN_LEAGUES = ["Pro League", "Challenger Pro League"];
 const EMPTY = { prospects: [], matches: [], clubs: {}, teams: [], unlisted: [], latest: [] };
-const field = "w-full min-w-0 truncate rounded-lg border border-white/15 bg-[#071527] px-2.5 py-2.5 text-sm text-white min-h-11";
+// Même langage que la page « Belges à l'étranger » : panneaux et tuiles à bord fin.
+const tile = "rounded-2xl border border-line/10 bg-gradient-to-br from-surface to-bg/60 text-content transition hover:border-accent/40";
+const field = "min-h-11 w-full min-w-0 truncate rounded-xl border border-line/10 bg-bg/50 px-3 py-2 text-sm text-content";
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400";
 
 const count = (value, word, words = `${word}s`) => `${value.toLocaleString("fr-BE")} ${value > 1 ? words : word}`;
@@ -39,7 +40,7 @@ function Portrait({ player, className = "" }) {
   const initials = (player.name || "BF").split(/\s+/).slice(0, 2).map((part) => part[0]).join("");
   // Une photo en échec avant l'arrivée du JavaScript ne déclenche plus onError.
   const check = (image) => { if (image?.complete && !image.naturalWidth) setFailed(url); };
-  return <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-[#1a2f4d] font-black text-white/70 ${className}`}><span aria-hidden="true">{initials}</span>{url && failed !== url && <img ref={check} src={url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" onError={() => setFailed(url)} />}</span>;
+  return <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-surface font-black text-content/70 ring-1 ring-line/10 ${className}`}><span aria-hidden="true">{initials}</span>{url && failed !== url && <img ref={check} src={url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" onError={() => setFailed(url)} />}</span>;
 }
 
 // Sélection : or pour la liste du moment, gris pour un passage plus ancien, bleu pour un autre pays.
@@ -51,9 +52,22 @@ function selectionTag({ selection, otherCountry, otherYouth }) {
   return null;
 }
 
+function Logo({ url, className = "h-4 w-4" }) {
+  const [failed, setFailed] = useState(false);
+  const check = (image) => { if (image?.complete && !image.naturalWidth) setFailed(true); };
+  return url && !failed ? <img ref={check} src={url} alt="" loading="lazy" className={`shrink-0 object-contain ${className}`} onError={() => setFailed(true)} /> : null;
+}
+
+function Heading({ id, icon: Icon, color, title, text, scope = "all", children }) {
+  return <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="flex min-w-0 items-start gap-2.5"><Icon className={`mt-1 h-5 w-5 shrink-0 ${color}`} aria-hidden="true" /><div><h2 id={id} className="text-xl font-black sm:text-2xl">{title}{scope !== "all" && <span className="text-muted">, {scopeName(scope)}</span>}</h2>{text && <p className="mt-0.5 max-w-2xl text-xs leading-5 text-muted sm:text-sm">{text}</p>}</div></div>
+    {children}
+  </div>;
+}
+
 // Boutons d'un même choix : un seul est actif.
-function Choices({ label, options, value, onChange, active = "bg-[#b1121d] text-white", idle = "bg-[#122a4a] text-slate-200 hover:bg-[#1a3a63]", className = "" }) {
-  return <div role="group" aria-label={label} className={className}>{options.map((option) => <button key={option.key} type="button" aria-pressed={value === option.key} onClick={() => onChange(option.key)} className={`min-h-11 rounded-full px-4 py-2 text-sm font-bold ${focus} ${value === option.key ? active : idle}`}>{option.label}{option.count != null && <span className="ml-1.5 font-normal opacity-75">{option.count}</span>}</button>)}</div>;
+function Choices({ label, options, value, onChange, className = "" }) {
+  return <div role="group" aria-label={label} className={className}>{options.map((option) => <button key={option.key} type="button" aria-pressed={value === option.key} onClick={() => onChange(option.key)} className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm font-bold transition ${focus} ${value === option.key ? "border-accent bg-accent text-white" : "border-line/15 bg-surface text-content hover:border-accent/50"}`}><span>{option.label}</span>{option.count != null && <span className={`rounded-md px-1.5 py-0.5 text-xs tabular-nums ${value === option.key ? "bg-black/20 text-white" : "bg-bg/70 text-muted"}`}>{option.count}</span>}</button>)}</div>;
 }
 
 function LeagueOptions({ leagues }) {
@@ -69,13 +83,9 @@ function Eleven({ items, scope, mode, onMode }) {
   const current = ELEVEN_MODES.find((option) => option.key === mode);
   const minutes = (item) => mode === "season" ? ownMinutes(item) : item.form.minutes;
   const team = (item) => mode === "season" ? item.club.name : item.form.team || item.club.name;
-  return <section aria-labelledby="onze-releve" className="min-w-0 overflow-hidden rounded-3xl bg-[#0f4a37] text-white">
-    <div className="px-5 pt-5 sm:px-7 sm:pt-7">
-      <h2 id="onze-releve" className="text-2xl font-black tracking-tight sm:text-3xl">Le onze de la relève{scope !== "all" && <span className="block text-base font-bold tracking-normal text-emerald-100/85 first-letter:uppercase">{scopeName(scope)}</span>}</h2>
-      <Choices label="Période du onze" options={ELEVEN_MODES} value={mode} onChange={onMode} active="bg-white text-[#0a2f24]" idle="bg-[#0a2f24] text-emerald-50 hover:bg-[#0c3a2c]" className="mt-4 flex flex-wrap gap-2" />
-      <p className="mt-3 max-w-prose text-sm leading-6 text-emerald-100/85">{current.text}</p>
-    </div>
-    {!lines ? <p className="px-5 pb-7 pt-4 text-sm font-bold sm:px-7">Trop peu de titulaires réguliers dans ce championnat pour former un onze.</p> : <div className="relative mt-4 px-2 pb-6 pt-7 sm:px-6">
+  return <section aria-labelledby="onze-releve" className="min-w-0">
+    <Heading id="onze-releve" icon={Shirt} color="text-emerald-500" title="Le onze de la relève" text={current.text} scope={scope}><Choices label="Période du onze" options={ELEVEN_MODES} value={mode} onChange={onMode} className="flex flex-wrap gap-2" /></Heading>
+    {!lines ? <p className="rounded-2xl border border-dashed border-line/15 bg-surface/40 p-6 text-center text-sm text-muted">Trop peu de titulaires réguliers dans ce championnat pour former un onze.</p> : <div className="relative overflow-hidden rounded-2xl border border-line/10 bg-gradient-to-b from-[#115540] to-[#0a3024] px-2 pb-6 pt-7 text-white sm:px-6">
       <span aria-hidden="true" className={`${PITCH_LINES} inset-x-2 bottom-4 top-2 rounded-sm border-2 sm:inset-x-4`} />
       <span aria-hidden="true" className={`${PITCH_LINES} inset-x-2 top-1/2 border-t-2 sm:inset-x-4`} />
       <span aria-hidden="true" className={`${PITCH_LINES} left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full border-2`} />
@@ -93,30 +103,36 @@ function Eleven({ items, scope, mode, onMode }) {
   </section>;
 }
 
-/* À la une */
+/* En forme et classements */
 
-function Spotlight({ items, scope, ranking, onRanking }) {
-  const tops = useMemo(() => highlights(items, 6), [items]);
-  const tabs = HIGHLIGHTS.filter((tab) => tops[tab.key].length);
-  const tab = tabs.find((item) => item.key === ranking) || tabs[0];
-  if (!tab) return null;
-  const [lead, ...others] = tops[tab.key];
-  const form = tab.key === "form";
-  const figures = (item) => form ? item.form : item.totals;
-  const teamName = (item) => (form && item.form.team) || item.club.name;
-  // Le niveau n'est connu que pour l'équipe principale du joueur.
-  const level = (item) => scope !== item.competition && teamName(item) === item.club.name && item.competition ? `, ${item.competition.replace("Challenger Pro League", "Challenger")}` : "";
-  const value = (item) => form || tab.key === "decisive" ? decisive(figures(item)) : `${item.totals.minutes.toLocaleString("fr-BE")} min`;
-  const games = (item) => figures(item).appearances ? count(figures(item).appearances, "match", "matchs") : null;
-  return <section aria-labelledby="a-la-une" className="min-w-0 rounded-3xl bg-[#08192d] p-5 text-white sm:p-7">
-    <h2 id="a-la-une" className="text-2xl font-black tracking-tight sm:text-3xl">Classements{scope !== "all" && <span className="block text-base font-bold tracking-normal text-slate-300 first-letter:uppercase">{scopeName(scope)}</span>}</h2>
-    <Choices label="Classement" options={tabs} value={tab.key} onChange={onRanking} active="bg-white text-[#08192d]" className="mt-4 flex flex-wrap gap-2" />
-    <p className="mt-3 text-sm leading-6 text-slate-300">{tab.text}</p>
-    <Link href={`/players/${lead.player.id}`} prefetch={false} className={`mt-4 flex min-h-36 gap-4 overflow-hidden rounded-2xl bg-[#b1121d] sm:min-h-44 ${focus}`}>
-      <Portrait player={lead.player} className="w-32 text-3xl sm:w-40" />
-      <span className="min-w-0 flex-1 self-end py-4 pr-4"><b className="block text-2xl font-black leading-7 tracking-tight">{lead.player.name}</b><span className="mt-1 block text-sm text-rose-100">{teamName(lead)}, {ageText(lead)}</span><span className="mt-3 block text-xl font-black leading-6">{value(lead)}</span>{games(lead) && <span className="block text-sm text-rose-100">en {games(lead)}</span>}</span>
-    </Link>
-    <ol start={2} className="mt-3 divide-y divide-white/10">{others.map((item, index) => <li key={item.player.id}><Link href={`/players/${item.player.id}`} prefetch={false} className={`flex items-center gap-2.5 rounded-lg py-2.5 ${focus}`}><span className="w-4 shrink-0 text-center text-sm font-bold tabular-nums text-slate-400">{index + 2}</span><Portrait player={item.player} className="h-11 w-11 rounded-full text-xs" /><span className="min-w-0 flex-1"><b className="block truncate text-[15px] sm:text-base">{item.player.name}</b><span className="block truncate text-[13px] text-slate-300 sm:text-sm">{teamName(item)}{level(item)}</span></span><span className="shrink-0 text-right"><b className="block text-sm">{value(item)}</b><span className="block text-xs text-slate-400">{games(item)}</span></span></Link></li>)}</ol>
+function InForm({ items, scope }) {
+  const [lead, ...others] = useMemo(() => highlights(items, 5).form, [items]);
+  if (!lead) return null;
+  const team = (item) => item.form.team || item.club.name;
+  return <section aria-labelledby="en-forme">
+    <Heading id="en-forme" icon={Flame} color="text-orange-400" title="En forme" text="Le plus de buts et de passes décisives en club ces 30 derniers jours." scope={scope} />
+    <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <Link href={`/players/${lead.player.id}`} prefetch={false} className={`flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-amber-300/30 bg-gradient-to-r from-amber-300/[0.14] via-surface to-surface p-4 transition hover:border-amber-300/60 ${focus}`}>
+        <span className="flex items-center gap-4"><Portrait player={lead.player} className="h-20 w-20 rounded-2xl text-xl" /><span className="min-w-0"><span className="flex items-center gap-1.5 text-xs font-black text-amber-500"><Trophy className="h-3.5 w-3.5" aria-hidden="true" />Espoir du moment</span><b className="mt-1 block text-xl font-black leading-6">{lead.player.name}</b><span className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Logo url={lead.club.logo_url} /><span className="truncate">{team(lead)}, {ageText(lead)}</span></span></span></span>
+        <span className="grid grid-cols-4 border-t border-line/10 pt-3 text-center text-[11px] text-muted"><Cell value={lead.form.appearances} label={lead.form.appearances > 1 ? "matchs" : "match"} /><Cell value={lead.form.minutes} label="min" /><Cell value={lead.form.goals} label={lead.form.goals > 1 ? "buts" : "but"} /><Cell value={lead.form.assists} label={lead.form.assists > 1 ? "passes" : "passe"} /></span>
+      </Link>
+      {others.length > 0 && <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{others.map((item) => <Link key={item.player.id} href={`/players/${item.player.id}`} prefetch={false} className={`min-w-0 p-3 text-center ${tile} ${focus}`}><Portrait player={item.player} className="mx-auto h-14 w-14 rounded-2xl" /><b className="mt-2 block truncate text-sm font-black">{item.player.name}</b><span className="block truncate text-[11px] text-muted">{team(item)}</span><span className="mt-3 flex justify-center gap-5 text-[11px] text-muted"><Cell value={item.form.goals} label={item.form.goals > 1 ? "buts" : "but"} /><Cell value={item.form.assists} label={item.form.assists > 1 ? "passes" : "passe"} /></span></Link>)}</div>}
+    </div>
+  </section>;
+}
+
+function Cell({ value, label }) {
+  return <span><b className="block text-base font-black tabular-nums text-content">{value.toLocaleString("fr-BE")}</b>{label}</span>;
+}
+
+function Boards({ items, scope }) {
+  const tops = useMemo(() => highlights(items, 4), [items]);
+  const boards = BOARDS.filter((board) => tops[board.key].length);
+  if (!boards.length) return null;
+  const value = (board, item) => board.key === "decisive" ? decisive(item.totals) : `${item.totals.minutes.toLocaleString("fr-BE")} min`;
+  return <section aria-labelledby="chiffres" className="min-w-0">
+    <Heading id="chiffres" icon={Trophy} color="text-pink-400" title="La relève en chiffres" text="Depuis le début de la saison." scope={scope} />
+    <div className="grid gap-3">{boards.map((board) => <div key={board.key} className="rounded-2xl border border-line/10 bg-surface/60 p-3"><h3 className="mb-1.5 px-1.5 text-sm font-black text-muted">{board.title}</h3><ol>{tops[board.key].map((item, index) => <li key={item.player.id}><Link href={`/players/${item.player.id}`} prefetch={false} className={`flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 transition hover:bg-line/[0.06] ${focus}`}><span className={`w-4 text-center text-xs font-black ${index ? "text-muted" : "text-amber-500"}`}>{index + 1}</span><Portrait player={item.player} className="h-9 w-9 rounded-xl text-[11px]" /><span className="min-w-0 flex-1"><b className="block truncate text-sm">{item.player.name}</b><span className="block truncate text-[11px] text-muted">{item.club.name}</span></span><b className="shrink-0 text-sm tabular-nums">{value(board, item)}</b></Link></li>)}</ol></div>)}</div>
   </section>;
 }
 
@@ -126,65 +142,73 @@ function PlayerCard({ item }) {
   const tag = selectionTag(item);
   const { appearances, minutes, goals = 0, assists = 0 } = item.totals;
   const keeper = positionGroup(item.player.position).key === "GK";
-  return <Link href={`/players/${item.player.id}`} prefetch={false} className={`group flex min-w-0 flex-col overflow-hidden rounded-xl bg-[#08192d] text-white transition-colors hover:bg-[#0d2340] ${focus}`}>
-    <span className="relative flex h-32 items-end justify-end overflow-hidden bg-[#122a4a] sm:h-36">
-      <span className="absolute left-3 top-3 leading-none">{item.age ?? item.maxAge ? <><b className="block text-5xl font-black leading-[.85] tracking-tighter">{item.age ?? item.maxAge}</b><span className="mt-1.5 block text-xs text-slate-300">{item.age == null ? "ans max." : "ans"}</span></> : <span className="block w-16 text-xs leading-4 text-slate-300">Âge non communiqué</span>}</span>
-      <Portrait player={item.player} className="h-full w-[54%] text-2xl" />
-      {tag && <span className={`absolute bottom-0 left-0 max-w-full truncate rounded-tr-lg px-2 py-1 text-[11px] font-bold leading-4 ${tag.tone}`}>{tag.text}</span>}
-    </span>
-    <span className="flex flex-1 flex-col p-3">
-      <b className="block text-[15px] font-black leading-5">{item.player.name}</b>
-      <span className="mt-0.5 block text-xs leading-5 text-slate-300">{item.club.name}{item.clubNeedsConfirmation ? " (à confirmer)" : ""}<span className="block text-slate-400">{ROLE_LABELS[item.place?.role] || positionLabel(item.player.position) || "Poste inconnu"}</span></span>
-      <span className="mt-auto block pt-3">{minutes > 0
-        ? <span className="grid grid-cols-[2fr_3fr] gap-x-2 gap-y-0.5 border-t border-white/10 pt-2"><Figure value={appearances ?? "–"} label={appearances > 1 ? "matchs" : "match"} /><Figure value={minutes.toLocaleString("fr-BE")} label="min" />{!keeper && <><Figure value={goals} label={goals > 1 ? "buts" : "but"} /><Figure value={assists} label={assists > 1 ? "passes" : "passe"} /></>}</span>
-        : <span className="block border-t border-white/10 pt-2 text-xs leading-5 text-slate-400">Pas encore joué en club cette saison</span>}</span>
-      {item.otherTeam && <span className="mt-1.5 block text-[11px] leading-4 text-slate-400">{item.otherTeam.minutes >= minutes ? "Toutes" : item.otherTeam.minutes.toLocaleString("fr-BE")} avec {item.otherTeam.name}</span>}
-    </span>
+  return <Link href={`/players/${item.player.id}`} prefetch={false} className={`flex min-w-0 flex-col p-3 sm:p-4 ${tile} ${focus}`}>
+    <span className="flex items-start justify-between gap-2"><Portrait player={item.player} className="h-16 w-16 rounded-2xl text-lg" />{(item.age ?? item.maxAge) != null && <span className="text-right leading-none"><b className="block text-2xl font-black tabular-nums">{item.age ?? item.maxAge}</b><span className="text-[11px] text-muted">{item.age == null ? "ans max." : "ans"}</span></span>}</span>
+    <b className="mt-3 block text-[15px] font-black leading-5">{item.player.name}</b>
+    <span className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Logo url={item.club.logo_url} /><span className="truncate">{item.club.name}{item.clubNeedsConfirmation ? " (à confirmer)" : ""}</span></span>
+    <span className="mt-0.5 block text-xs text-muted">{ROLE_LABELS[item.place?.role] || positionLabel(item.player.position) || "Poste inconnu"}</span>
+    {tag && <span className={`mt-2 max-w-full self-start truncate rounded-full px-2 py-0.5 text-[11px] font-bold ${tag.tone}`}>{tag.text}</span>}
+    <span className="mt-auto block pt-3">{minutes > 0
+      ? <span className="grid grid-cols-[2fr_3fr] gap-x-2 gap-y-0.5 border-t border-line/10 pt-2.5"><Figure value={appearances ?? "–"} label={appearances > 1 ? "matchs" : "match"} /><Figure value={minutes.toLocaleString("fr-BE")} label="min" />{!keeper && <><Figure value={goals} label={goals > 1 ? "buts" : "but"} /><Figure value={assists} label={assists > 1 ? "passes" : "passe"} /></>}</span>
+      : <span className="block border-t border-line/10 pt-2.5 text-xs leading-5 text-muted">Pas encore joué en club cette saison</span>}</span>
+    {item.otherTeam && <span className="mt-1.5 block text-[11px] leading-4 text-muted">{item.otherTeam.minutes >= minutes ? "Toutes" : item.otherTeam.minutes.toLocaleString("fr-BE")} avec {item.otherTeam.name}</span>}
   </Link>;
 }
 
 function Figure({ value, label }) {
-  return <span className="whitespace-nowrap text-xs text-slate-400"><b className="text-sm font-black tabular-nums text-white">{value}</b> {label}</span>;
+  return <span className="whitespace-nowrap text-xs text-muted"><b className="text-sm font-black tabular-nums text-content">{value}</b> {label}</span>;
 }
 
 // Les derniers buts et passes, limités aux joueurs du championnat choisi.
-function LatestDecisive({ data, items }) {
+function LatestDecisive({ data, items, scope }) {
   const [all, setAll] = useState(false);
   const players = new Map(items.filter((item) => !item.otherCountry).map((item) => [item.player.id, item]));
   const rows = (data.latest || []).filter((row) => players.has(row.playerId));
   if (!rows.length) return null;
-  return <section aria-labelledby="derniers-buts" className="min-w-0 text-fg">
-    <h2 id="derniers-buts" className="text-xl font-black tracking-tight">Derniers buts et passes</h2>
-    <ul className="mt-3 divide-y divide-line/15 border-y border-line/15">{rows.slice(0, all ? 30 : 5).map((row) => {
+  return <section aria-labelledby="derniers-buts">
+    <Heading id="derniers-buts" icon={Clock3} color="text-violet-400" title="Derniers buts et passes" text="Les espoirs décisifs ces dix derniers jours." scope={scope}>{rows.length > 4 && !all && <button type="button" onClick={() => setAll(true)} className={`min-h-11 rounded-lg border border-line/15 px-3 py-2 text-xs font-bold hover:border-accent/50 ${focus}`}>Voir les {Math.min(rows.length, 30)}</button>}</Heading>
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{rows.slice(0, all ? 30 : 8).map((row, index) => {
       const { player } = players.get(row.playerId);
-      return <li key={`${row.playerId}${row.matchId}`} className="flex items-center gap-3 py-2.5">
-        <Portrait player={player} className="h-11 w-11 rounded-full text-xs" />
-        <span className="min-w-0 flex-1"><Link href={`/players/${player.id}`} prefetch={false} className={`block truncate font-bold ${focus}`}>{player.name}</Link><Link href={`/matchs/${row.matchId}`} prefetch={false} className={`block truncate text-[13px] text-muted underline decoration-line/30 underline-offset-4 sm:text-sm ${focus}`}>{row.home} {row.score} {row.away}</Link></span>
-        <span className="shrink-0 text-right"><b className="block text-sm">{decisive(row)}</b><span className="block text-xs text-muted">{new Date(row.kickoff).toLocaleDateString("fr-BE", { timeZone: "Europe/Brussels", weekday: "short", day: "numeric", month: "short" })}</span></span>
-      </li>;
+      return <li key={`${row.playerId}${row.matchId}`} className={`min-w-0 ${index > 3 && !all ? "hidden sm:block" : ""}`}><Link href={`/matchs/${row.matchId}`} prefetch={false} className={`block p-3 sm:p-4 ${tile} ${focus}`}>
+        <span className="flex items-center gap-3"><Portrait player={player} className="h-12 w-12 rounded-2xl text-sm" /><span className="min-w-0"><b className="block truncate text-sm font-black">{player.name}</b><span className="block truncate text-[11px] text-muted">{row.home} {row.score} {row.away}</span></span></span>
+        <span className="mt-3 flex justify-between border-t border-line/10 pt-3 text-xs"><b>{decisive(row)}</b><span className="text-muted">{new Date(row.kickoff).toLocaleDateString("fr-BE", { timeZone: "Europe/Brussels", weekday: "short", day: "numeric", month: "short" })}</span></span>
+      </Link></li>;
     })}</ul>
-    {rows.length > 5 && !all && <button type="button" onClick={() => setAll(true)} className={`mt-2 min-h-11 text-sm font-bold underline underline-offset-4 ${focus}`}>Voir les {Math.min(rows.length, 30)} derniers</button>}
   </section>;
 }
 
-function NextMatches({ data, items }) {
-  const clubIds = new Set(items.map((item) => item.club.id).filter(Boolean));
-  const matches = data.matches.filter((match) => clubIds.has(match.home_club_id) || clubIds.has(match.away_club_id)).slice(0, 4);
-  if (!matches.length) return null;
-  const names = (match) => items.filter((item) => item.club.id && [match.home_club_id, match.away_club_id].includes(item.club.id)).slice(0, 3).map((item) => shortName(item.player.name));
-  return <section aria-labelledby="prochains" className="min-w-0 text-fg"><h2 id="prochains" className="text-xl font-black tracking-tight">Leurs prochains matchs</h2><ul className="mt-3 divide-y divide-line/15 border-y border-line/15">{matches.map((match) => <li key={match.id}><Link href={`/matchs/${match.id}`} prefetch={false} className={`grid gap-y-0.5 py-3 ${focus}`}><span className="text-sm text-muted">{new Date(match.kickoff).toLocaleString("fr-BE", { timeZone: "Europe/Brussels", weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span><b>{data.clubs[match.home_club_id]?.name || "Club"} – {data.clubs[match.away_club_id]?.name || "Club"}</b><span className="text-sm text-muted">avec {names(match).join(", ")}</span></Link></li>)}</ul></section>;
+// Prochains matchs où un joueur affiché peut jouer.
+function nextMatches(data, items) {
+  const byClub = new Map();
+  for (const item of items) if (item.club.id) byClub.set(item.club.id, [...(byClub.get(item.club.id) || []), item]);
+  return data.matches.map((match) => ({ match, players: [...(byClub.get(match.home_club_id) || []), ...(byClub.get(match.away_club_id) || [])] })).filter(({ players }) => players.length);
+}
+const playerNames = (players) => players.slice(0, 3).map((item) => shortName(item.player.name)).join(", ") + (players.length > 3 ? ` et ${players.length - 3} de plus` : "");
+const matchDay = (value) => new Date(value).toLocaleDateString("fr-BE", { timeZone: "Europe/Brussels", weekday: "short", day: "numeric", month: "short" });
+
+function NextMatches({ data, rows, scope }) {
+  if (!rows.length) return null;
+  const side = (id) => { const club = data.clubs[id]; return <span className="min-w-0"><span className="flex h-10 items-center justify-center"><Logo url={club?.logo_url} className="h-10 w-10" /></span><b className="mt-2 block truncate text-xs">{club?.name || "Club"}</b></span>; };
+  return <section aria-labelledby="prochains">
+    <Heading id="prochains" icon={CalendarDays} color="text-amber-400" title="À suivre" text="Leurs prochains matchs. La présence des joueurs reste à confirmer." scope={scope} />
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{rows.slice(0, 4).map(({ match, players }, index) => <Link key={match.id} href={`/matchs/${match.id}`} prefetch={false} className={`min-w-0 p-4 ${index > 2 ? "hidden sm:block" : ""} ${tile} ${focus}`}>
+      <span className="flex justify-between text-xs text-muted"><span>{matchDay(match.kickoff)}</span><b className="text-content">{new Date(match.kickoff).toLocaleTimeString("fr-BE", { timeZone: "Europe/Brussels", hour: "2-digit", minute: "2-digit" })}</b></span>
+      <span className="my-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">{side(match.home_club_id)}<span className="text-xs text-muted">vs</span>{side(match.away_club_id)}</span>
+      <span className="block truncate border-t border-line/10 pt-3 text-xs"><b>{playerNames(players)}</b></span>
+    </Link>)}</div>
+  </section>;
 }
 
 function Unlisted({ people, teams }) {
   if (!people?.length) return null;
   const groups = ["u21", "u19", "u18", "u17"].map((level) => ({ level, team: teams.find((team) => team.level === level), rows: people.filter((person) => person.level === level) })).filter((group) => group.rows.length);
-  return <section aria-labelledby="aussi" className="rounded-2xl border border-line/15 p-5 text-fg"><h2 id="aussi" className="text-xl font-black tracking-tight">Aussi appelés chez les jeunes Diables</h2><p className="mt-1 text-sm leading-6 text-muted">Ils figurent dans la dernière liste de la fédération, mais n’ont pas encore de statistiques chez nous.</p><dl className="mt-4 space-y-3">{groups.map(({ level, team, rows }) => <div key={level} className="gap-4 sm:grid sm:grid-cols-[4rem_1fr]"><dt className="font-black">{team && level !== "u18" ? <Link href={`/diables-rouges?equipe=${encodeURIComponent(team.id)}`} prefetch={false} className="underline underline-offset-4">{LEVELS[level]}</Link> : LEVELS[level]}</dt><dd className="text-sm leading-6">{rows.map((person) => `${person.name}${person.club ? ` (${person.club})` : ""}`).join(", ")}</dd></div>)}</dl></section>;
+  return <section aria-labelledby="aussi"><Heading id="aussi" icon={Flag} color="text-cyan-400" title="Aussi appelés chez les jeunes Diables" text="Ils figurent dans la dernière liste de la fédération, mais n’ont pas encore de statistiques chez nous." /><dl className="space-y-3 rounded-2xl border border-line/10 bg-surface/60 p-4">{groups.map(({ level, team, rows }) => <div key={level} className="gap-4 sm:grid sm:grid-cols-[4rem_1fr]"><dt className="font-black">{team && level !== "u18" ? <Link href={`/diables-rouges?equipe=${encodeURIComponent(team.id)}`} prefetch={false} className="underline underline-offset-4">{LEVELS[level]}</Link> : LEVELS[level]}</dt><dd className="text-sm leading-6">{rows.map((person) => `${person.name}${person.club ? ` (${person.club})` : ""}`).join(", ")}</dd></div>)}</dl></section>;
 }
 
 // Réglages de la page, gardés dans l'adresse : on les retrouve en revenant d'une fiche,
 // et un lien partagé ouvre la même vue.
-const DEFAULTS = { scope: "all", mode: "form", ranking: "form", view: "all", position: "all", selection: "all", sort: "minutes", query: "", limit: 24 };
-const PARAMS = { scope: "championnat", mode: "onze", ranking: "classement", view: "groupe", position: "poste", selection: "selection", sort: "tri", query: "recherche", limit: "nombre" };
+const DEFAULTS = { scope: "all", mode: "form", view: "all", position: "all", selection: "all", sort: "minutes", query: "", limit: 24 };
+const PARAMS = { scope: "championnat", mode: "onze", view: "groupe", position: "poste", selection: "selection", sort: "tri", query: "recherche", limit: "nombre" };
 
 function readSettings(search) {
   const params = new URLSearchParams(search);
@@ -203,7 +227,7 @@ function settingsUrl(settings) {
 export default function ProspectsExplorer({ initial = null, children = null }) {
   const [data, setData] = useState({ ...EMPTY, ...(initial || {}), loading: !initial, error: "" });
   const [settings, setSettings] = useState(DEFAULTS);
-  const { mode, ranking, view, position, selection, sort, query, limit } = settings;
+  const { mode, view, position, selection, sort, query, limit } = settings;
   // Championnat inconnu dans une adresse : toute la page.
   const scope = ["all", "abroad"].includes(settings.scope) || data.prospects.some((item) => item.competition === settings.scope) ? settings.scope : "all";
   const search = useRef(null);
@@ -248,36 +272,64 @@ export default function ProspectsExplorer({ initial = null, children = null }) {
   const reset = (event) => keepInPlace(event, () => change({ scope: "all", query: "", view: "all", position: "all", selection: "all" }));
   const viewText = PROSPECT_VIEWS.find((tab) => tab.key === view).text;
 
-  return <main className="space-y-10 pb-12">
+  const upcoming = nextMatches(data, data.prospects);
+  const scopedUpcoming = nextMatches(data, items);
+  const ready = data.prospects.length > 0;
+  const stats = [
+    { label: "joueurs", value: data.prospects.length, icon: Users },
+    { label: "18 ans et moins", value: data.prospects.filter((item) => inView(item, "gems")).length, icon: Sparkles },
+    { label: "à l’étranger", value: data.prospects.filter((item) => item.abroad === true).length, icon: MapPin },
+    { label: "Diables Rouges", value: data.prospects.filter((item) => inView(item, "devils")).length, icon: Trophy },
+    { label: "autre sélection", value: data.prospects.filter((item) => inView(item, "colors")).length, icon: Flag },
+  ];
+  const explore = () => { search.current?.focus({ preventScroll: true }); document.getElementById("joueurs")?.scrollIntoView({ block: "start" }); };
+
+  return <main className="relative space-y-9 pb-12 text-content">
     <header>
-      <nav aria-label="Pages des joueurs belges" className="mb-5 flex gap-5 text-sm font-bold"><Link href="/belges-a-l-etranger" className={`border-b-2 border-transparent pb-1 text-muted hover:text-fg ${focus}`}>Belges à l’étranger</Link><span aria-current="page" className="border-b-2 border-rose-500 pb-1 text-fg">Espoirs et relève</span></nav>
-      <h1 className="text-4xl font-black leading-[1.05] tracking-tight text-fg sm:text-6xl">Espoirs et relève belges</h1>
-      <p className="mt-3 max-w-prose text-base leading-7 text-muted">Les Belges de 23 ans et moins qui jouent cette saison, en club ou chez les jeunes Diables.</p>
-      {data.prospects.length > 0 && <div className="mt-6"><p id="championnat" className="text-sm font-bold text-fg">Où jouent-ils ?</p><Choices label="Où jouent-ils ?" options={scopes} value={abroad ? "abroad" : scope} onChange={(value) => change({ scope: value })} className="mt-2 flex flex-wrap gap-2" />
-        {abroad && <select aria-label="Championnat étranger" value={scope} onChange={(event) => change({ scope: event.target.value })} className={`${field} mt-2 sm:max-w-xs`}><option value="abroad">Tous les championnats étrangers</option><LeagueOptions leagues={foreign} /></select>}
-        <button type="button" onClick={() => { search.current?.focus({ preventScroll: true }); document.getElementById("joueurs")?.scrollIntoView({ block: "start" }); }} className={`mt-3 flex min-h-11 items-center gap-2 text-sm font-bold text-fg underline underline-offset-4 ${focus}`}><Search className="h-4 w-4" aria-hidden="true" />Chercher un joueur</button>
-      </div>}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-8 -z-10 h-72 bg-[radial-gradient(circle_at_top,rgba(227,6,19,0.14),transparent_68%)]" />
+      <nav aria-label="Pages des joueurs belges" className="mb-5 flex flex-wrap gap-2"><Link href="/belges-a-l-etranger" className={`rounded-xl border border-line/10 bg-surface px-4 py-2 text-sm font-bold text-muted hover:border-accent/50 ${focus}`}>Belges à l’étranger</Link><span aria-current="page" className="rounded-xl border border-accent/50 bg-accent/10 px-4 py-2 text-sm font-bold">Espoirs & relève</span></nav>
+      <div className="relative overflow-hidden rounded-3xl border border-line/10 bg-gradient-to-br from-surface via-surface2/80 to-bg shadow-[0_24px_70px_-45px_rgba(0,0,0,0.95)] lg:grid lg:grid-cols-[3fr_2fr]">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-20 [background-image:linear-gradient(rgba(255,255,255,.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.04)_1px,transparent_1px)] [background-size:38px_38px]" />
+        <div className="relative px-6 py-7 sm:px-8 sm:py-9">
+          <p className="text-xs font-black uppercase tracking-[0.22em] text-accent">La relève</p>
+          <h1 className="mt-2 text-3xl font-black sm:text-5xl">Espoirs belges</h1>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-muted sm:text-base">Les Belges de 23 ans et moins qui jouent cette saison, en club ou chez les jeunes Diables.</p>
+          {ready && <button type="button" onClick={explore} className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-bold text-white hover:opacity-90 ${focus}`}><Search className="h-4 w-4" aria-hidden="true" />Chercher un joueur</button>}
+          <dl className="mt-6 grid grid-cols-3 gap-2 sm:grid-cols-5 sm:gap-3">{stats.map(({ label, value, icon: Icon }) => <div key={label} className="flex flex-col rounded-2xl border border-line/10 bg-bg/50 p-3"><Icon className="mb-2 h-4 w-4 text-accent" aria-hidden="true" /><dd className="text-xl font-black tabular-nums">{ready ? value : "—"}</dd><dt className="text-[11px] leading-4 text-muted">{label}</dt></div>)}</dl>
+        </div>
+        <aside aria-label="Prochains matchs" className="relative hidden flex-col justify-center gap-2 border-l border-line/10 bg-gradient-to-br from-line/[0.04] via-transparent to-accent/[0.07] px-7 lg:flex">
+          <p className="mb-1 flex items-center gap-2 text-sm font-black text-amber-500"><CalendarDays className="h-4 w-4" aria-hidden="true" />À suivre prochainement</p>
+          {upcoming.slice(0, 3).map(({ match, players }) => <Link key={match.id} href={`/matchs/${match.id}`} prefetch={false} className={`block rounded-xl border border-line/10 bg-bg/50 px-3 py-2.5 transition hover:border-accent/40 ${focus}`}><span className="block text-xs text-muted">{matchDay(match.kickoff)}</span><b className="mt-0.5 block truncate text-sm">{data.clubs[match.home_club_id]?.name || "Club"} – {data.clubs[match.away_club_id]?.name || "Club"}</b><span className="mt-0.5 block truncate text-xs text-muted">{playerNames(players)}</span></Link>)}
+        </aside>
+      </div>
     </header>
-    {data.loading && <p className="text-sm text-muted">Chargement des joueurs…</p>}
-    {!data.loading && data.error && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-fg">{data.error}</p>}
-    {data.prospects.length > 0 && <>
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.15fr_1fr]"><Eleven items={items} scope={scope} mode={mode} onMode={(value) => change({ mode: value, limit })} /><Spotlight items={items} scope={scope} ranking={ranking} onRanking={(value) => change({ ranking: value, limit })} /></div>
-      <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-2"><LatestDecisive data={data} items={items} /><NextMatches data={data} items={items} /></div>
+    {data.loading && <div aria-label="Chargement des joueurs" className="grid gap-4 sm:grid-cols-2"><div className="h-48 animate-pulse rounded-2xl bg-surface" /><div className="h-48 animate-pulse rounded-2xl bg-surface" /></div>}
+    {!data.loading && data.error && <p role="alert" className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-sm">{data.error}</p>}
+    {ready && <>
+      <section aria-labelledby="championnat" className="rounded-2xl border border-line/15 bg-surface/35 p-3.5 sm:p-5">
+        <h2 id="championnat" className="mb-3 text-xl font-black sm:text-2xl">Où jouent-ils ?</h2>
+        <Choices label="Championnat affiché" options={scopes} value={abroad ? "abroad" : scope} onChange={(value) => change({ scope: value })} className="grid grid-cols-2 gap-2 sm:grid-cols-4" />
+        {abroad && <select aria-label="Championnat étranger" value={scope} onChange={(event) => change({ scope: event.target.value })} className={`${field} mt-2`}><option value="abroad">Tous les championnats étrangers</option><LeagueOptions leagues={foreign} /></select>}
+        <p className="mt-2 text-xs text-muted">Votre choix s’applique à toute la page.</p>
+      </section>
+      <InForm items={items} scope={scope} />
+      <div className="grid grid-cols-1 items-start gap-9 lg:grid-cols-[1.2fr_1fr] lg:gap-6"><Eleven items={items} scope={scope} mode={mode} onMode={(value) => change({ mode: value, limit })} /><Boards items={items} scope={scope} /></div>
+      <LatestDecisive data={data} items={items} scope={scope} />
+      <NextMatches data={data} rows={scopedUpcoming} scope={scope} />
       <section aria-labelledby="joueurs">
-        <h2 id="joueurs" className="text-3xl font-black tracking-tight text-fg">Tous les joueurs{scope !== "all" && <span className="block text-lg font-bold tracking-normal text-muted first-letter:uppercase">{scopeName(scope)}</span>}</h2>
-        <Choices label="Âge et sélection" options={views} value={view} onChange={(value) => change({ view: value })} className="mt-4 flex flex-wrap gap-2" />
-        {viewText && <p className="mt-3 text-sm text-muted">{viewText}</p>}
-        <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
-          <label className="col-span-2 flex min-w-0 items-center gap-2 rounded-lg border border-white/15 bg-[#071527] px-3 text-white lg:col-span-1"><Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" /><input ref={search} aria-label="Rechercher un joueur ou un club" placeholder="Chercher un joueur ou un club" value={query} onChange={(event) => change({ query: event.target.value })} className="w-full min-w-0 bg-transparent py-2.5 text-sm outline-none placeholder:text-slate-400" /></label>
+        <Heading id="joueurs" icon={Users} color="text-accent" title="Tous les espoirs" text={viewText || "Classés par temps de jeu, club et réserve compris."} scope={scope}><span aria-live="polite" className="rounded-full border border-line/15 bg-surface px-3 py-1 text-xs font-bold text-muted">{count(filtered.length, "joueur")}</span></Heading>
+        <Choices label="Âge et sélection" options={views} value={view} onChange={(value) => change({ view: value })} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" />
+        <div className="mb-4 mt-3 grid grid-cols-2 gap-2 rounded-2xl border border-line/10 bg-surface/70 p-3 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
+          <label className="col-span-2 flex min-w-0 items-center gap-2 rounded-xl border border-line/10 bg-bg/50 px-3 lg:col-span-1"><Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" /><input ref={search} aria-label="Rechercher un joueur ou un club" placeholder="Joueur ou club…" value={query} onChange={(event) => change({ query: event.target.value })} className="min-h-11 w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted" /></label>
           <select aria-label="Championnat" value={scope} onChange={(event) => keepInPlace(event, () => change({ scope: event.target.value }))} className={field}><option value="all">Championnat : tous</option><option value="abroad">À l’étranger</option><LeagueOptions leagues={leagues} /></select>
           <select aria-label="Poste" value={position} onChange={(event) => change({ position: event.target.value })} className={field}><option value="all">Poste : tous</option>{[["GK", "Gardiens"], ["DEF", "Défenseurs"], ["MID", "Milieux"], ["FWD", "Attaquants"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           <select aria-label="Sélection" value={selection} onChange={(event) => change({ selection: event.target.value })} className={field}><option value="all">Sélection : toutes</option>{levels.map((level) => <option key={level} value={level}>{LEVELS[level]} du moment</option>)}{data.prospects.some((item) => item.selection?.worldCup) && <option value="worldCup">Mondial U17 2026</option>}</select>
           <select aria-label="Trier" value={sort} onChange={(event) => change({ sort: event.target.value })} className={field}><option value="minutes">Tri : temps de jeu</option><option value="goals">Tri : buts et passes</option><option value="age">Tri : plus jeunes</option></select>
+          {filtering && <button type="button" onClick={reset} className={`col-span-2 min-h-11 rounded-xl border border-line/15 px-3 py-2 text-xs font-bold text-muted hover:text-content lg:col-span-5 ${focus}`}>Effacer les filtres</button>}
         </div>
-        <div className="mt-4 flex min-h-6 flex-wrap items-center justify-between gap-2"><p aria-live="polite" className="text-sm text-muted">{count(filtered.length, "joueur")}</p>{filtering && <button type="button" onClick={reset} className={`text-sm font-bold text-fg underline underline-offset-4 ${focus}`}>Tout afficher</button>}</div>
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">{filtered.slice(0, limit).map((item) => <PlayerCard key={item.player.id} item={item} />)}</div>
-        {!filtered.length && <p className="py-6 text-sm text-muted">Aucun joueur ne correspond. Essayez un autre nom, ou touchez « Tout afficher ».</p>}
-        {filtered.length > limit && <button type="button" onClick={() => change({ limit: limit + 24 })} className={`mt-5 w-full rounded-lg bg-[#122a4a] px-5 py-3 text-sm font-bold text-white hover:bg-[#1a3a63] sm:w-auto ${focus}`}>Afficher 24 joueurs de plus</button>}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{filtered.slice(0, limit).map((item) => <PlayerCard key={item.player.id} item={item} />)}</div>
+        {!filtered.length && <p className="rounded-2xl border border-line/10 bg-surface p-5 text-sm text-muted">Aucun joueur ne correspond. Essayez un autre nom ou effacez les filtres.</p>}
+        {filtered.length > limit && <button type="button" onClick={() => change({ limit: limit + 24 })} className={`mt-4 min-h-11 w-full rounded-xl border border-line/15 px-3 py-2.5 text-sm font-bold text-muted transition hover:border-accent/40 hover:text-content ${focus}`}>Voir plus de joueurs ({filtered.length - limit} restant{filtered.length - limit > 1 ? "s" : ""})</button>}
       </section>
       <Unlisted people={data.unlisted} teams={data.teams || []} />
       {children}

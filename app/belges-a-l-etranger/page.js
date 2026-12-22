@@ -253,7 +253,7 @@ export default function BelgiansAbroadPage() {
             </div>
           </section>
           <Link href="/espoirs-belges" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-400/20 bg-gradient-to-r from-red-950/30 to-surface p-5 transition hover:border-red-400/50">
-            <span><span className="text-[10px] font-black uppercase tracking-widest text-rose-300">Espoirs & relève</span><span className="mt-1 block text-xl font-black">Ils prennent leur place</span><span className="mt-1 block text-sm text-muted">Les Belges de 21 ans maximum à suivre, ici et ailleurs.</span></span>
+            <span><span className="text-[10px] font-black uppercase tracking-widest text-rose-300">Espoirs & relève</span><span className="mt-1 block text-xl font-black">Ils prennent leur place</span><span className="mt-1 block text-sm text-muted">Les Belges de 23 ans et moins à suivre, ici et ailleurs.</span></span>
             <span className="inline-flex items-center gap-2 text-sm font-bold text-rose-200">Explorer la relève <ArrowRight className="h-4 w-4" /></span>
           </Link>
           {config.sections.filter((section) => section.enabled && ["today", "recap"].includes(section.key)).map((section) => <section key={section.key}><SectionHeader section={section}

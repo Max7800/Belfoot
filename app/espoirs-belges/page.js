@@ -19,9 +19,9 @@ function PlayerIndex({ prospects }) {
   const clubs = new Map();
   for (const { player, club } of prospects) clubs.set(club.name, [...(clubs.get(club.name) || []), player]);
   const groups = [...clubs].sort(([a], [b]) => a.localeCompare(b, "fr"));
-  return <details className="rounded-2xl border border-white/10 bg-[#08192d] text-white">
+  return <details className="rounded-2xl border border-line/10 bg-surface/60 text-content">
     <summary className="cursor-pointer px-5 py-4 text-base font-bold">Tous les joueurs, club par club</summary>
-    <div className="gap-x-8 px-5 pb-6 sm:columns-2 lg:columns-3">{groups.map(([club, players]) => <p key={club} className="mb-3 break-inside-avoid text-sm leading-6 text-slate-300"><b className="block text-white">{club}</b>{players.map((player, index) => <span key={player.id}>{index > 0 && ", "}<Link href={`/players/${player.id}`} prefetch={false} className="underline decoration-white/25 underline-offset-4 hover:decoration-rose-400">{player.name}</Link></span>)}</p>)}</div>
+    <div className="gap-x-8 px-5 pb-6 sm:columns-2 lg:columns-3">{groups.map(([club, players]) => <p key={club} className="mb-3 break-inside-avoid text-sm leading-6 text-muted"><b className="block text-content">{club}</b>{players.map((player, index) => <span key={player.id}>{index > 0 && ", "}<Link href={`/players/${player.id}`} prefetch={false} className="underline decoration-line/30 underline-offset-4 hover:decoration-rose-400">{player.name}</Link></span>)}</p>)}</div>
   </details>;
 }
 
