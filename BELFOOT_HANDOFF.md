@@ -107,7 +107,7 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - « Autres couleurs » : la page suit `players.national_team_id`, comme « Belges à l'étranger ». R. Bounida et J. Mokio y étaient déjà correctement renseignés, la première version ne lisait pas ce champ. Une équipe de jeunes étrangère n'est pas un choix : badge « Passé par ».
 - Piège : écrire une date sur une fiche sans nationalité la faisait sortir de la recherche. Corrigé et testé.
 - Reste, avec accord de Max : fusionner les fiches en double (M. Seghers, A. Murenzi, A. De Ridder, M. Scarpinati, peut-être S. Touré) : le fournisseur donne deux identifiants au même joueur et mélange leurs totaux, le nombre de matchs impossible est masqué ; créer les fiches des jeunes RBFA absents de la base.
-- À corriger : D. Moreira (AC Milan) n'a aucun total de Serie A, seulement 267 minutes de Ligue Europa, alors que nos feuilles en comptent 896 en club. Son instantané indiquait « UEFA Nations League » comme championnat ; ce libellé n'est plus affiché.
+- D. Moreira (AC Milan) n'avait aucun chiffre de Serie A : le fournisseur le donne « Portugal, né au Portugal » et le relevé l'écartait. Le relevé garde maintenant tout joueur suivi dont la fiche porte la nationalité belge, une lecture en base par page, aucun appel en plus. Ses chiffres arriveront au prochain cycle, attendu début janvier. Vérifié : c'était le seul dans ce cas. A. Onana n'a pas de chiffres parce qu'il est blessé depuis le Mondial.
 
 **Accueil : listes allégées**
 
