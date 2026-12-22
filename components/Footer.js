@@ -12,7 +12,7 @@ export default function Footer() {
       )}
       <div className="mt-3 flex flex-wrap justify-center gap-4 text-xs">
         <Link href="/clubs" prefetch={false} className="hover:text-content">Clubs</Link>
-        <Link href="/joueurs" prefetch={false} className="hover:text-content">Joueurs suivis</Link>
+        <Link href="/joueurs" prefetch={false} className="hover:text-content">Tous les joueurs</Link>
         <Link href="/cgu" className="hover:text-content">Conditions d&apos;utilisation</Link>
         <Link href="/confidentialite" className="hover:text-content">Confidentialité</Link>
         <Link prefetch={false} href="/confidentialite#medias-externes" className="hover:text-content">Préférences des médias</Link>
