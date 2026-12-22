@@ -11,6 +11,7 @@ alter table belfoot_projection.final_match_season_pilot
   add column permanent boolean not null default false,
   add column failures integer not null default 0 check(failures>=0),
   add column credited_on date,
+  add column checked_on date,
   add column reserved_match uuid,
   drop constraint final_match_season_pilot_window_check,
   add constraint final_match_season_pilot_window_check
@@ -84,25 +85,34 @@ $$;
 revoke all on function public.on_final_match_season_floor() from public,anon,authenticated;
 grant execute on function public.on_final_match_season_floor() to service_role;
 
--- Filet de sécurité : match des 14 derniers jours, feuille reçue, mais absent de
--- toutes les preuves de cumul. Borné et indexé, contrairement à la comparaison
--- complète des cumuls (28 s le 22/12/2026), réservée à un contrôle manuel.
+-- Filet de sécurité, une fois par jour UTC et seulement file vide : match des 14
+-- derniers jours, feuille reçue, mais absent de toutes les preuves de cumul.
+-- Séparé de la réservation (1 à 3 s mesurées le 22/12/2026, contre 1,5 s
+-- autorisées) : un dépassement ici ne peut pas bloquer le recalcul.
 create or replace function public.queue_missed_final_match_floors()
-returns integer language sql security invoker set search_path='' as $$
-  with missed as (
-    insert into public.final_match_season_queue(match_id)
-    select m.id from public.matches m join public.competitions c on c.id=m.competition_id
-    where m.kickoff>clock_timestamp()-interval '14 days' and m.kickoff<clock_timestamp()
-      and m.status='finished' and m.player_stats_synced_at is not null and m.source='apifootball'
-      and coalesce(m.ext->>'status_short','') not in ('WO','AWD')
-      and c.provider='apifootball' and c.public_visible is true
-      and c.competition_type in ('league','cup','hybrid') and c.name !~* '(friendl|amical)'
-      and exists(select 1 from public.match_player_stats p where p.match_id=m.id and p.source='apifootball'
-        and p.player_id is not null and p.club_id in (m.home_club_id,m.away_club_id)
-        and p.identity_superseded_by is null and p.minutes>0)
-      and not exists(select 1 from public.final_player_season_floors f where f.evidence_match_ids @> array[m.id])
-    on conflict(match_id) do nothing returning 1
-  ) select count(*)::integer from missed;
+returns integer language plpgsql security invoker set search_path='' set lock_timeout='500ms' set statement_timeout='5s' as $$
+declare
+  today date := (clock_timestamp() at time zone 'UTC')::date;
+  missed integer;
+begin
+  if not exists(select 1 from belfoot_projection.final_match_season_pilot
+    where id=1 and permanent and checked_on is distinct from today) then return 0; end if;
+  insert into public.final_match_season_queue(match_id)
+  select m.id from public.matches m join public.competitions c on c.id=m.competition_id
+  where m.kickoff>now()-interval '14 days' and m.kickoff<now()
+    and m.status='finished' and m.player_stats_synced_at is not null and m.source='apifootball'
+    and coalesce(m.ext->>'status_short','') not in ('WO','AWD')
+    and c.provider='apifootball' and c.public_visible is true
+    and c.competition_type in ('league','cup','hybrid') and c.name !~* '(friendl|amical)'
+    and exists(select 1 from public.match_player_stats p where p.match_id=m.id and p.source='apifootball'
+      and p.player_id is not null and p.club_id in (m.home_club_id,m.away_club_id)
+      and p.identity_superseded_by is null and p.minutes>0)
+    and not exists(select 1 from public.final_player_season_floors f where f.evidence_match_ids @> array[m.id])
+  on conflict(match_id) do nothing;
+  get diagnostics missed = row_count;
+  update belfoot_projection.final_match_season_pilot set checked_on=today where id=1;
+  return missed;
+end;
 $$;
 revoke all on function public.queue_missed_final_match_floors() from public,anon,authenticated;
 grant execute on function public.queue_missed_final_match_floors() to service_role;
@@ -126,7 +136,6 @@ begin
   if pilot.permanent then
     if pilot.credited_on is distinct from today then
       pilot.remaining_attempts:=240; pilot.failures:=0; pilot.credited_on:=today;
-      perform public.queue_missed_final_match_floors();
     end if;
     -- Ticket jamais rendu : le calcul a expiré et tout a été annulé, y compris
     -- le report du match. L'écarter ici, sinon il resterait en tête de file.

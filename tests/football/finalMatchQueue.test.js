@@ -122,6 +122,7 @@ describe("recalcul permanent", () => {
   const queue = (...outcomes) => {
     let step = 0;
     return { rpc: vi.fn((name) => ({ abortSignal: async () => {
+      if (name === "queue_missed_final_match_floors") throw new Error("délai dépassé");
       if (name === "reserve_final_match_season_pilot") return { data: outcomes[step] ? { status: "reserved", ticket: "t" + step, remaining: 200 - step } : { status: "empty" } };
       return { data: outcomes[step++] };
     } })) };
@@ -144,7 +145,10 @@ describe("recalcul permanent", () => {
     expect(await drainFinalMatchBatch(queue(ok, ok, ok, ok), options())).toEqual({ status: "processed", changed: 30, matches: 3, remaining: 198 });
     expect(await drainFinalMatchBatch(queue(ok), options())).toEqual({ status: "processed", changed: 10, matches: 1, remaining: 200 });
     expect(await drainFinalMatchBatch(queue(ok, { status: "retry" }, ok), options())).toEqual({ status: "retry", changed: 10, matches: 1, remaining: 199 });
-    expect(await drainFinalMatchBatch(queue(), options())).toEqual({ status: "empty" });
+    // File vide : vérification des oublis, dont l'échec ne change pas le bilan.
+    const idle = queue();
+    expect(await drainFinalMatchBatch(idle, options())).toEqual({ status: "empty" });
+    expect(idle.rpc.mock.calls.map(([name]) => name)).toEqual(["reserve_final_match_season_pilot", "queue_missed_final_match_floors"]);
     expect(await drainFinalMatchBatch(queue(ok), { batch: 3 })).toBeNull();
   });
   it("s'arrête si le temps restant ne suffit plus", async () => {
