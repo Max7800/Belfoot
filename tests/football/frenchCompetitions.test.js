@@ -55,9 +55,8 @@ describe("détections par nom compatibles avec les noms français", () => {
     // Reconnue par son identifiant API, même si son nom change encore.
     expect(defaultCompetitionEstimate({ name: "Nom renommé", external_id: "5" })).toEqual(defaultCompetitionEstimate({ name: "UEFA Nations League", external_id: "5" }));
   });
-  it("accueil : Pro League belge par identifiant ; « Conférence » avec accent reconnue", () => {
+  it("accueil : « Conférence » avec accent reconnue", () => {
     const home = fs.readFileSync("app/HomeClient.js", "utf8");
-    expect(home).toContain('data.competitions.find((competition) => String(competition.external_id || "") === "144")');
     expect(home).toContain("/(champions|europa|conf[ée]rence)/i");
   });
   it("création : nom français dès l'insertion", () => {

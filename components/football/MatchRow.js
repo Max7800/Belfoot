@@ -7,7 +7,7 @@ export default function MatchRow({ m, clubs, href, compact }) {
   const h = clubs[m.home_club_id] || {}, a = clubs[m.away_club_id] || {};
   const status = matchStatusMeta(m);
   const fin = isMatchFinished(m) && m.home_score != null;
-  const res = (mine, other) => (!fin ? "text-content/80" : mine > other ? "font-semibold text-emerald-300" : mine < other ? "text-content/45" : "text-content/80");
+  const res = (mine, other) => (!fin ? "text-content/80" : mine > other ? "font-semibold text-emerald-300 [[data-theme=light]_&]:text-emerald-700" : mine < other ? "text-content/55" : "text-content/80");
   const pad = compact ? "gap-2 p-1.5 text-xs" : "gap-2 p-3 text-sm";
   const lg = compact ? "h-5 w-5" : "h-7 w-7";
   const sc = (compact ? "min-w-[48px] px-2 py-0.5" : "min-w-[58px] px-3 py-1") + " border border-white/10 bg-gradient-to-b from-white/[0.09] to-black/10 shadow-[0_5px_16px_-7px_rgba(45,120,255,0.7)]";
