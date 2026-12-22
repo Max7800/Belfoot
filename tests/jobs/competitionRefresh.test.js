@@ -569,11 +569,11 @@ describe("cron competition-refresh — suivi des Belges à l'étranger", () => {
     expect(state.runs.findIndex((run) => run.key === "football.squads")).toBeLessThan(state.runs.findIndex((run) => run.key === "football.abroad-follow"));
     expect(settingsData().football_competition_stats_last).toMatchObject({ attempted: 1, advanced: 1, deferredStreak: 0 });
   });
-  it("lancé après les détails et avant les entraîneurs, périmètre global, 12 appels, échéance à 48 s", async () => {
+  it("lancé après les détails et avant les entraîneurs, périmètre global, 20 appels, échéance à 48 s", async () => {
     state.db = seed({ competitions: [PRO], seasons: baseSeasons, plan: basePlan });
     await tick();
     const abroad = state.runs.filter((run) => run.key === "football.abroad-follow");
-    expect(abroad).toEqual([expect.objectContaining({ globalScope: true, requestLimit: 12, deadline: NOW + 48000 })]);
+    expect(abroad).toEqual([expect.objectContaining({ globalScope: true, requestLimit: 20, deadline: NOW + 48000 })]);
     const keys = state.runs.map((run) => run.key);
     expect(keys.indexOf("football.abroad-follow")).toBeGreaterThan(keys.lastIndexOf("football.events"));
     expect(keys.indexOf("football.abroad-follow")).toBeLessThan(keys.indexOf("football.coaches"));
