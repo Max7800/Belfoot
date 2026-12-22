@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Users } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
+import { readPublicSettings } from "@/lib/sharedPublicSettings";
 import { rbfaCategoryForTeam, rbfaPublicSnapshot, rbfaSquadGroups } from "@/lib/rbfaPublicSelection";
 import { filterPositionGroups, positionLabel } from "@/lib/positions";
 import { rbfaSourceUrl } from "@/lib/rbfaSources";
@@ -16,9 +17,7 @@ export function useRbfaSquad(team) {
     if (!category) { setState({ loaded: true, monitor: null, players: {}, clubs: {} }); return () => { active = false; }; }
     setState({ loaded: false, monitor: null, players: {}, clubs: {} });
     async function load() {
-      const { data, error } = await supabase.from("site_settings").select("data").eq("id", 1).maybeSingle();
-      if (error) throw error;
-      const monitor = data?.data?.football_rbfa_monitor || null;
+      const monitor = (await readPublicSettings(supabase, ["football_rbfa_monitor"])).football_rbfa_monitor || null;
       const ids = [...new Set((monitor?.[category]?.players || []).map((row) => row.playerId).filter((id) => typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))];
       let players = {}; let clubs = {};
       if (ids.length) {

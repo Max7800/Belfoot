@@ -4,6 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
+| Réglages publics allégés | Claude, 22/12 | `claude/reglages-legers` | `lib/sharedPublicSettings.js`, `lib/officialSettingsKeys.js`, hooks de réglages, blocs FIFA, UEFA et RBFA | PR prête, accord attendu |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
@@ -41,6 +42,8 @@ Appliqué en production avec l'accord de Max :
 - Seul changement de comportement : après une correction, l'ancien cumul reste affiché jusqu'au recalcul, au lieu de disparaître.
 
 - **#327**, migration `20261222151539` : index sur le dernier quota API connu (1,4 s → moins de 10 ms, une centaine de lectures par jour) et calcul allégé des matchs récents à l'étranger (jusqu'à 6,5 s → 15 à 35 ms), résultats identiques.
+
+- **Réglages publics.** Chaque page publique téléchargeait tout `site_settings.data` (416 Ko, dont 203 Ko de plan d'import). `readPublicSettings(db, clés)` ne demande plus que les clés utiles : 6 Ko pour les textes, 27 Ko pour les classements, 22 Ko pour la FIFA, 68 Ko pour les tirages UEFA. Une nouvelle clé publique doit être ajoutée à la bonne liste, sinon son bloc disparaît sans erreur (`tests/publicSettingsKeys.test.js`).
 
 PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255, #257. Branches conservées.
 

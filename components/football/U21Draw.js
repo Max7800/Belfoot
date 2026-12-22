@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { readPublicSettings } from "@/lib/sharedPublicSettings";
 import { INTERNATIONAL_DRAW_EVENTS, UEFA_DRAW_SNAPSHOTS_KEY, validStoredUefaDraw } from "@/lib/internationalDrawWatch";
 import { UEFA_U21_DRAW_KEY, UEFA_U21_DRAW_SOURCE, UEFA_U21_FLAG_CODES, UEFA_U21_NAMES, UEFA_U21_START, validU21Draw } from "@/lib/uefaDraw";
 export default function U21Draw({ team }) {
@@ -9,11 +10,11 @@ export default function U21Draw({ team }) {
   useEffect(() => {
     let active = true;
     setSnapshot(null);
-    if (isU21) supabase.from("site_settings").select("data").eq("id", 1).maybeSingle().then(({ data, error }) => {
+    if (isU21) readPublicSettings(supabase, [UEFA_DRAW_SNAPSHOTS_KEY, UEFA_U21_DRAW_KEY]).then((settings) => {
       const event = INTERNATIONAL_DRAW_EVENTS.find((item) => item.id === "euro-u21-2027-finals");
-      if (validStoredUefaDraw(event, data?.data?.[UEFA_DRAW_SNAPSHOTS_KEY]?.[event.id]?.groups)) return;
-      const draw = data?.data?.[UEFA_U21_DRAW_KEY];
-      if (active && !error && validU21Draw(draw?.groups)) setSnapshot(draw);
+      if (validStoredUefaDraw(event, settings[UEFA_DRAW_SNAPSHOTS_KEY]?.[event.id]?.groups)) return;
+      const draw = settings[UEFA_U21_DRAW_KEY];
+      if (active && validU21Draw(draw?.groups)) setSnapshot(draw);
     }).catch(() => { if (active) setSnapshot(null); });
     return () => { active = false; };
   }, [isU21]);

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import { readPublicSettings } from "@/lib/sharedPublicSettings";
 import { normalizeProposeConfig } from "@/lib/propose";
 
 // Point d'entrée public unique. Les tuiles = collections contribuables (auto),
@@ -10,12 +11,8 @@ import { normalizeProposeConfig } from "@/lib/propose";
 export default function ProposeHub() {
   const [cfg, setCfg] = useState(() => normalizeProposeConfig());
   useEffect(() => {
-    supabase
-      .from("site_settings")
-      .select("data")
-      .eq("id", 1)
-      .maybeSingle()
-      .then(({ data }) => setCfg(normalizeProposeConfig(data?.data?.propose)))
+    readPublicSettings(supabase)
+      .then((data) => setCfg(normalizeProposeConfig(data.propose)))
       .catch(() => {});
   }, []);
   const types = cfg.types.filter((t) => t.enabled);
