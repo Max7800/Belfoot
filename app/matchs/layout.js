@@ -1,9 +1,8 @@
 import { sectionMetadata } from "@/lib/seo";
 
-// Section : couvre aussi les sous-pages (sujets du forum, /diables-rouges/matchs…),
-// d'où l'absence d'adresse canonique (lib/seo.js, sectionMetadata).
+// Les sous-pages ont leur propre layout : elles ne reprennent pas cette adresse canonique.
 
-export const metadata = sectionMetadata({ title: "Matchs", description: "Calendrier et résultats des matchs suivis par Belfoot." });
+export const metadata = sectionMetadata({ title: "Matchs", description: "Calendrier et résultats des matchs suivis par Belfoot.", path: "/matchs" });
 
 export default function Layout({ children }) {
   return children;

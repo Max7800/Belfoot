@@ -59,6 +59,13 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 
 **Mondial U17.** Max se contente des matchs de la Belgique et de la phase finale. Sur les 32 matchs à élimination directe, 31 ont des feuilles, souvent partielles. Manquent Mali–Sénégal (quart) et deux matchs de groupe : Belgique–Vietnam et Mali–Belgique. Le fournisseur n'a donné aucune composition belge exploitable pour ces deux-là. Scores et buteurs sont présents. Ne pas dépenser d'appels pour les autres matchs de groupe.
 
+**Adresses canoniques**
+
+- `/competitions`, `/matchs`, `/forum` et `/diables-rouges` ont leur adresse canonique. Chaque sous-page a la sienne, avec son titre : transferts, sujets et catégories du forum, matchs et joueurs des sélections. Un test refuse une sous-page qui reprendrait l'adresse de sa section.
+- `/matchs/officiel/…` n'est jamais indexée : la page mène à la fiche du match.
+- Le site reste fermé aux moteurs (`siteConfig.seo.indexable`) tant qu'il n'a pas son domaine : aucun effet visible dans Google avant.
+- Reste, avec l'accord de Max (écriture en base et redirections) : adresse `test` de l'article sur les clubs belges en C3 et C4, adresse du Café #1.
+
 ## Compte rendu du 22 décembre 2026 (Claude)
 
 Fusionnées avec l'accord de Max : #311 (liens dorés), #313 (dépendances) et #314 (ouverture des articles). Production READY sur `8f3c234`. Rien n'est écrit en base, aucun appel API-Football. À contrôler sur un vrai téléphone : liens dorés et bouton « Modifier cet article ». Le site et Supabase ne sont pas joignables depuis le terminal de cette session : le rendu a été contrôlé sur un build local, avec le contenu réel des articles.
