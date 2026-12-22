@@ -29,15 +29,34 @@ describe("page des Belges : recherche et performances", () => {
     const db = { rpc: async (_name, { p_player_ids }) => { calls.push(p_player_ids); return { data: p_player_ids.map((id) => ({ id })) }; } };
     const ids = Array.from({ length: 81 }, (_, i) => String(i));
     const result = await loadAbroadPerformances(db, [...ids, ids[0]], "fields");
-    expect(calls.map((x) => x.length)).toEqual([10, 10, 10, 10, 10, 10, 10, 10, 1]);
+    expect(calls.map((x) => x.length)).toEqual([80, 1]);
     expect(result.data).toHaveLength(81);
     expect(result.limited).toBe(false);
   });
-  it("conserve les lots disponibles si un autre dépasse le délai", async () => {
+  it("relit en petits lots, un par un, un lot qui dépasse le délai", async () => {
+    const calls = []; let active = 0; let maximum = 0;
+    const db = { rpc: async (_name, { p_player_ids }) => {
+      calls.push(p_player_ids.length); active++; if (calls.length > 2) maximum = Math.max(maximum, active);
+      await new Promise((resolve) => setTimeout(resolve, 1)); active--;
+      return p_player_ids.length === 80 && p_player_ids.includes("0") ? { error: { code: "57014" } } : { data: p_player_ids.map((id) => ({ id })) };
+    } };
+    const result = await loadAbroadPerformances(db, Array.from({ length: 160 }, (_, i) => String(i)), "id");
+    expect(calls).toEqual([80, 80, 20, 20, 20, 20]);
+    expect(maximum).toBe(1);
+    expect(new Set(result.data.map((row) => row.id)).size).toBe(160);
+    expect(result.limited).toBe(false);
+  });
+  it("conserve les lots disponibles et le signale si la relecture dépasse aussi le délai", async () => {
     const db = { rpc: async (_name, { p_player_ids }) => p_player_ids.includes("10") ? { error: { code: "57014" } } : { data: p_player_ids.map((id) => ({ id })) } };
-    const result = await loadAbroadPerformances(db, Array.from({ length: 20 }, (_, i) => String(i)), "id");
-    expect(result.data).toHaveLength(10);
+    const result = await loadAbroadPerformances(db, Array.from({ length: 100 }, (_, i) => String(i)), "id");
+    expect(result.data).toHaveLength(80);
     expect(result.limited).toBe(true);
+  });
+  it("n'insiste pas quand aucun lot n'a répondu", async () => {
+    let calls = 0;
+    const db = { rpc: async () => { calls++; return { error: { code: "57014" } }; } };
+    expect(await loadAbroadPerformances(db, Array.from({ length: 100 }, (_, i) => String(i)), "id")).toEqual({ data: [], limited: false, unavailable: true });
+    expect(calls).toBe(2);
   });
   it("ne lance jamais plus de deux lots de performances en même temps", async () => {
     let active = 0; let maximum = 0;

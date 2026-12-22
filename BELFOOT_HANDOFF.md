@@ -57,6 +57,13 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - 104 feuilles de Jong PSV sans club, dont celles de Noah Fernandez et de Monamay : rattachées par la migration `20261222130930` (#322).
 - Nos feuilles de championnats étrangers commencent fin octobre. Elles ne suffisent donc pas à calculer une saison entière.
 
+**Rafales de lectures, accueil et page des Belges à l'étranger**
+
+- Le ralentissement n'avait pas disparu après #326. Le 22 décembre à 16 h 39, heure belge, une soixantaine de lectures ont pris 3 à 31 secondes et six ont échoué.
+- Cause : `loadAbroadPerformances` découpait environ 490 joueurs par lots de 10, soit une cinquantaine d'appels par ouverture de l'accueil, et autant pour la page des Belges à l'étranger.
+- Correction : lots de 80, soit 7 appels. Mêmes 1 698 lignes en production avec les deux découpages, lecture seule. Un lot qui dépasse le délai est relu une fois, par 20, une requête à la fois.
+- À contrôler après mise en ligne : durée des lectures pendant une vraie visite, dans les journaux Supabase.
+
 **Mondial U17.** Max se contente des matchs de la Belgique et de la phase finale. Sur les 32 matchs à élimination directe, 31 ont des feuilles, souvent partielles. Manquent Mali–Sénégal (quart) et deux matchs de groupe : Belgique–Vietnam et Mali–Belgique. Le fournisseur n'a donné aucune composition belge exploitable pour ces deux-là. Scores et buteurs sont présents. Ne pas dépenser d'appels pour les autres matchs de groupe.
 
 ## Compte rendu du 22 décembre 2026 (Claude)
