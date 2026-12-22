@@ -368,7 +368,7 @@ it("mode permanent : priorité aux compétitions affichées, échecs isolés, cr
 });
 
 it("lecture rapide : aucune preuve à la lecture, mais corrections, retraits et cumuls périmés sont repris",async()=>{
-  await db.exec("begin; "+await readFile(new URL("../../supabase/migrations/20261222180000_fast_final_projection_reads.sql",import.meta.url),"utf8")+" commit;");
+  await db.exec("begin; "+await readFile(new URL("../../supabase/migrations/20261222150420_fast_final_projection_reads.sql",import.meta.url),"utf8")+" commit;");
   await db.exec("update belfoot_projection.final_match_season_pilot set permanent=true,starts_at=clock_timestamp()-interval '1 minute',expires_at='infinity',remaining_attempts=240; delete from public.final_match_season_queue; update matches set status='finished' where id in ('"+first+"','"+second+"','"+euroMatch+"')");
   await refresh(second); await refresh(euroMatch); await db.exec("delete from public.final_match_season_queue");
   const shown=async(id,comp)=>{
