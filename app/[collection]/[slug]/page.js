@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 import Link from "next/link";
 import { collectionByRoute } from "@/config/collections";
 import { findLegacyNewsSlug, getEntry } from "@/lib/entries";
@@ -19,6 +19,7 @@ import ArticleShare from "@/components/ArticleShare";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import { loadRelatedCandidates, selectRelatedNews } from "@/lib/relatedNews";
 import { newsSeo } from "@/lib/newsSeo";
+import { movedNewsSlug } from "@/lib/movedNewsSlugs";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,8 @@ export default async function EntryDetail({ params }) {
     ? Promise.all([readCachedEditorialSettings().catch(() => null), loadRelatedCandidates()]) : null;
   const e = await loadRouteEntry(c.key, slug);
   if (!e && c.key === "news") {
+    const moved = movedNewsSlug(decodeNewsSlug(slug));
+    if (moved) permanentRedirect(articlePath(moved));
     const recoveredSlug = await findLegacyNewsSlug(decodeNewsSlug(slug));
     if (recoveredSlug) redirect(articlePath(recoveredSlug));
   }

@@ -21,6 +21,14 @@ describe("image publique de partage", () => {
     expect(Math.abs(data[0] - 16)).toBeLessThan(5);
     expect(Math.abs(data[1] - 21)).toBeLessThan(5);
   });
+  it("renvoie un aperçu partagé avec une ancienne adresse vers l'image actuelle", async () => {
+    const moved = { ...entry, slug: "saint-trond-fait-tomber-l-ajax-gand-renverse-thoune" };
+    getEntry.mockImplementation(async (_collection, slug) => slug === moved.slug ? moved : null);
+    const version = shareImagePath(moved).split("/").at(-1);
+    const response = await GET(null, { params: Promise.resolve({ slug: "test", version }) });
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(shareImagePath(moved));
+  });
   it.each([[1500, 600], [1600, 533], [800, 600]])("garde les quatre bords de la couverture %i × %i", async (width, height) => {
     const source = "https://example.supabase.co/storage/v1/object/public/media/admin/test/panorama.webp";
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");

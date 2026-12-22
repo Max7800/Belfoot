@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { ImageResponse } from "next/og";
 import { createElement as h } from "react";
 import { getEntry } from "@/lib/entries";
+import { movedNewsSlug } from "@/lib/movedNewsSlugs";
 import { shareImageSource, shareImagePath, SHARE_WIDTH, SHARE_HEIGHT, SHARE_SAFE_HEIGHT, SHARE_BACKGROUND } from "@/lib/articleShareImage";
 
 export const runtime = "nodejs";
@@ -32,10 +33,12 @@ async function imageBytes(source) {
 export async function GET(_request, { params }) {
   const { slug, version } = await params;
   if (!slug || slug.length > 240 || !/^(?:\d{1,15}|v\d{1,2}-\d{1,15}\.jpg)$/.test(version)) return new Response(null, { status: 404 });
-  const entry = await getEntry("news", slug);
+  // Aperçus déjà partagés avec une ancienne adresse : renvoyés vers l'image actuelle.
+  const moved = movedNewsSlug(slug);
+  const entry = await getEntry("news", slug) || (moved ? await getEntry("news", moved) : null);
   if (!entry?.published) return new Response(null, { status: 404 });
   const expected = shareImagePath(entry).split("/").at(-1);
-  if (version !== expected) return new Response(null, { status: 307, headers: { Location: shareImagePath(entry), "Cache-Control": "no-store" } });
+  if (version !== expected || entry.slug !== slug) return new Response(null, { status: 307, headers: { Location: shareImagePath(entry), "Cache-Control": "no-store" } });
   const headers = { "Cache-Control": CACHE };
   const sources = [entry.data?.shareImageUrl, entry.cover_url].flatMap((value, index) => {
     const source = shareImageSource(value);
