@@ -21,7 +21,9 @@ import NationsLeagueStandings from "@/components/football/NationsLeagueStandings
 import { competitionPath } from "@/lib/competitionRoutes";
 import { useHomeConfig } from "@/lib/homeSections";
 import { useBelgiansAbroadConfig } from "@/lib/belgiansAbroad";
-import { ABROAD_FORM_DAYS, buildAbroadForm, loadAbroadFormData } from "@/lib/abroadForm";
+import { ABROAD_FORM_DAYS } from "@/lib/abroadForm";
+import { followSharedJson } from "@/lib/sharedPublicJson";
+import { loadHomeClubs } from "@/lib/homeClubs";
 import { computeStandings } from "@/lib/standings";
 import { rankBelgianStandings } from "@/lib/belgianStandings";
 import { supabase } from "@/lib/supabaseClient";
@@ -32,11 +34,8 @@ import { mergeGroupStagePhases, phaseGroups } from "@/lib/groupedStandings";
 import { isKnockoutPhase } from "@/lib/competitionType";
 import { isMatchOver } from "@/lib/matchStatus";
 import GroupStandings from "@/components/football/GroupStandings";
-import { PUBLIC_MATCH_FIELDS, loadPlayerStatsForPlayers } from "@/lib/publicFootballData";
-import { readFollowedPlayers, readOverviewCompetitions, readOverviewSeasons } from "@/lib/footballOverviewReads";
-import { currentSeasonStart, seasonTotals } from "@/lib/belgiansRankings";
-import { isBelgianFollowed } from "@/lib/playerIdentity";
-import { clubNationalLeagues, resolvePlayerCountry, resolvePlayerLeague } from "@/lib/playerSnapshot";
+import { PUBLIC_MATCH_FIELDS } from "@/lib/publicFootballData";
+import { readOverviewCompetitions, readOverviewSeasons } from "@/lib/footballOverviewReads";
 import { isNationsLeagueCompetition, nationsLeagueGroups } from "@/lib/nationsLeague";
 import { homeCompetitionTiles, rankHomeCompetitions } from "@/lib/homeCompetitionPriority";
 import { homeCompetitionFormat, homeCurrentTournamentPhase } from "@/lib/homeCompetitionFormat";
@@ -44,24 +43,9 @@ import { homeBelgianMatches, homeBelgianRecentResults } from "@/lib/homeBelgianM
 import { phaseLabel } from "@/lib/phaseLabels";
 import AdminHint from "@/components/AdminHint";
 
-const normal = (value) => String(value || "").trim().toLocaleLowerCase("fr");
-const year = (value) => Number((String(value || "").match(/\d{4}/) || [0])[0]);
-const isBelgian = (value) => normal(value).startsWith("belg");
 // Noms français depuis le 30/10/2026 (« Ligue Conférence » : avec accent).
 const isEurope = (competition) => /(champions|europa|conf[ée]rence)/i.test(competition?.name || "");
 const FOLLOWED_BELGIANS_SLIDE_ID = "followed-belgians";
-
-async function loadHomeClubs(db, clubIds) {
-  const ids = [...new Set(clubIds.filter(Boolean))];
-  const clubs = {};
-  for (let index = 0; index < ids.length; index += 400) {
-    const { data, error } = await db.from("clubs")
-      .select("id,name,logo_url,team_type,national_followed,national_category,ext").in("id", ids.slice(index, index + 400));
-    if (error) throw error;
-    for (const club of data || []) clubs[club.id] = club;
-  }
-  return clubs;
-}
 
 function loadHomeCompetitionMatches(db, competitionId, seasonId) {
   return readAll(() => {
@@ -69,25 +53,6 @@ function loadHomeCompetitionMatches(db, competitionId, seasonId) {
     if (seasonId) query = query.eq("season_id", seasonId);
     return query;
   });
-}
-
-function resolveHomePlayers(players, clubs, competitions, stats) {
-  const now = new Date();
-  const competitionsById = Object.fromEntries(competitions.map((item) => [item.id, item]));
-  const statsByPlayer = {};
-  for (const row of stats) (statsByPlayer[row.player_id] ||= []).push(row);
-  const clubLeagues = clubNationalLeagues(stats, competitionsById);
-  return players.filter((player) => isBelgianFollowed(player, clubs[player.national_team_id])).map((player) => {
-    const rows = statsByPlayer[player.id] || [];
-    const club = clubs[player.club_id];
-    const domesticBelgianClub = rows.some((row) => row.club_id === player.club_id && isBelgian(competitionsById[row.competition_id]?.ext?.country));
-    const league = resolvePlayerLeague({ player, statRows: rows, competitionsById, clubLeagues });
-    const country = resolvePlayerCountry({ player, club, league: league.competition }) || "";
-    const totals = seasonTotals(rows, player.league_stats, now, { clubId: player.club_id, competitions: competitionsById });
-    return { player, club, totals, country,
-      competition: league.name || "Autres championnats", competitionData: league.competition, domesticBelgianClub };
-  }).filter((item) => item.club && item.club.team_type !== "national" && !item.domesticBelgianClub
-    && !isBelgian(item.club?.ext?.country || item.club?.ext?.team?.country) && !isBelgian(item.country));
 }
 
 function SectionTitle({ section, href, icon: Icon }) {
@@ -159,26 +124,34 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
   // Tant que rien n'est chargé, la une garde sa place : le contenu ne saute pas.
   const [homeLiveNow, setHomeLiveNow] = useState(false);
   const abroadConfig = useBelgiansAbroadConfig();
-  const [abroadForm, setAbroadForm] = useState({ loading: true, error: false, form: [] });
+  // Joueurs belges et classement de forme : calculés une fois pour tous les visiteurs.
+  const [belgians, setBelgians] = useState({ loading: true, error: false, players: [], followedClubIds: [], leagues: [], form: [], counts: null });
   const configuredCompetitionIds = (config.competition_carousel?.competition_ids || []).join(",");
   const featuredCompetitionId = config.competition_carousel?.featured_competition_id || "";
-  const [data, setData] = useState({ loading: true, matches: [], clubs: {}, competitions: [], seasons: [], players: [], stats: [] });
+  const [data, setData] = useState({ loading: true, matches: [], clubs: {}, competitions: [], seasons: [] });
+  const [watch, setWatch] = useState({ loading: true, error: false, matches: [], clubs: {} });
   const [community, setCommunity] = useState({ loading: true, error: false, welcome: null, topics: [] });
   const [sportError, setSportError] = useState(false);
-  const [bannerCounts, setBannerCounts] = useState(null);
   const [competitionsReady, setCompetitionsReady] = useState(false);
   const [activeCompetitionId, setActiveCompetitionId] = useState("");
   const [homeNationsDivision, setHomeNationsDivision] = useState("A");
   const [competitionPreviews, setCompetitionPreviews] = useState({});
 
-  // Le classement est chargé indépendamment du reste de l'accueil.
-  useEffect(() => {
-    let active = true;
-    loadAbroadFormData(supabase).then((data) => {
-      if (active) setAbroadForm({ loading: false, error: data.performancesUnavailable, limited: data.performancesLimited, ...buildAbroadForm(data) });
-    }).catch(() => { if (active) setAbroadForm({ loading: false, error: true, form: [] }); });
-    return () => { active = false; };
-  }, []);
+  useEffect(() => followSharedJson("/api/public/belges-accueil", {
+    onData: (payload) => setBelgians({ ...payload, loading: false, error: false }),
+    onError: () => setBelgians((current) => ({ ...current, loading: false, error: true })),
+  }), []);
+
+  // Les ligues étrangères peuvent être masquées du catalogue tout en ayant des matchs
+  // publics de clubs suivis. Lus en direct, pas dans le calcul partagé : les scores bougent.
+  useEffect(() => { let active = true; (async () => {
+    const now = Date.now();
+    const result = await readAll(() => supabase.from("matches").select(PUBLIC_MATCH_FIELDS)
+      .gte("kickoff", new Date(now - 2 * 86400000).toISOString()).lte("kickoff", new Date(now + 2 * 86400000).toISOString()).order("kickoff"));
+    if (result.error) throw result.error;
+    const clubs = await loadHomeClubs(supabase, result.data.flatMap((match) => [match.home_club_id, match.away_club_id]));
+    if (active) setWatch({ loading: false, error: false, matches: result.data, clubs });
+  })().catch(() => { if (active) setWatch({ loading: false, error: true, matches: [], clubs: {} }); }); return () => { active = false; }; }, []);
 
   useEffect(() => {
     let active = true;
@@ -189,7 +162,7 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
     return () => { active = false; };
   }, []);
 
-  useEffect(() => { let active = true; (async () => {
+  useEffect(() => { if (!config.ready) return undefined; let active = true; (async () => {
     setSportError(false);
     const competitionPromise = readOverviewCompetitions(supabase);
     competitionPromise.then((result) => {
@@ -211,44 +184,13 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
       if (!ids.length) return { data: [], error: null };
       return readAll(() => supabase.from("matches").select(PUBLIC_MATCH_FIELDS).in("competition_id", ids).gte("kickoff", from).lte("kickoff", to).order("kickoff", { ascending: false }));
     });
-    const playersPromise = readFollowedPlayers(supabase);
-    const statsPromise = playersPromise.then((result) => {
-      if (result.error) throw result.error;
-      return loadPlayerStatsForPlayers(supabase, (result.data || []).map((player) => player.id), { sinceSeason: currentSeasonStart() });
-    }).then((data) => ({ data }), (error) => ({ error }));
-    const trackedClubsPromise = playersPromise.then(({ data, error }) => {
-      if (error) throw error;
-      return loadHomeClubs(supabase, (data || []).flatMap((player) => [player.club_id, player.national_team_id]));
-    });
-    Promise.all([playersPromise, competitionPromise, statsPromise, trackedClubsPromise]).then(([players, competitions, stats, clubs]) => {
-      if (!active || players.error || competitions.error || stats.error) return;
-      const followed = resolveHomePlayers(players.data || [], clubs, competitions.data || [], stats.data || []);
-      setBannerCounts({
-        players: followed.length,
-        leagues: new Set(followed.filter((item) => item.competition !== "Autres championnats").map((item) => item.competition)).size,
-      });
-    }).catch(() => {});
-
-    const [recentMatchResult, competitionResult, seasonResult, playerResult] = await Promise.all([
+    const [recentMatchResult, competitionResult, seasonResult] = await Promise.all([
       recentMatchesPromise,
       competitionPromise,
       readOverviewSeasons(supabase),
-      playersPromise,
     ]);
-    const firstError = [recentMatchResult, competitionResult, seasonResult, playerResult].find((result) => result.error);
+    const firstError = [recentMatchResult, competitionResult, seasonResult].find((result) => result.error);
     if (firstError) throw firstError.error;
-    // Les ligues étrangères peuvent être masquées du catalogue tout en ayant
-    // des matchs publics de clubs suivis. Les charger par club, pas par visibilité.
-    const watchClubIds = [...new Set((playerResult.data || []).map((player) => player.club_id).filter(Boolean))];
-    const watchMatches = []; let watchError = false;
-    for (let i = 0; i < watchClubIds.length; i += 50) {
-      const ids = watchClubIds.slice(i, i + 50).join(",");
-      const result = await readAll(() => supabase.from("matches").select(PUBLIC_MATCH_FIELDS)
-        .or(`home_club_id.in.(${ids}),away_club_id.in.(${ids})`).gte("kickoff", new Date(now - 2 * 86400000).toISOString())
-        .lte("kickoff", new Date(now + 2 * 86400000).toISOString()).order("kickoff"));
-      if (result.error) { watchError = true; break; }
-      watchMatches.push(...(result.data || []));
-    }
     const competitionRows = competitionResult.data || [];
     const seasonRows = seasonResult.data || [];
     const requestedIds = new Set(configuredCompetitionIds.split(",").filter(Boolean));
@@ -260,46 +202,44 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       return { competition, matches: seasonScopedMatches(competitionSeasons, recentMatches.filter((match) => match.competition_id === competition.id), activeSeason?.id) };
     }), { now, featuredId: featuredCompetitionId, configuredIds: configuredCompetitionIds.split(",").filter(Boolean) });
-    const [statsResult, ...carouselMatchResults] = await Promise.all([statsPromise, ...activeCarousel.map(({ competition }) => {
+    const carouselMatchResults = await Promise.all(activeCarousel.map(({ competition }) => {
       const competitionSeasons = seasonRows.filter((season) => season.competition_id === competition.id);
       const activeSeason = sortPublicSeasons(competitionSeasons)[0];
       // Saisons existantes mais aucune publiée : aucun match (jamais de campagnes mélangées).
       if (!activeSeason && competitionSeasons.length) return Promise.resolve({ data: [] });
       return loadHomeCompetitionMatches(supabase, competition.id, activeSeason?.id);
-    })]);
-    if (statsResult.error) throw statsResult.error;
-    const statsRows = statsResult.data;
+    }));
     const matchesById = new Map((recentMatchResult.data || []).map((match) => [match.id, match]));
-    watchMatches.forEach((match) => matchesById.set(match.id, match));
     if (carouselMatchResults.some((result) => result.error)) throw carouselMatchResults.find((result) => result.error).error;
     carouselMatchResults.forEach((result) => (result.data || []).forEach((match) => matchesById.set(match.id, match)));
 
-    // Charger UNIQUEMENT les clubs référencés (matchs affichés + joueurs suivis), par
+    // Charger UNIQUEMENT les clubs référencés par les matchs affichés, par
     // paquets. L'accueil reste rapide quel que soit le nombre total de clubs en base
     // (ligues + coupes + sélections + clubs étrangers des Belges) — pas besoin de limiter.
     const neededClubIds = new Set();
     for (const match of matchesById.values()) { if (match.home_club_id) neededClubIds.add(match.home_club_id); if (match.away_club_id) neededClubIds.add(match.away_club_id); }
-    const trackedClubs = await trackedClubsPromise;
-    const matchClubs = await loadHomeClubs(supabase, [...neededClubIds].filter((id) => !trackedClubs[id]));
+    const clubs = await loadHomeClubs(supabase, [...neededClubIds]);
 
     if (active) setData({
       loading: false,
       matches: [...matchesById.values()],
-      clubs: { ...matchClubs, ...trackedClubs },
+      clubs,
       competitions: competitionRows,
       seasons: seasonRows,
       prefetchedCompetitions: new Set(activeCarousel.map(({ competition }) => competition.id)),
-      players: playerResult.data || [],
-      stats: statsRows,
-      watchError,
     });
-  })().catch(() => { if (active) { setSportError(true); setData((current) => ({ ...current, loading: false })); } }); return () => { active = false; }; }, [configuredCompetitionIds, featuredCompetitionId]);
+  })().catch(() => { if (active) { setSportError(true); setData((current) => ({ ...current, loading: false })); } }); return () => { active = false; }; }, [config.ready, configuredCompetitionIds, featuredCompetitionId]);
 
+  const sportMatches = useMemo(() => {
+    const followed = new Set(belgians.followedClubIds);
+    const watched = watch.matches.filter((match) => followed.has(match.home_club_id) || followed.has(match.away_club_id));
+    return [...new Map([...data.matches, ...watched].map((match) => [match.id, match])).values()];
+  }, [data.matches, watch.matches, belgians.followedClubIds]);
+  const sportClubs = useMemo(() => ({ ...watch.clubs, ...data.clubs }), [data.clubs, watch.clubs]);
   const view = useMemo(() => {
     const now = new Date();
-    const chronological = [...data.matches].filter((match) => match.kickoff).sort((a, b) => new Date(a.kickoff) - new Date(b.kickoff));
-    const players = resolveHomePlayers(data.players, data.clubs, data.competitions, data.stats)
-      .sort((a, b) => (b.totals.goals + b.totals.assists) - (a.totals.goals + a.totals.assists) || (b.totals.rating || 0) - (a.totals.rating || 0));
+    const chronological = [...sportMatches].filter((match) => match.kickoff).sort((a, b) => new Date(a.kickoff) - new Date(b.kickoff));
+    const players = belgians.players;
 
     const watched = homeBelgianMatches(chronological, players, now);
     const watchedResults = homeBelgianRecentResults(chronological, players, now);
@@ -319,24 +259,17 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
     const leagueRecent = primaryMatches.filter((match) => match.status === "finished").sort((a, b) => new Date(b.kickoff || 0) - new Date(a.kickoff || 0)).slice(0, 5);
     const leagueUpcoming = primaryMatches.filter((match) => match.status !== "finished" && new Date(match.kickoff || 0) >= now).sort((a, b) => new Date(a.kickoff || 0) - new Date(b.kickoff || 0)).slice(0, 5);
 
-    const leagues = Object.values(players.reduce((groups, item) => {
-      const key = item.competition || "Autres championnats";
-      if (!groups[key]) groups[key] = { name: key, count: 0, logo: item.competitionData?.logo_url || "" };
-      groups[key].count += 1;
-      return groups;
-    }, {})).sort((a, b) => b.count - a.count);
-
     const europeIds = new Set(data.competitions.filter(isEurope).map((competition) => competition.id));
     const europeMatches = chronological.filter((match) => europeIds.has(match.competition_id));
     const europe = [...europeMatches.filter((match) => match.status !== "finished" && new Date(match.kickoff) >= now), ...europeMatches.filter((match) => match.status === "finished").reverse()].slice(0, 5);
-    return { players, watched, watchedResults, league, activeSeason, standings, leagueRecent, leagueUpcoming, leagues: leagues.slice(0, 7), europe };
-  }, [data]);
+    return { players, watched, watchedResults, league, activeSeason, standings, leagueRecent, leagueUpcoming, europe };
+  }, [data, sportMatches, belgians.players]);
 
   const sectionMap = Object.fromEntries(config.sections.map((section) => [section.key, section]));
   const asHomeFormItem = (item) => item && ({ ...item, totals: { ...item.totals, appearances: item.recentCount, goals: item.goals, assists: item.assists, rating: item.rating } });
-  const featured = asHomeFormItem(abroadForm.form.find((item) => item.player.id === (config.form_spotlight?.featured_player_id || abroadConfig.hero.featured_player_id)) || abroadForm.form[0]);
-  const secondaryFormPlayers = abroadForm.form.filter((item) => item.player.id !== featured?.player.id).slice(0, 4).map(asHomeFormItem);
-  const followedClubIds = useMemo(() => [...new Set(data.players.map((player) => player.club_id).filter(Boolean))], [data.players]);
+  const featured = asHomeFormItem(belgians.form.find((item) => item.player.id === (config.form_spotlight?.featured_player_id || abroadConfig.hero.featured_player_id)) || belgians.form[0]);
+  const secondaryFormPlayers = belgians.form.filter((item) => item.player.id !== featured?.player.id).slice(0, 4).map(asHomeFormItem);
+  const followedClubIds = belgians.followedClubIds;
   const publicCompetitions = useMemo(() => data.competitions.filter((competition) => competition.public_visible !== false), [data.competitions]);
   const competitionTiles = useMemo(() => {
     const configuredIds = config.competition_carousel?.competition_ids || [];
@@ -421,7 +354,7 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
   }, [activeTile, loadedPreview, previewClubs, view.watched]);
 
   const content = {
-    live: <LiveScoreRibbon config={sectionMap.live} competitions={publicCompetitions} clubs={data.clubs} followedClubIds={followedClubIds} onLiveChange={setHomeLiveNow} />,
+    live: <LiveScoreRibbon config={sectionMap.live} competitions={publicCompetitions} clubs={sportClubs} followedClubIds={followedClubIds} onLiveChange={setHomeLiveNow} />,
     jpl: activeCompetitionSlide ? (
       <div data-force-dark="" className="overflow-hidden rounded-2xl border border-sky-400/20 text-content bg-[linear-gradient(145deg,rgba(12,31,52,.96),rgba(5,18,34,.96))] shadow-[0_22px_60px_-45px_rgba(56,189,248,.65)]">
         <div className="border-b border-line/10 px-4 py-4 sm:px-5">
@@ -462,17 +395,17 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
       </div>
     ) : <EmptyBlock>Les compétitions à la une apparaîtront ici.<AdminHint>à choisir dans l’administration (page d’accueil).</AdminHint></EmptyBlock>,
 
-    watch: <>{view.watched.length ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{view.watched.map(({ match, item }) => { const home = data.clubs[match.home_club_id]; const away = data.clubs[match.away_club_id]; return <Link key={match.id} href={`/matchs/${match.id}`} className="group overflow-hidden rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/60 p-3 transition hover:-translate-y-0.5 hover:border-amber-400/40"><div className="flex items-center justify-between text-[10px] text-muted"><b className="text-content">{new Date(match.kickoff).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</b><span className="truncate pl-2">{item.competition}</span></div><div className="my-4 flex items-center justify-center gap-3">{home?.logo_url && <img src={home.logo_url} className="h-8 w-8 object-contain" alt="" />}<span className="text-xs text-muted">—</span>{away?.logo_url && <img src={away.logo_url} className="h-8 w-8 object-contain" alt="" />}</div><div className="flex items-center gap-2 border-t border-line/10 pt-3"><PlayerPhoto player={item.player} className="h-10 w-10" /><div className="min-w-0"><div className="truncate text-xs font-black group-hover:text-amber-300">{item.player.name}</div><div className="truncate text-[10px] text-muted">{item.club?.name}</div><div className="text-[10px] text-muted">Présence à confirmer</div></div></div></Link>; })}</div> : <EmptyBlock>{data.loading ? "Chargement des matchs…" : data.watchError ? "Les matchs des Belges sont momentanément indisponibles." : "Aucun match de club suivi à venir ou en direct aujourd’hui."}</EmptyBlock>}{view.watchedResults.length > 0 && <div className="mt-5"><h3 className="mb-2 text-sm font-bold">Derniers résultats des clubs suivis</h3><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{view.watchedResults.map(({ match, item }) => <div key={match.id} className="rounded-xl border border-line/10 bg-surface/40 p-2"><MatchRow m={match} clubs={data.clubs} href={`/matchs/${match.id}`} compact /><p className="px-2 pt-1 text-[10px] text-muted">Club de {item.player.name} · participation à vérifier</p></div>)}</div></div>}</>,
+    watch: <>{view.watched.length ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{view.watched.map(({ match, item }) => { const home = sportClubs[match.home_club_id]; const away = sportClubs[match.away_club_id]; return <Link key={match.id} href={`/matchs/${match.id}`} className="group overflow-hidden rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/60 p-3 transition hover:-translate-y-0.5 hover:border-amber-400/40"><div className="flex items-center justify-between text-[10px] text-muted"><b className="text-content">{new Date(match.kickoff).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })}</b><span className="truncate pl-2">{item.competition}</span></div><div className="my-4 flex items-center justify-center gap-3">{home?.logo_url && <img src={home.logo_url} className="h-8 w-8 object-contain" alt="" />}<span className="text-xs text-muted">—</span>{away?.logo_url && <img src={away.logo_url} className="h-8 w-8 object-contain" alt="" />}</div><div className="flex items-center gap-2 border-t border-line/10 pt-3"><PlayerPhoto player={item.player} className="h-10 w-10" /><div className="min-w-0"><div className="truncate text-xs font-black group-hover:text-amber-300">{item.player.name}</div><div className="truncate text-[10px] text-muted">{item.club?.name}</div><div className="text-[10px] text-muted">Présence à confirmer</div></div></div></Link>; })}</div> : <EmptyBlock>{watch.error || belgians.error ? "Les matchs des Belges sont momentanément indisponibles." : "Aucun match de club suivi à venir ou en direct aujourd’hui."}</EmptyBlock>}{view.watchedResults.length > 0 && <div className="mt-5"><h3 className="mb-2 text-sm font-bold">Derniers résultats des clubs suivis</h3><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{view.watchedResults.map(({ match, item }) => <div key={match.id} className="rounded-xl border border-line/10 bg-surface/40 p-2"><MatchRow m={match} clubs={sportClubs} href={`/matchs/${match.id}`} compact /><p className="px-2 pt-1 text-[10px] text-muted">Club de {item.player.name} · participation à vérifier</p></div>)}</div></div>}</>,
 
-    form: abroadForm.loading ? <EmptyBlock>Chargement des performances récentes…</EmptyBlock> : abroadForm.error ? <EmptyBlock>Les performances sont momentanément indisponibles.</EmptyBlock> : (featured || secondaryFormPlayers.length) ? <div className="space-y-3"><p className="text-xs text-muted">Jusqu’à cinq matchs sur {ABROAD_FORM_DAYS} jours. Les plus récents pèsent davantage.{abroadForm.limited ? " Données momentanément incomplètes." : ""}</p>{featured && <Link href={`/players/${featured.player.id}`} className="flex items-center gap-3 overflow-hidden rounded-2xl border border-violet-400/30 bg-gradient-to-r from-violet-950/80 via-surface to-bg p-3 transition hover:border-violet-300/50 sm:gap-4 sm:p-4"><PlayerPhoto player={featured.player} className="h-16 w-16 sm:h-20 sm:w-20" /><div className="min-w-0 flex-1"><div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[.14em] text-amber-300"><Crown className="h-4 w-4" />Le Belge du moment</div><div className="mt-1 truncate text-base font-black sm:text-lg">{featured.player.name}</div><div className="truncate text-xs text-muted">{featured.club?.name}</div>{featured.player.id === config.form_spotlight?.featured_player_id && config.form_spotlight?.note && <div className="mt-1 line-clamp-2 text-[10px] leading-4 text-violet-200/80 sm:text-xs">{config.form_spotlight.note}</div>}</div><div className="shrink-0 text-right text-xs text-muted sm:hidden"><div><b className="text-lg text-content">{featured.totals.goals}</b> buts</div><div><b className="text-content">{featured.totals.assists}</b> passes</div></div><div className="hidden shrink-0 grid-cols-4 gap-5 border-l border-white/10 pl-5 text-center sm:grid"><div><b className="block text-lg text-content">{featured.totals.appearances}</b><span className="text-[9px] uppercase tracking-wider text-muted">Matchs</span></div><div><b className="block text-lg text-content">{featured.totals.goals}</b><span className="text-[9px] uppercase tracking-wider text-muted">Buts</span></div><div><b className="block text-lg text-content">{featured.totals.assists}</b><span className="text-[9px] uppercase tracking-wider text-muted">Passes</span></div><div><b className="block text-lg text-content">{featured.totals.rating?.toFixed(1) || "—"}</b><span className="text-[9px] uppercase tracking-wider text-muted">Note</span></div></div></Link>}<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{secondaryFormPlayers.map((item) => <Link key={item.player.id} href={`/players/${item.player.id}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-line/10 bg-gradient-to-b from-surface to-bg/50 p-2.5 transition hover:border-orange-400/40 sm:p-3"><PlayerPhoto player={item.player} className="h-11 w-11 rounded-xl sm:h-14 sm:w-14" /><div className="min-w-0 flex-1"><div className="truncate text-xs font-black sm:text-sm">{item.player.name}</div><div className="truncate text-[10px] text-muted">{item.club?.name}</div><div className="mt-1 text-[10px] text-muted"><b className="text-sm text-content">{item.totals.goals}</b> buts{item.totals.assists > 0 ? ` · ${item.totals.assists} pd` : ""}</div></div></Link>)}</div></div> : <EmptyBlock>Aucune performance récente disponible pour établir ce classement.</EmptyBlock>,
+    form: belgians.loading ? <EmptyBlock>Chargement des performances récentes…</EmptyBlock> : belgians.error || belgians.unavailable ? <EmptyBlock>Les performances sont momentanément indisponibles.</EmptyBlock> : (featured || secondaryFormPlayers.length) ? <div className="space-y-3"><p className="text-xs text-muted">Jusqu’à cinq matchs sur {ABROAD_FORM_DAYS} jours. Les plus récents pèsent davantage.{belgians.limited ? " Données momentanément incomplètes." : ""}</p>{featured && <Link href={`/players/${featured.player.id}`} className="flex items-center gap-3 overflow-hidden rounded-2xl border border-violet-400/30 bg-gradient-to-r from-violet-950/80 via-surface to-bg p-3 transition hover:border-violet-300/50 sm:gap-4 sm:p-4"><PlayerPhoto player={featured.player} className="h-16 w-16 sm:h-20 sm:w-20" /><div className="min-w-0 flex-1"><div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[.14em] text-amber-300"><Crown className="h-4 w-4" />Le Belge du moment</div><div className="mt-1 truncate text-base font-black sm:text-lg">{featured.player.name}</div><div className="truncate text-xs text-muted">{featured.club?.name}</div>{featured.player.id === config.form_spotlight?.featured_player_id && config.form_spotlight?.note && <div className="mt-1 line-clamp-2 text-[10px] leading-4 text-violet-200/80 sm:text-xs">{config.form_spotlight.note}</div>}</div><div className="shrink-0 text-right text-xs text-muted sm:hidden"><div><b className="text-lg text-content">{featured.totals.goals}</b> buts</div><div><b className="text-content">{featured.totals.assists}</b> passes</div></div><div className="hidden shrink-0 grid-cols-4 gap-5 border-l border-white/10 pl-5 text-center sm:grid"><div><b className="block text-lg text-content">{featured.totals.appearances}</b><span className="text-[9px] uppercase tracking-wider text-muted">Matchs</span></div><div><b className="block text-lg text-content">{featured.totals.goals}</b><span className="text-[9px] uppercase tracking-wider text-muted">Buts</span></div><div><b className="block text-lg text-content">{featured.totals.assists}</b><span className="text-[9px] uppercase tracking-wider text-muted">Passes</span></div><div><b className="block text-lg text-content">{featured.totals.rating?.toFixed(1) || "—"}</b><span className="text-[9px] uppercase tracking-wider text-muted">Note</span></div></div></Link>}<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{secondaryFormPlayers.map((item) => <Link key={item.player.id} href={`/players/${item.player.id}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-line/10 bg-gradient-to-b from-surface to-bg/50 p-2.5 transition hover:border-orange-400/40 sm:p-3"><PlayerPhoto player={item.player} className="h-11 w-11 rounded-xl sm:h-14 sm:w-14" /><div className="min-w-0 flex-1"><div className="truncate text-xs font-black sm:text-sm">{item.player.name}</div><div className="truncate text-[10px] text-muted">{item.club?.name}</div><div className="mt-1 text-[10px] text-muted"><b className="text-sm text-content">{item.totals.goals}</b> buts{item.totals.assists > 0 ? ` · ${item.totals.assists} pd` : ""}</div></div></Link>)}</div></div> : <EmptyBlock>Aucune performance récente disponible pour établir ce classement.</EmptyBlock>,
 
-    leagues: view.leagues.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">{view.leagues.map((league, index) => <Link key={league.name} href="/belges-a-l-etranger" className="rounded-2xl border border-line/10 bg-gradient-to-br from-surface to-bg/50 p-3 transition hover:-translate-y-0.5 hover:border-sky-400/40">{league.logo ? <img src={league.logo} className="h-8 w-8 object-contain" alt="" /> : <Globe2 className={`h-7 w-7 ${index % 2 ? "text-violet-400" : "text-sky-400"}`} />}<div className="mt-3 truncate text-xs font-black">{league.name}</div><div className="mt-1 text-xl font-black">{league.count}</div><div className="text-[10px] text-muted">Belge{league.count > 1 ? "s" : ""} suivi{league.count > 1 ? "s" : ""}</div></Link>)}</div> : <EmptyBlock>Les championnats étrangers suivis apparaîtront automatiquement ici.</EmptyBlock>,
-
-
+    leagues: belgians.leagues.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">{belgians.leagues.map((league, index) => <Link key={league.name} href="/belges-a-l-etranger" className="rounded-2xl border border-line/10 bg-gradient-to-br from-surface to-bg/50 p-3 transition hover:-translate-y-0.5 hover:border-sky-400/40">{league.logo ? <img src={league.logo} className="h-8 w-8 object-contain" alt="" /> : <Globe2 className={`h-7 w-7 ${index % 2 ? "text-violet-400" : "text-sky-400"}`} />}<div className="mt-3 truncate text-xs font-black">{league.name}</div><div className="mt-1 text-xl font-black">{league.count}</div><div className="text-[10px] text-muted">Belge{league.count > 1 ? "s" : ""} suivi{league.count > 1 ? "s" : ""}</div></Link>)}</div> : <EmptyBlock>Les championnats étrangers suivis apparaîtront automatiquement ici.</EmptyBlock>,
 
 
 
-    europe: view.europe.length ? <div className="space-y-2">{view.europe.map((match) => <MatchRow key={match.id} m={match} clubs={data.clubs} href={`/matchs/${match.id}`} />)}</div> : <EmptyBlock>Ce bloc peut rester masqué tant que les compétitions européennes ne sont pas alimentées.</EmptyBlock>,
+
+
+    europe: view.europe.length ? <div className="space-y-2">{view.europe.map((match) => <MatchRow key={match.id} m={match} clubs={sportClubs} href={`/matchs/${match.id}`} />)}</div> : <EmptyBlock>Ce bloc peut rester masqué tant que les compétitions européennes ne sont pas alimentées.</EmptyBlock>,
 
     noyau: (() => {
       const welcome = community.welcome;
@@ -525,7 +458,7 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
     <div className="relative">
       <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[480px] bg-[radial-gradient(circle_at_70%_0%,rgba(30,64,175,.22),transparent_60%)]" />
       <HomeBanner hero={config.hero} players={view.players.slice(0, 3)}
-        playerCount={bannerCounts?.players} leagueCount={bannerCounts?.leagues} />
+        playerCount={belgians.counts?.players} leagueCount={belgians.counts?.leagues} />
       <div className={`grid min-w-0 gap-4 lg:items-start lg:gap-6 ${hasAside && showEditorial ? "lg:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]" : ""}`}>
         {hasAside && <aside aria-label={liveEnabled ? (homeDossier ? "Matchs et dossier" : "Scores") : "Dossier à lire"} className="contents lg:order-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
           {liveEnabled && <div className={`min-w-0 empty:hidden ${homeLiveNow ? "order-1" : "order-2"}`}>
@@ -541,9 +474,10 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
       </div>
 
       <div className="mt-8 space-y-9">{config.sections.filter((section) => section.enabled && !["live", "news", "brief"].includes(section.key)).map((section) => {
-        const isCommunity = section.key === "noyau";
-        const loading = isCommunity ? community.loading : section.key !== "form" && data.loading;
-        const error = isCommunity ? community.error : section.key !== "form" && sportError;
+        // Chaque bloc attend seulement ses propres données.
+        const state = { noyau: community, watch: { loading: watch.loading || belgians.loading, error: false }, leagues: belgians, form: { loading: false, error: false } }[section.key]
+          || { loading: data.loading, error: sportError };
+        const { loading, error } = state;
         const body = loading ? <div className="h-32 animate-pulse rounded-2xl bg-surface" /> : error ? <EmptyBlock>Ces informations sont momentanément indisponibles.</EmptyBlock> : content[section.key];
         return <section key={section.key} id={section.key === "watch" ? "belges-a-suivre" : undefined} className="scroll-mt-24">
           {section.key !== "jpl" && <SectionTitle section={section} href={meta[section.key]?.href} icon={meta[section.key]?.icon} />}

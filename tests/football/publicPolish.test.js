@@ -41,7 +41,8 @@ describe("textes publics sans jargon d'administration", () => {
 
 describe("Belges à l'étranger et en-têtes", () => {
   it("libellés « inconnu » partagés : la carte ignore exactement le pays inconnu affiché", () => {
-    expect(read("lib/belgiansAbroad.js")).toContain('export const UNKNOWN_COUNTRY = "Pays non précisé";');
+    expect(read("lib/unknownLabels.js")).toContain('export const UNKNOWN_COUNTRY = "Pays non précisé";');
+    expect(read("lib/belgiansAbroad.js")).toContain("UNKNOWN_COUNTRY } from \"./unknownLabels\"");
     expect(read("lib/belgiansMapGroups.js")).toContain("if (!raw || raw === unknownCountry) continue;");
     expect(read("components/football/BelgiansWorldMap.js")).toContain("groupMapPlayers(players, UNKNOWN_COUNTRY)");
     const form = read("lib/abroadForm.js");

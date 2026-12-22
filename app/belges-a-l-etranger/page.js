@@ -6,11 +6,12 @@ import { useEffect, useMemo, useState } from "react";
 import { UNKNOWN_CLUB, UNKNOWN_COMPETITION, UNKNOWN_COUNTRY, useBelgiansAbroadConfig } from "@/lib/belgiansAbroad";
 import { rankBelgians } from "@/lib/belgiansRankings";
 import { formatProviderCountry, searchText } from "@/lib/abroadExperience";
-import { ABROAD_FORM_DAYS, buildAbroadForm, loadAbroadFormData } from "@/lib/abroadForm";
+import { ABROAD_FORM_DAYS } from "@/lib/abroadForm";
+import { unpackAbroadView } from "@/lib/abroadView";
+import { followSharedJson } from "@/lib/sharedPublicJson";
 import { clubMatchConcernsPlayer } from "@/lib/abroadMatchAssociation";
 import { nationalityBadges, ratingTone } from "@/lib/nationalities";
-import { belgianWatchStatus, hasBelgianNationality, nationalityList } from "@/lib/playerIdentity";
-import { supabase } from "@/lib/supabaseClient";
+import { hasBelgianNationality, nationalityList } from "@/lib/playerIdentity";
 import dynamic from "next/dynamic";
 import AdminHint from "@/components/AdminHint";
 import { positionLabel } from "@/lib/positions";
@@ -90,7 +91,7 @@ function FeaturedPlayer({ item }) {
 
 export default function BelgiansAbroadPage() {
   const config = useBelgiansAbroadConfig();
-  const [data, setData] = useState({ players: [], clubs: {}, competitions: {}, stats: {}, memberships: {}, matches: [], performances: [], loading: true, error: "" });
+  const [data, setData] = useState({ enriched: [], otherColors: [], clubs: {}, competitions: {}, matches: [], performances: [], form: [], loading: true, error: "" });
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("all");
   const [competition, setCompetition] = useState("all");
@@ -106,16 +107,14 @@ export default function BelgiansAbroadPage() {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   useEffect(() => { setVisibleCount(PAGE_SIZE); }, [query, country, competition, position, profile, age, minutes]);
 
-  useEffect(() => {
-    let active = true;
-    loadAbroadFormData(supabase, { includeUpcoming: true })
-      .then((result) => { if (active) setData(result); })
-      .catch((error) => { if (active) setData((current) => ({ ...current, loading: false, error: error.message || String(error) })); });
-    return () => { active = false; };
-  }, []);
+  // Calcul fait une fois pour tous les visiteurs, au lieu de 4 Mo de données par ouverture.
+  useEffect(() => followSharedJson("/api/public/belges-a-l-etranger", {
+    onData: (payload) => setData({ ...unpackAbroadView(payload), loading: false, error: "" }),
+    onError: (error) => setData((current) => ({ ...current, loading: false, error: error.message || String(error) })),
+  }), []);
 
   const view = useMemo(() => {
-    const { enriched, performances, form } = buildAbroadForm(data);
+    const { enriched, performances, form, otherColors } = data;
 
     const now = new Date();
     // L'équipe nationale représentée n'est pas une convocation pour ce match.
@@ -135,11 +134,6 @@ export default function BelgiansAbroadPage() {
     }, {})).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "fr"));
 
     const featured = form.find((item) => item.player.id === config.hero.featured_player_id) || form[0];
-    // « Sous d'autres couleurs » : tous les suivis concernés, en Belgique comme à l'étranger.
-    const otherColors = data.players
-      .map((player) => ({ player, club: data.clubs[player.club_id], nationalTeam: data.clubs[player.national_team_id], watch: belgianWatchStatus(player, data.clubs[player.national_team_id]) }))
-      .filter((item) => item.watch === "other_colors")
-      .sort((a, b) => a.player.name.localeCompare(b.player.name, "fr"));
     const rankings = rankBelgians(enriched);
     return { enriched, watched, performances, form, leagues, featured, otherColors, rankings, diables: enriched.filter((item) => item.watch === "belgium").length };
   }, [data, config.hero.featured_player_id]);
