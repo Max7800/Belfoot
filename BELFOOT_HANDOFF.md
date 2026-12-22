@@ -4,8 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Articles gardés en mémoire (#333) | Claude, 22/12 | `claude/articles-instantanes` | `app/[collection]/[slug]/page.js`, `lib/entries.js` | PR prête, accord attendu |
-| Accueil et page des Belges, calcul partagé | Claude, 22/12 | `claude/accueil-leger` | `app/HomeClient.js`, `app/belges-a-l-etranger/page.js`, `lib/homeBelgians.js`, `lib/abroadView.js`, `lib/sharedPublicJson.js` | PR prête, accord attendu |
+| Club actuel d'un joueur | Claude, 22/12 | `claude/club-actuel` | `lib/playerCareer.js`, `lib/nationalities.js`, `lib/belgianProspects.js` | PR prête, accord attendu |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Suite du 22 décembre 2026, 13 h (Claude)
@@ -71,6 +70,20 @@ PR fermées avec l'accord de Max le 22 décembre : #191, #237, #238, #253, #255,
 - Contrôle sur les données du 22 décembre : mêmes joueurs, clubs, cumuls, parcours, forme et performances qu'avant.
 - Reste sur l'accueil : `competitions` et `seasons` lus en entier, 1,3 Mo.
 - À corriger à part : six joueurs affichés dans une coupe à la place de leur championnat, dont Onana (FA Cup).
+
+**Club actuel d'un joueur (signalé par Max sur L. Noubi)**
+
+- 224 joueurs suivis gardent une affectation « active » de 2024 ou 2025, importée le 29 septembre, alors qu'une saison plus récente existe. Noubi s'affichait au Standard, et La Corogne dans ses anciens clubs.
+- `resolveCurrentClubId` : une affectation active dépassée ne compte plus. Dans la dernière saison connue, le club de la fiche l'emporte ; s'il n'y a qu'un club, c'est lui ; sinon rien n'est deviné.
+- Contrôle sur 464 joueurs ayant joué dans les 45 jours : 141 clubs différents du dernier match avant, 45 après, dont une bonne partie joue en équipe réserve. Aucun club juste n'est devenu faux.
+- Page des Belges à l'étranger : 185 → 257 joueurs. Il en manquait 72, dont Verschaeren, Stassin, Fernandez-Pardo, Mandela Keita, Penders et Deman.
+- Reste : une vingtaine de prêts ou transferts récents que ni la fiche ni les affectations ne connaissent (Vázquez à Birmingham, Meijer à la Sampdoria). Piste : le club du dernier match joué.
+- Les lignes périmées restent en base. Les nettoyer est une écriture, à proposer à Max.
+
+**Mise en ligne de #333 et #334, 22 décembre**
+
+- Premier essai en échec : `/sitemaps/actualites.xml` lit la base à la compilation et a dépassé 8 secondes, pendant qu'une visite de l'ancien accueil la saturait. Même code relancé avec succès à 17 h 55, heure belge.
+- À faire : une lecture lente du sitemap ne doit plus annuler un déploiement.
 
 **Mondial U17.** Max se contente des matchs de la Belgique et de la phase finale. Sur les 32 matchs à élimination directe, 31 ont des feuilles, souvent partielles. Manquent Mali–Sénégal (quart) et deux matchs de groupe : Belgique–Vietnam et Mali–Belgique. Le fournisseur n'a donné aucune composition belge exploitable pour ces deux-là. Scores et buteurs sont présents. Ne pas dépenser d'appels pour les autres matchs de groupe.
 
