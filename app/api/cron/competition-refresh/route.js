@@ -45,7 +45,8 @@ const DEDICATED_DETAIL_FRESH_MS = 45 * 60000;
 // détails, un passage borné à 12 appels, démarré au plus tard à 32 s, arrêté à 48 s.
 const ABROAD_START_BEFORE_MS = 32000;
 const ABROAD_DEADLINE_MS = 48000;
-const ABROAD_CALLS = 12;
+// Programme 1, quatre feuilles 16, balayage 3. Atteint seulement si des feuilles attendent.
+const ABROAD_CALLS = 20;
 
 function safeDetailError(error) {
   let text = String(error?.message || error || "Erreur inconnue");

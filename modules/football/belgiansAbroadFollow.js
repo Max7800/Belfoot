@@ -29,7 +29,18 @@ import { isLeaseLost } from "@/lib/runLease";
 export const FIXTURES_EVERY_HOURS = 20;
 // Programme en échec (API indisponible, abonnement coupé le 28/10/2026) : retenté après 2 h.
 export const FIXTURES_RETRY_HOURS = 2;
+// Deux feuilles d'ordinaire (dont les nouveaux essais), quatre tant que des matchs
+// jamais demandés attendent : au 22/12/2026, 16 patientaient deux jours après le week-end.
 export const DETAIL_MATCHES_PER_RUN = 2;
+export const DETAIL_BACKLOG_PER_RUN = 4;
+const DETAIL_BACKLOG_MARGIN_MS = 12000;
+// Budget des passages ordinaires : les historiques ne profitent pas du surplus
+// accordé aux feuilles en attente.
+const HISTORY_CALLS_CEILING = 12;
+// Fin de match présumée ; relecture anticipée au plus toutes les 3 h par championnat.
+const MATCH_ENDED_MS = 135 * 60000;
+const ENDED_REREAD_MS = 3 * 3600000;
+const OVERDUE_MS = 48 * 3600000;
 export const DETAIL_LOOKBACK_DAYS = 21;
 const RECOVERY_ATTEMPT_CAP = 6;
 
@@ -103,13 +114,34 @@ export function followTargets(players = [], clubs = {}, now = new Date()) {
   return targets;
 }
 
-// Championnat dont le programme est à relire (jamais lu, ou il y a plus de 20 h), le plus ancien d'abord.
-export function dueLeague(targets, state = {}, now = Date.now()) {
+// Championnat dont le programme est à relire. Un seul par passage, dans l'ordre :
+// coupe jamais lue, championnat oublié depuis 48 h, match présumé fini depuis la
+// dernière lecture (`ended` : heure de fin par championnat, la plus ancienne
+// attente d'abord), puis lecture quotidienne (plus de 20 h).
+export function dueLeague(targets, state = {}, now = Date.now(), ended = {}) {
   const last = (id) => Date.parse(state[id]?.fixturesAt || "") || 0;
   const wait = (id) => (state[id]?.error ? FIXTURES_RETRY_HOURS : FIXTURES_EVERY_HOURS) * 3600000;
   const due = targets.filter((target) => now - last(target.id) >= wait(target.id));
+  const oldest = due.sort((a, b) => last(a.id) - last(b.id))[0] || null;
+  const finished = targets.filter((target) => ended[target.id] && !state[target.id]?.error && now - last(target.id) >= ENDED_REREAD_MS)
+    .sort((a, b) => ended[a.id] - ended[b.id])[0];
   return due.find((target) => target.type === "cup" && !last(target.id))
-    || due.sort((a, b) => last(a.id) - last(b.id))[0] || null;
+    || (oldest && last(oldest.id) && now - last(oldest.id) >= OVERDUE_MS ? oldest : null)
+    || finished || oldest;
+}
+
+// Matchs commencés depuis 2 h 15 et toujours pas terminés chez nous, si le
+// programme n'a pas été relu depuis. Après lecture, un report ne revient pas.
+export function endedSinceRead(matches = [], leagues = {}, now = Date.now()) {
+  const byCompetition = new Map(Object.entries(leagues).filter(([, entry]) => entry?.competitionId).map(([id, entry]) => [entry.competitionId, { id, readAt: Date.parse(entry.fixturesAt || "") || 0 }]));
+  const ended = {};
+  for (const match of matches) {
+    const league = byCompetition.get(match.competition_id);
+    const endedAt = Date.parse(match.kickoff) + MATCH_ENDED_MS;
+    if (!league || !(endedAt <= now) || endedAt <= league.readAt) continue;
+    ended[league.id] = Math.min(ended[league.id] ?? Infinity, endedAt);
+  }
+  return ended;
 }
 
 // Balayage continu : premier passage = le pipeline manuel vient de tourner ;
@@ -217,7 +249,13 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   const targets = followTargets(players || [], Object.fromEntries((clubRows || []).map((club) => [club.id, club])), now);
 
   // 1. Programme d'un championnat.
-  const target = dueLeague(targets, state.leagues, now.getTime());
+  const knownCompetitions = targets.map((item) => state.leagues[item.id]?.competitionId).filter(Boolean);
+  const { data: started, error: startedError } = knownCompetitions.length && Date.now() < deadline
+    ? await db.from("matches").select("competition_id,kickoff").in("competition_id", knownCompetitions).in("status", ["scheduled", "live"])
+      .gte("kickoff", new Date(now.getTime() - 3 * DAY).toISOString()).lte("kickoff", new Date(now.getTime() - MATCH_ENDED_MS).toISOString())
+    : { data: [], error: null };
+  if (startedError) throw startedError;
+  const target = dueLeague(targets, state.leagues, now.getTime(), endedSinceRead(started || [], state.leagues, now.getTime()));
   if (target && Date.now() < deadline) {
     try {
       const result = await importFixtures(db, provider, target, now, ctx, state.leagues[target.id]);
@@ -257,12 +295,13 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   // Alterner les extrémités de la file normale, y compris si le budget ne
   // permet qu’une feuille : nouvelles rencontres et ancien retard progressent.
   let oldestNext = state.detailOldestNext === true;
-  for (let step = 0; step < DETAIL_MATCHES_PER_RUN && (abroadCompetitions || []).length && Date.now() < deadline && callsLeft() >= 4; step++) {
-    const basePending = () => db.from("matches")
+  for (let step = 0; step < DETAIL_BACKLOG_PER_RUN && (abroadCompetitions || []).length && callsLeft() >= 4
+    && Date.now() < deadline - (step >= DETAIL_MATCHES_PER_RUN ? DETAIL_BACKLOG_MARGIN_MS : 0); step++) {
+    const basePending = (excluded = delayed) => db.from("matches")
       .select("id,competition_id,season_id,kickoff,player_stats_synced_at,events_synced_at")
       .in("competition_id", abroadCompetitions.map((competition) => competition.id)).eq("status", "finished")
       .or("player_stats_synced_at.is.null,events_synced_at.is.null")
-      .not("id", "in", `(${["00000000-0000-0000-0000-000000000000", ...delayed].join(",")})`);
+      .not("id", "in", `(${["00000000-0000-0000-0000-000000000000", ...excluded].join(",")})`);
     // Un ancien match réconcilié conserve sa place dans une file spécifique.
     // Un seul sur les deux lots habituels : les matchs récents ne sont pas affamés.
     const queued = step === 0 ? Object.keys(recoveries).filter((id) => !delayed.includes(id)).slice(0, 100) : [];
@@ -273,9 +312,12 @@ export async function followBelgiansAbroad(db, ctx = {}) {
       recovery = data?.[0] || null;
       if (!recovery) for (const id of queued) { delete recoveries[id]; delete failures[id]; }
     }
-    const { data: pending, error: pendingError } = recovery
+    const next = (excluded) => basePending(excluded).gte("kickoff", new Date(oldest).toISOString()).order("kickoff", { ascending: oldestNext }).order("id", { ascending: true }).limit(1);
+    // Matchs jamais demandés d'abord ; un nouvel essai ne prend qu'une place ordinaire.
+    let { data: pending, error: pendingError } = recovery
       ? { data: [recovery], error: null }
-      : await basePending().gte("kickoff", new Date(oldest).toISOString()).order("kickoff", { ascending: oldestNext }).order("id", { ascending: true }).limit(1);
+      : await next([...new Set([...delayed, ...Object.keys(failures)])]);
+    if (!pendingError && !pending?.length && step < DETAIL_MATCHES_PER_RUN) ({ data: pending, error: pendingError } = await next());
     if (pendingError) throw pendingError;
     const match = pending?.[0];
     if (!match) break;
@@ -343,12 +385,13 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   // club, puis saisons passées, un joueur par passage et seulement avec les appels
   // restants du passage (le programme et les feuilles de match passent d'abord).
   const historyPaused = Date.parse(settings?.data?.football_history_pause_until || "") > nowMs;
-  if (!historyPaused && provider?.fetchPlayerCareer && callsLeft() >= 2 && Date.now() < deadline) {
+  const historyCalls = () => Math.min(callsLeft(), HISTORY_CALLS_CEILING - (Number(ctx.requestTracker?.count) || 0));
+  if (!historyPaused && provider?.fetchPlayerCareer && historyCalls() >= 2 && Date.now() < deadline) {
     try {
       const career = await syncPlayerCareers(db, { provider: "apifootball", name: "Belges à l'étranger" }, { ...ctx, abroadBelgians: true, onlyMissing: true, batchSize: 1, includeCareerStats: false });
       if (typeof career === "object" && career.progress?.current > 0) notes.push("parcours d'un nouveau Belge");
-      else if (callsLeft() >= 1 && Date.now() < deadline) {
-        const seasons = await syncBelgianSeasonStats(db, { ...ctx, expandHistory: settings?.data?.football_jpl_history_enabled === true, now, batchSize: 1, requestLimit: callsLeft(), deadline });
+      else if (historyCalls() >= 1 && Date.now() < deadline) {
+        const seasons = await syncBelgianSeasonStats(db, { ...ctx, expandHistory: settings?.data?.football_jpl_history_enabled === true, now, batchSize: 1, requestLimit: historyCalls(), deadline });
         if (seasons.calls > 0) notes.push(`saisons passées : ${seasons.detail.split(" · ")[0]}`);
       }
     } catch (error) {

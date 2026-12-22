@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { detailRetryHours, dueLeague, followBelgiansAbroad, followTargets, scanIntervalDays, scanStep } from "@/modules/football/belgiansAbroadFollow";
+import { detailRetryHours, dueLeague, endedSinceRead, followBelgiansAbroad, followTargets, scanIntervalDays, scanStep } from "@/modules/football/belgiansAbroadFollow";
 import { verifiedHistoricalFixtures } from "@/modules/football/abroadCalendarAudit";
 import { registerProvider } from "@/modules/football/providers";
 import { preflightJobs, requiredMigrationsForJob } from "@/lib/jobPreflight";
@@ -85,6 +85,28 @@ describe("suivi des Belges à l'étranger : cadence", () => {
     expect(dueLeague(targets, { ...cupsUpToDate, 88: recentlyRead(2), 253: recentlyRead(19) }, NOW.getTime())).toBeNull();
     expect(dueLeague(targets, { ...cupsUpToDate, 88: { ...recentlyRead(2), error: "API" }, 253: recentlyRead(19) }, NOW.getTime()).id).toBe("88");
     expect(dueLeague(targets, { ...cupsUpToDate, 88: { ...recentlyRead(1), error: "API" }, 253: recentlyRead(19) }, NOW.getTime())).toBeNull();
+  });
+});
+
+describe("suivi des Belges à l'étranger : championnats dont un match vient de finir", () => {
+  const targets = ["88", "39", "61"].map((id) => ({ id }));
+  const read = (hours, id) => ({ fixturesAt: new Date(NOW - hours * H).toISOString(), competitionId: "c" + id });
+  const match = (id, hours) => ({ competition_id: "c" + id, kickoff: new Date(NOW - hours * H).toISOString() });
+  it("passe devant la lecture quotidienne, une seule fois par fin de match", () => {
+    const state = { 88: read(21, "88"), 39: read(5, "39"), 61: read(6, "61") };
+    expect(dueLeague(targets, state, +NOW).id).toBe("88");
+    const ended = endedSinceRead([match("39", 3), match("61", 4), match("inconnu", 5)], state, +NOW);
+    expect(ended).toEqual({ 39: NOW - 0.75 * H, 61: NOW - 1.75 * H });
+    expect(dueLeague(targets, state, +NOW, ended).id).toBe("61");
+    // Relu après la fin présumée : un match reporté ne redemande rien. Match encore en cours : trop tôt.
+    expect(endedSinceRead([match("61", 4)], { 61: read(1, "61") }, +NOW)).toEqual({});
+    expect(endedSinceRead([match("61", 2)], state, +NOW)).toEqual({});
+  });
+  it("trois heures au moins entre deux lectures, attente d'erreur respectée, aucun championnat oublié plus de 48 h", () => {
+    const ended = { 39: NOW - H };
+    expect(dueLeague(targets, { 88: read(1, "88"), 39: read(2, "39"), 61: read(1, "61") }, +NOW, ended)).toBeNull();
+    expect(dueLeague(targets, { 88: read(1, "88"), 39: { ...read(1, "39"), error: "API" }, 61: read(1, "61") }, +NOW, ended)).toBeNull();
+    expect(dueLeague(targets, { 88: read(49, "88"), 39: read(5, "39"), 61: read(1, "61") }, +NOW, ended).id).toBe("88");
   });
 });
 
@@ -246,7 +268,7 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     expect(db.rows("matches").map((m) => m.external_id).sort()).toEqual(["az", "bosch", "heracles", "rkc", "utrecht"]);
     expect(db.rows("site_settings")[0].data.football_abroad_follow_state.leagues["89"].verifiedBackfillIds).toHaveLength(5);
   });
-  it("traite une rencontre récente et le retard le plus ancien dans les deux feuilles habituelles", async () => {
+  it("traite une rencontre récente, le retard le plus ancien, puis le reste des matchs jamais demandés", async () => {
     const db = seed();
     const state = db.rows("site_settings")[0].data.football_abroad_follow_state;
     state.leagues["88"] = { fixturesAt: NOW.toISOString(), competitionId: "league" };
@@ -255,9 +277,42 @@ describe("suivi des Belges à l'étranger : un passage", () => {
     db.rows("clubs").push({ id: "opponent", source: "apifootball", external_id: "197", name: "Adversaire" });
     for (const [id, days] of [["recent", 1], ["middle", 3], ["old", 6]]) db.rows("matches").push({ id, external_id: id, competition_id: "league", season_id: "season", source: "apifootball", status: "finished", kickoff: new Date(NOW - days * 24 * H).toISOString(), home_club_id: "k-ajax", away_club_id: "opponent", home_score: 2, away_score: 1 });
     await followBelgiansAbroad(db, { now: NOW });
-    expect(calls.filter((call) => call.startsWith("players:"))).toEqual(["players:recent", "players:old"]);
-    expect(db.rows("matches").find((match) => match.id === "middle").player_stats_synced_at).toBeUndefined();
-    expect(db.rows("site_settings")[0].data.football_abroad_follow_state.detailOldestNext).toBe(false);
+    expect(calls.filter((call) => call.startsWith("players:"))).toEqual(["players:recent", "players:old", "players:middle"]);
+    expect(db.rows("site_settings")[0].data.football_abroad_follow_state.detailOldestNext).toBe(true);
+  });
+  const waiting = (fresh, retried) => {
+    const db = seed();
+    const state = db.rows("site_settings")[0].data.football_abroad_follow_state;
+    state.leagues["88"] = { fixturesAt: NOW.toISOString(), competitionId: "league" };
+    db.rows("competitions").push({ id: "league", external_id: "88", provider: "apifootball", name: "Eredivisie", competition_scope: "etranger" });
+    db.rows("seasons").push({ id: "season", competition_id: "league", label: "2026-2027" });
+    db.rows("clubs").push({ id: "opponent", source: "apifootball", external_id: "197", name: "Adversaire" });
+    state.failures = {};
+    const add = (id, hours) => {
+      const kickoff = new Date(NOW - hours * H).toISOString();
+      db.rows("matches").push({ id, external_id: id, competition_id: "league", season_id: "season", source: "apifootball", status: "finished", kickoff, home_club_id: "k-ajax", away_club_id: "opponent", home_score: 2, away_score: 1 });
+      return kickoff;
+    };
+    // Les nouveaux essais encadrent les autres : ils seraient pris en premier par date.
+    for (let i = 0; i < retried; i++) state.failures["retry" + i] = { count: 1, kickoff: add("retry" + i, i % 2 ? 300 : 5), retryAt: new Date(NOW - H).toISOString() };
+    for (let i = 0; i < fresh; i++) add("fresh" + i, 24 + i);
+    return db;
+  };
+  const players = () => calls.filter((call) => call.startsWith("players:")).map((call) => call.slice(8));
+  it("quatre feuilles au plus quand des matchs attendent, sans nouvel essai avant eux", async () => {
+    await followBelgiansAbroad(waiting(6, 3), { now: NOW, requestLimit: 20 });
+    expect(players()).toEqual(["fresh0", "fresh5", "fresh1", "fresh4"]);
+  });
+  it("deux places seulement pour les nouveaux essais, et un seul s'il reste un match jamais demandé", async () => {
+    await followBelgiansAbroad(waiting(0, 4), { now: NOW, requestLimit: 20 });
+    expect(players()).toHaveLength(2);
+    calls = [];
+    await followBelgiansAbroad(waiting(1, 4), { now: NOW, requestLimit: 20 });
+    expect(players()).toEqual(["fresh0", expect.stringMatching(/^retry/)]);
+  });
+  it("temps restant trop court : on s'en tient aux deux feuilles ordinaires", async () => {
+    await followBelgiansAbroad(waiting(6, 0), { now: NOW, requestLimit: 20, deadline: Date.now() + 9000 });
+    expect(players()).toHaveLength(2);
   });
   it("passage suivant (1 h plus tard) : rien à refaire, aucun appel", async () => {
     const db = seed();
@@ -295,11 +350,11 @@ describe("suivi des Belges à l'étranger : un passage", () => {
 });
 
 describe("tâche planifiée : budget du suivi accepté par le vrai préflight", () => {
-  it("12 appels en périmètre global", async () => {
+  it("20 appels en périmètre global", async () => {
     const db = createFakeSupabase({ schema_migrations: requiredMigrationsForJob("football.abroad-follow", "2026-2027") });
-    const result = await preflightJobs(db, { key: "football.abroad-follow", globalScope: true, requestLimit: 12 }, { globalScope: true });
+    const result = await preflightJobs(db, { key: "football.abroad-follow", globalScope: true, requestLimit: 20 }, { globalScope: true });
     expect(result.blockers).toEqual([]);
-    expect(result.total.max).toBe(12);
+    expect(result.total.max).toBe(20);
   });
 });
 
