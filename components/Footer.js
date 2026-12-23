@@ -4,7 +4,7 @@ import siteConfig from "@/config/site";
 const GROUPS = [
   { title: "Football belge", links: [["Pro League", "/competitions/pro-league"], ["Challenger Pro League", "/competitions/challenger-pro-league"], ["Croky Cup", "/competitions/croky-cup"], ["Matchs", "/matchs"], ["Classements", "/classement"], ["Coefficient UEFA", "/coefficient-uefa"]] },
   { title: "Nos Belges", links: [["Belges à l’étranger", "/belges-a-l-etranger"], ["Espoirs belges", "/espoirs-belges"], ["Diables Rouges", "/diables-rouges"], ["Matchs des sélections", "/diables-rouges/matchs"], ["Tous les joueurs", "/joueurs"], ["Clubs", "/clubs"]] },
-  { title: "Belfoot", links: [["Actualités", "/actus"], ["Scores en direct", "/direct"], ["Toutes les compétitions", "/competitions"], ["Le Noyau, le forum", "/forum"], ["Le 11 de la semaine", "/onze"], ["Proposer un sujet", "/proposer"]] },
+  { title: "Belfoot", links: [["Actualités", "/actus"], ["Scores en direct", "/direct"], ["Toutes les compétitions", "/competitions"], ["Le Noyau, le forum", "/forum"], ["Proposer un sujet", "/proposer"]] },
 ];
 
 export default function Footer() {
