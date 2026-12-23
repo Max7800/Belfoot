@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { competitionHref } from "@/lib/competitionLinks";
 import { COMPETITION_SCOPE_BY_KEY, resolveCompetitionScope } from "@/lib/competitionScopes";
 import { matchesQuery } from "@/lib/textMatch";
+import { fullPlayerName } from "@/lib/officialNames";
 
 // Provider de recherche du module football. Alimente la recherche unifiée
 // via le même contrat que le socle : { key, types, search(query) }.
@@ -30,6 +31,14 @@ export function matchingCompetitions(competitions = [], query = "") {
     .filter((result) => result.url);
 }
 
+// Chaque mot dans le nom ou le prénom : « Joaquin Seys », « seys » et « J. Seys » trouvent
+// la même fiche. La ponctuation est retirée, elle a un sens pour le filtre de la base.
+export function playerSearch(db, query) {
+  const words = query.replace(/[^\p{L}\p{N}'’-]+/gu, " ").trim().split(/\s+/).filter(Boolean).slice(0, 5);
+  const search = words.reduce((request, word) => request.or(`name.ilike.%${word}%,first_name.ilike.%${word}%`), db.from("players").select("id,name,first_name"));
+  return words.length ? search.order("tracked", { ascending: false, nullsFirst: false }).limit(10) : Promise.resolve({ data: [] });
+}
+
 const footballSearch = {
   key: "football",
   types: [{ key: "competition", label: "Compétitions" }, { key: "club", label: "Clubs" }, { key: "player", label: "Joueurs" }],
@@ -40,12 +49,12 @@ const footballSearch = {
       // Peu de lignes (quelques dizaines) : filtrées ici, sans accents.
       supabase.from("competitions").select("id,name,slug,header_title,public_visible,competition_scope"),
       supabase.from("clubs").select("id,name").ilike("name", q).limit(10),
-      supabase.from("players").select("id,name").ilike("name", q).limit(10),
+      playerSearch(supabase, query),
     ]);
     return [
       ...matchingCompetitions(competitions || [], query),
       ...(clubs || []).map((c) => ({ id: c.id, type: "club", typeLabel: "Clubs", title: c.name, url: `/clubs/${c.id}` })),
-      ...(players || []).map((p) => ({ id: p.id, type: "player", typeLabel: "Joueurs", title: p.name, url: `/players/${p.id}` })),
+      ...(players || []).map((p) => ({ id: p.id, type: "player", typeLabel: "Joueurs", title: fullPlayerName(p), url: `/players/${p.id}` })),
     ];
   },
 };

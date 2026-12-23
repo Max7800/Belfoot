@@ -231,7 +231,7 @@ const provider = {
         // il ne fait pas partie de l'effectif de compétition demandé.
         if (ctx.leagueId && !st) continue;
         out.push({
-          external_id: String(x.player.id), name: x.player.name, nationality: x.player.nationality,
+          external_id: String(x.player.id), name: x.player.name, first_names: x.player.firstname || null, nationality: x.player.nationality,
           position: st?.games?.position || null, photo_url: x.player.photo || null,
           age: x.player.age ?? null, birth_date: x.player.birth?.date || null,
           birth_country: x.player.birth?.country || null, birth_place: x.player.birth?.place || null,
@@ -556,6 +556,7 @@ provider.fetchLeaguePlayersPage = async function (leagueId, season, page = 1, ct
     return {
       external_id: row.player?.id ? String(row.player.id) : null,
       name: row.player?.name || null,
+      first_names: row.player?.firstname || null,
       nationality: row.player?.nationality || null,
       photo_url: row.player?.photo || null,
       age: row.player?.age ?? null,

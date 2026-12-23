@@ -99,7 +99,7 @@ async function savePlayers(db, providerKey, league, season, found, now) {
   // Clubs : créés s'ils manquent, pays et championnat national ajoutés à ext.
   await upsertExternal(db, "clubs", providerKey, teams.map((team) => ({ external_id: team.external_id, name: team.name, logo_url: team.logo_url, ext: { country: league.country, domestic_league: domesticLeague } })), ["name", "logo_url"], { extMode: "merge" });
   const clubs = await loadByExternalIds(db, "clubs", providerKey, teams.map((team) => team.external_id), "id,external_id,team_type,ext");
-  const existing = await loadByExternalIds(db, "players", providerKey, found.map((player) => player.external_id), "id,external_id,locked,club_id,nationality,country,competition,ext");
+  const existing = await loadByExternalIds(db, "players", providerKey, found.map((player) => player.external_id), "id,external_id,locked,club_id,nationality,country,competition,first_name,ext");
   const competition = { name: league.name, competition_scope: "etranger", competition_type: "league", ext: { country: league.country, providerType: "League" } };
   const seasonLabel = `${season}-${season + 1}`;
   // Affectations actives de la saison (effectifs importés), sélections écartées.
@@ -124,7 +124,7 @@ async function savePlayers(db, providerKey, league, season, found, now) {
     const patch = {
       source: providerKey,
       external_id: player.external_id,
-      ...providerIdentityPatch(current, { nationality: player.nationality, birth_date: player.birth_date, name: player.name, photo_url: player.photo_url }),
+      ...providerIdentityPatch(current, { nationality: player.nationality, birth_date: player.birth_date, name: player.name, first_names: player.first_names, photo_url: player.photo_url }),
       ...(player.position ? { position: player.position } : {}),
       ...(player.age != null ? { age: player.age } : {}),
       ...(club && writes.updateClub ? playerSnapshotPatch({ existing: current, club, competition, season: seasonLabel, primaryClub: !youthTeam(player.team?.name) && club.team_type !== "national", now }) : {}),

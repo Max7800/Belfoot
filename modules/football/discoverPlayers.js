@@ -35,14 +35,14 @@ export async function discoverBelgians(db, competition, ctx = {}) {
     const players = await provider.fetchSquadPlayers({ external_id: club.external_id }, { ...ctx, leagueId: competition.external_id });
     const belgians = players.filter((p) => (p.nationality || "").toLowerCase() === nationality.toLowerCase());
     for (const p of belgians) {
-      const { data: existing, error: existingError } = await db.from("players").select("id,locked,club_id,nationality,country,competition,ext").eq("source", competition.provider).eq("external_id", p.external_id).maybeSingle();
+      const { data: existing, error: existingError } = await db.from("players").select("id,locked,club_id,nationality,country,competition,first_name,ext").eq("source", competition.provider).eq("external_id", p.external_id).maybeSingle();
       if (existingError) throw existingError;
       const primaryClub = !["reserve", "u23", "youth", "women"].includes(club.team_type);
       // Sélection nationale : pas d'affectation de club ni de « club actuel ».
       const nationalTeam = isNationalTeam(club, competition);
       // Même règle que les effectifs : une double nationalité ou une valeur fixée
       // dans l'administration n'est jamais réduite à la seule nationalité de l'API.
-      const identity = providerIdentityPatch(existing, { nationality: p.nationality, birth_date: p.birth_date, name: p.name, photo_url: p.photo_url });
+      const identity = providerIdentityPatch(existing, { nationality: p.nationality, birth_date: p.birth_date, name: p.name, first_names: p.first_names, photo_url: p.photo_url });
       const patch = { source: competition.provider, external_id: p.external_id, ...identity, ...birthExtPatch(existing, p), position: p.position, ...(nationalTeam ? {} : playerSnapshotPatch({ existing, club, competition, season, primaryClub })), synced_at: new Date().toISOString() };
       let playerId = existing?.id;
       if (existing && !existing.locked) {

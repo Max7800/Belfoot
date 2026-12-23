@@ -62,11 +62,11 @@ describe("synchronisations — branchement", () => {
   it("effectifs, découverte et équipe test passent nom et photo par la règle", () => {
     for (const file of ["modules/football/syncSquads.js", "modules/football/discoverPlayers.js"]) {
       const source = read(file);
-      expect(source).toContain("providerIdentityPatch(existing, { nationality: p.nationality, birth_date: p.birth_date, name: p.name, photo_url: p.photo_url })");
+      expect(source).toContain("providerIdentityPatch(existing, { nationality: p.nationality, birth_date: p.birth_date, name: p.name, first_names: p.first_names, photo_url: p.photo_url })");
       expect(source).not.toMatch(/external_id: p\.external_id, name: p\.name/);
       expect(source).not.toMatch(/photo_url: p\.photo_url, (age|\.\.\.)/);
     }
-    expect(read("modules/football/syncTeamTest.js")).toContain("providerIdentityPatch(existing, { nationality: player.nationality, birth_date: player.birth_date, name: player.name, photo_url: player.photo_url })");
+    expect(read("modules/football/syncTeamTest.js")).toContain("providerIdentityPatch(existing, { nationality: player.nationality, birth_date: player.birth_date, name: player.name, first_names: player.first_names, photo_url: player.photo_url })");
   });
   it("administration : nom et photo des joueurs déclarés éditoriaux, marquage à l'enregistrement", () => {
     expect(read("config/football-admin.js")).toContain("editorialFields: [\"name\", \"photo_url\"],");

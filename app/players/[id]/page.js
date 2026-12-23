@@ -29,7 +29,7 @@ import { positionLabel } from "@/lib/positions";
 import PlayerOverview, { usePlayedRole } from "@/components/football/PlayerOverview";
 import { Heading, Logo, Portrait } from "@/components/football/BelgianTiles";
 import { ROLE_LABELS } from "@/lib/pitchRole";
-import { withFirstName } from "@/lib/officialNames";
+import { fullPlayerName, withFirstName } from "@/lib/officialNames";
 import PlayerStatsWidget from "@/components/football/PlayerStatsWidget";
 import { withLeagueStats } from "@/lib/playerSeasonWidget";
 import { frenchNationName } from "@/lib/frenchNations";
@@ -429,8 +429,8 @@ export default function PlayerPage() {
   if (state.player === null) return <div><BackButton fallback="/belges-a-l-etranger" className="mb-5" /><p className="rounded-2xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-300">{state.error || "Joueur introuvable."}</p></div>;
   const p = state.player;
   const position = ROLE_LABELS[played.role] || positionLabel(p.position);
-  // Prénom complet lu sur ses feuilles de match quand la fiche n'a qu'une initiale.
-  const name = withFirstName(p.name, state.performances.map((row) => row.player_name));
+  // Prénom connu de la fiche, sinon lu sur ses feuilles de match.
+  const name = p.first_name ? fullPlayerName(p) : withFirstName(p.name, state.performances.map((row) => row.player_name));
   const goalkeeper = /^(g|gk|goalkeeper|gardien)$/i.test(String(p.position || "").trim());
   const currentAge = playerAge(p);
   const birthPlace = birthPlaceLabel(p.ext?.birth);
