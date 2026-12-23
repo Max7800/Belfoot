@@ -425,6 +425,19 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     }
   }
 
+  // Prénoms lus sur les feuilles de match arrivées depuis hier. Aucun appel API.
+  if (nowMs - (Date.parse(state.firstNamesAt || "") || 0) >= DAY && Date.now() < deadline) {
+    try {
+      const { data, error } = await db.rpc("fill_player_first_names");
+      if (error) throw error;
+      state.firstNamesAt = now.toISOString();
+      if (data > 0) notes.push(`${data} prénom(s) complété(s)`);
+    } catch (error) {
+      if (isLeaseLost(error)) throw error;
+      notes.push("prénoms non complétés");
+    }
+  }
+
   // 4. Nouveaux Belges du balayage complétés tout seuls (30/10/2026) : parcours en
   // club, puis saisons passées, un joueur par passage et seulement avec les appels
   // restants du passage (le programme et les feuilles de match passent d'abord).

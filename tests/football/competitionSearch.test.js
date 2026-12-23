@@ -7,6 +7,8 @@ vi.mock("@/lib/supabaseClient", () => {
     const builder = {
       select: () => builder,
       ilike: (_column, pattern) => { state.pattern = pattern.replace(/%/g, "").toLowerCase(); return builder; },
+      or: () => builder,
+      order: () => builder,
       limit: () => builder,
       then: (resolve) => resolve({ data: (db.rows[table] || []).filter((row) => !state.pattern || row.name.toLowerCase().includes(state.pattern)), error: null }),
     };

@@ -116,7 +116,7 @@ export async function syncSquads(db, competition, ctx = {}) {
     })).values()];
     const externalIds = players.map((player) => player.external_id);
     const { data: existingRows, error: existingRowsError } = externalIds.length
-      ? await db.from("players").select("id,locked,club_id,external_id,nationality,country,competition,ext").eq("source", competition.provider).in("external_id", externalIds)
+      ? await db.from("players").select("id,locked,club_id,external_id,nationality,country,competition,first_name,ext").eq("source", competition.provider).in("external_id", externalIds)
       : { data: [], error: null };
     if (existingRowsError) throw existingRowsError;
     const { data: existingSeasonStats, error: existingSeasonStatsError } = verifyLeague
@@ -151,7 +151,7 @@ export async function syncSquads(db, competition, ctx = {}) {
       // Nationalité et date de naissance : jamais effacées par une valeur absente de
       // l'API (l'effectif actuel /players/squads n'en fournit pas), jamais remplacées
       // si elles ont été fixées dans l'administration.
-      const identity = providerIdentityPatch(existing, { nationality: p.nationality, birth_date: p.birth_date, name: p.name, photo_url: p.photo_url });
+      const identity = providerIdentityPatch(existing, { nationality: p.nationality, birth_date: p.birth_date, name: p.name, first_names: p.first_names, photo_url: p.photo_url });
       const patch = { source: competition.provider, external_id: p.external_id, ...identity, ...birthExtPatch(existing, p), ...(currentMember ? { position: p.position, age: p.age } : {}), ...(nationalTeam || !currentMember ? {} : playerSnapshotPatch({ existing, club, competition, season, primaryClub })), synced_at: now };
       let pid = existing?.id;
       if (existing && !existing.locked) {

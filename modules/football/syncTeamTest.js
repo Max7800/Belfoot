@@ -78,12 +78,12 @@ export async function syncTeamTest(db, competition, ctx = {}) {
   const belgians = squad.filter((player) => String(player.nationality || "").toLowerCase() === "belgium");
   const syncedAt = new Date().toISOString();
   for (const player of belgians) {
-    const { data: existing, error: existingError } = await db.from("players").select("id,locked,club_id,nationality,country,competition,ext").eq("source", competition.provider).eq("external_id", player.external_id).maybeSingle();
+    const { data: existing, error: existingError } = await db.from("players").select("id,locked,club_id,nationality,country,competition,first_name,ext").eq("source", competition.provider).eq("external_id", player.external_id).maybeSingle();
     if (existingError) throw existingError;
     const patch = {
       source: competition.provider,
       external_id: player.external_id,
-      ...providerIdentityPatch(existing, { nationality: player.nationality, birth_date: player.birth_date, name: player.name, photo_url: player.photo_url }),
+      ...providerIdentityPatch(existing, { nationality: player.nationality, birth_date: player.birth_date, name: player.name, first_names: player.first_names, photo_url: player.photo_url }),
       ...birthExtPatch(existing, player),
       position: player.position,
       age: player.age,
