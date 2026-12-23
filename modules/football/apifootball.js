@@ -138,7 +138,7 @@ const provider = {
       country: x.team.country || null,
       // Sélection nationale selon l'API (team.national) : seule source fiable pour
       // ne pas traiter une équipe nationale comme un club.
-      national: x.team.national === true,
+      national: x.team.national === true, country: x.team.country || null,
       founded_year: x.team.founded ?? null,
       stadium_name: x.venue?.name || null,
       stadium_capacity: x.venue?.capacity ?? null,
@@ -263,6 +263,12 @@ const provider = {
       photo_url: player.photo || null,
       ext: player,
     }));
+  },
+  // Équipes où un joueur est inscrit aujourd'hui, même sans avoir joué.
+  async fetchPlayerTeams(player, ctx = {}) {
+    if (!player?.external_id) return [];
+    const rows = await api(`/players/squads?player=${player.external_id}`, ctx);
+    return rows.filter((row) => row.team?.id && row.team?.name).map((row) => ({ external_id: String(row.team.id), name: row.team.name, logo_url: row.team.logo || null }));
   },
   async fetchTeamTransfers(club, ctx = {}) {
     const rows = await api(`/transfers?team=${club.external_id}`, ctx);

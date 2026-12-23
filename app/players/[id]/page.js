@@ -22,7 +22,7 @@ import { NATIONAL_TEAM_CATALOG, isNationalSelectionClub, nationalityBadges, rati
 import { performanceDisplay } from "@/lib/playerPerformanceDisplay";
 import { useAuth } from "@/lib/auth";
 import AdminHint from "@/components/AdminHint";
-import { careerStints, lastClubMatch, resolveCurrentClubId } from "@/lib/playerCareer";
+import { careerStints, clubConfirmed, lastClubMatch, resolveCurrentClubId } from "@/lib/playerCareer";
 import { dedupeSeasonStats, groupStatsBySeason, isCountableSeasonStat, isFriendlyCompetition, seasonDisplay } from "@/lib/playerSeasons";
 import { positionLabel } from "@/lib/positions";
 import PlayerOverview, { usePlayedRole } from "@/components/football/PlayerOverview";
@@ -199,6 +199,8 @@ export default function PlayerPage() {
     const reconciled = lockResult.error ? finalStats : reconcileAbroadSeasonStats({ stats: finalStats, player, competitions: withLeague.competitions, seasons, matches, performances });
     setState({
       player,
+      // Aucune preuve de cette saison : le club affiché est le dernier connu, pas l'actuel.
+      clubConfirmed: clubConfirmed({ player, memberships, currentClubId, lastMatch }),
       club: clubResult.data || null,
       nationalTeam: nationalTeamResult.data || null,
       currentClubId,
@@ -315,7 +317,7 @@ export default function PlayerPage() {
       return match && (!latestSeason || campaignYear(match) === latestSeason);
     });
     const seasonLabel = latestSeason ? `${latestSeason}-${latestSeason + 1}` : null;
-    return { latestSeason, seasonLabel, latestStats, latestPerformances, totals, matchSheetFloor: clubLatestStats.some((row) => row.matchSheetFloor), country, upcoming, performanceRows, clubMemberships, careerStints: careerStints(clubMemberships, state.currentClubId), international, primaryCompetitionId, primarySeason: primaryStat?.season || (latestSeason ? `${latestSeason}-${latestSeason + 1}` : "2026-2027"), ratingCompetition: state.competitions[primaryCompetitionId]?.name || "Compétition principale" };
+    return { latestSeason, seasonLabel, latestStats, latestPerformances, totals, matchSheetFloor: clubLatestStats.some((row) => row.matchSheetFloor), country, upcoming, performanceRows, clubMemberships, careerStints: careerStints(clubMemberships, state.clubConfirmed === false ? null : state.currentClubId), international, primaryCompetitionId, primarySeason: primaryStat?.season || (latestSeason ? `${latestSeason}-${latestSeason + 1}` : "2026-2027"), ratingCompetition: state.competitions[primaryCompetitionId]?.name || "Compétition principale" };
   }, [state]);
 
   const openEditor = async () => {
@@ -429,7 +431,7 @@ export default function PlayerPage() {
               <div className="min-w-0"><h1 className="break-words text-3xl font-black leading-[1.05] sm:text-4xl">{name}</h1><p className="mt-1.5 text-sm font-bold text-muted">{[position || "Joueur belge", currentAge && `${currentAge} ans`].filter(Boolean).join(", ")}</p></div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-              {state.club && <Link href={`/clubs/${state.club.id}`} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-line/10 bg-bg/50 px-3 font-bold transition hover:border-accent/40"><Logo url={state.club.logo_url} className="h-5 w-5" />{state.club.name}{view.country && frenchNationName(view.country) !== "Belgique" && <span className="font-normal text-muted">{frenchNationName(view.country)}</span>}</Link>}
+              {state.club && <Link href={`/clubs/${state.club.id}`} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-line/10 bg-bg/50 px-3 font-bold transition hover:border-accent/40"><Logo url={state.club.logo_url} className="h-5 w-5" />{state.clubConfirmed === false && <span className="font-normal text-muted">Dernier club connu</span>}{state.club.name}{view.country && frenchNationName(view.country) !== "Belgique" && <span className="font-normal text-muted">{frenchNationName(view.country)}</span>}</Link>}
               {nationalities.length ? nationalities.map((nationality) => <span key={`${nationality.code}-${nationality.label}`} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line/10 bg-bg/50 px-3">{nationality.flagUrl ? <img src={nationality.flagUrl} alt="" className="h-[14px] w-[19px] rounded-[2px] object-cover" /> : <span className="text-base leading-none">{nationality.flag}</span>}{nationality.label}</span>) : <span className="text-muted">Nationalité à préciser</span>}
             </div>
             <p className="mt-3 text-xs leading-5 text-muted">{[birthPlace && `Lieu de naissance : ${birthPlace}.`, state.nationalTeam && `Sélection : ${state.nationalTeam.name}.`, (view.international.senior > 0 || view.international.u21 > 0) && `Matchs relevés : ${[view.international.senior > 0 && `${view.international.senior} en équipe A`, view.international.u21 > 0 && `${view.international.u21} en U21`].filter(Boolean).join(", ")}.`].filter(Boolean).join(" ")}</p>
