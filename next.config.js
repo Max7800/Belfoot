@@ -26,6 +26,24 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
 ];
 
+// Pages identiques pour tout le monde, gardées par le réseau de Vercel : le 23/12/2026, des
+// robots ouvraient 600 fiches par heure et chacune était recalculée (9 min de calcul par
+// jour pour un objectif de 5). Passé `fresh`, la version gardée est servie et la suivante se
+// prépare derrière. Une mise en ligne vide tout. Le contenu vivant (scores, chiffres) est lu
+// par le navigateur : ce cache ne le retarde pas.
+const HOUR = 3600;
+const cached = (source, fresh, stale) => ({ source, headers: [{ key: "Vercel-CDN-Cache-Control", value: `max-age=${fresh}, stale-while-revalidate=${stale}` }] });
+const CACHED_PAGES = [
+  cached("/players/:id", 6 * HOUR, 7 * 24 * HOUR),
+  cached("/clubs/:id", 6 * HOUR, 7 * 24 * HOUR),
+  cached("/competitions/:slug", 6 * HOUR, 7 * 24 * HOUR),
+  cached("/competitions/:slug/transferts", 6 * HOUR, 7 * 24 * HOUR),
+  // Le titre d'un match donne le score final.
+  cached("/matchs/:id", HOUR / 4, 6 * HOUR),
+  cached("/joueurs", HOUR, 24 * HOUR),
+  cached("/clubs", HOUR, 24 * HOUR),
+];
+
 const imageHost = process.env.NEXT_PUBLIC_SUPABASE_URL
   ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname : null;
 
@@ -41,6 +59,7 @@ const nextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // Données lues par les pages, jamais des résultats de recherche.
       { source: "/api/public/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
+      ...CACHED_PAGES,
     ];
   },
   async rewrites() {

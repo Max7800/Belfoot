@@ -1,0 +1,23 @@
+import { createRequire } from "node:module";
+import { expect, it, vi } from "vitest";
+import { loadPlayerIdentity } from "@/lib/pageMetadataLoaders";
+
+const config = createRequire(import.meta.url)("../next.config.js");
+
+it("fiches gardées par le réseau ; accueil, admin, compte et API : réglages propres", async () => {
+  const rules = (await config.headers()).filter(({ headers }) => headers.some(({ key }) => key === "Vercel-CDN-Cache-Control"));
+  expect(rules.map(({ source }) => source).sort()).toEqual(["/clubs", "/clubs/:id", "/competitions/:slug", "/competitions/:slug/transferts", "/joueurs", "/matchs/:id", "/players/:id"]);
+  for (const { headers } of rules) expect(headers[0].value).toMatch(/^max-age=\d+, stale-while-revalidate=\d+$/);
+});
+
+it("base muette : trois essais avant de rendre une fiche sans son nom ; fiche absente : un seul", async () => {
+  vi.useFakeTimers();
+  const db = (answers) => { let calls = 0; return { calls: () => calls, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => answers[Math.min(calls++, answers.length - 1)] }) }) }) }; };
+  const silent = { data: null, error: { code: "57014" } };
+  const run = async (client) => { const result = loadPlayerIdentity(client, "p"); await vi.runAllTimersAsync(); return result; };
+  const back = db([silent, silent, { data: { id: "p", name: "Jules Exemple", club_id: null }, error: null }]);
+  expect(await run(back)).toMatchObject({ name: "Jules Exemple" });
+  const down = db([silent]); expect(await run(down)).toBeUndefined(); expect(down.calls()).toBe(3);
+  const absent = db([{ data: null, error: { code: "22P02" } }]); expect(await run(absent)).toBeNull(); expect(absent.calls()).toBe(1);
+  vi.useRealTimers();
+});
