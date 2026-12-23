@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Building2, ExternalLink, MapPin, RefreshCw, Shield, Trophy } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { confirmationText, launchJob } from "@/lib/adminJobs";
+import FirstPaint from "@/components/FirstPaint";
 import MatchRow from "@/components/football/MatchRow";
 import CollapsibleSection from "@/components/CollapsibleSection";
 import { useClubSections } from "@/lib/clubSections";
@@ -145,7 +146,7 @@ export default function ClubPage() {
     setDetailsLoading(false);
   })().catch(() => { setClub(null); setDetailsLoading(false); }); }, [id, requestedSeason]);
 
-  if (club === undefined) return <p className="text-muted">Chargement…</p>;
+  if (club === undefined) return <FirstPaint />;
   if (club === null) return <p className="text-muted">Club introuvable.</p>;
 
   const selectedSeasonId = sport?.season?.id;

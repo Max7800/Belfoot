@@ -10,13 +10,14 @@ import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
 import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
 
+// Le nom Belfoot, juste au-dessus, mène déjà à l’accueil.
 const mobileSections = [
-  { href: "/", label: "Accueil" },
   { href: "/actus", label: "Actus" },
   { href: "/direct", label: "Directs" },
   { href: "/competitions", label: "Compétitions" },
   { href: "/diables-rouges", label: "Diables" },
-  { href: "/belges-a-l-etranger", label: "Belges" },
+  { href: "/belges-a-l-etranger", label: "À l’étranger", accessibleLabel: "Belges à l’étranger" },
+  { href: "/espoirs-belges", label: "Espoirs", accessibleLabel: "Espoirs belges" },
   { href: "/forum", label: "Noyau" },
   { href: "/onze", label: "Le 11", accessibleLabel: "Le 11 de la semaine" },
 ];
@@ -63,7 +64,7 @@ export default function Navbar() {
       </div>
       {!isAdminPage && <nav aria-label="Rubriques Belfoot" className="mx-auto grid max-w-6xl grid-cols-4 gap-1 px-4 pb-2 text-center text-xs lg:hidden">
         {mobileSections.map(({ href, label, accessibleLabel }) => {
-          const current = pathname === href ? "page" : href !== "/" && pathname?.startsWith(`${href}/`) ? "location" : undefined;
+          const current = pathname === href ? "page" : pathname?.startsWith(`${href}/`) ? "location" : undefined;
           return <Link key={href} href={href} prefetch={false} onClick={closeMobile}
             aria-current={current} aria-label={accessibleLabel}
             className={`rounded-lg px-0.5 py-2 font-semibold ${current ? "bg-surface text-content" : "text-muted hover:text-content"}`}>{label}</Link>;

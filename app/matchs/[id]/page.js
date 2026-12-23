@@ -12,6 +12,7 @@ import MatchTeamStats from "@/components/football/MatchTeamStats";
 import DiableRatings from "@/components/football/DiableRatings";
 import { isMatchLive, matchStatusMeta } from "@/lib/matchStatus";
 import { competitionMatchPath } from "@/lib/competitionRoutes";
+import FirstPaint from "@/components/FirstPaint";
 import DiscussButton from "@/components/forum/DiscussButton";
 import { eventDetailLabel, findMatchPlayer, matchEventMinute, matchSubstitution } from "@/lib/matchLineup";
 import { phaseLabel } from "@/lib/phaseLabels";
@@ -159,7 +160,7 @@ export default function MatchPage() {
     return callups.filter((row) => row.national_team_id === nationalTeamId && ["started", "played"].includes(row.status) && players[row.player_id]).map((row) => ({ ...row, player: players[row.player_id] }));
   }, [callups, clubs, players]);
 
-  if (m === undefined) return <p className="text-muted">Chargement…</p>;
+  if (m === undefined) return <FirstPaint />;
   if (m === null) return <p className="text-muted">Match introuvable.</p>;
   const home = clubs[m.home_club_id] || {};
   const away = clubs[m.away_club_id] || {};
