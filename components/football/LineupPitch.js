@@ -33,7 +33,7 @@ function Marker({ row, colors }) {
   </>;
   const cls = "flex min-w-0 max-w-[5.5rem] flex-1 flex-col items-center justify-center transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white";
   const name = row.player_name || "Joueur";
-  return row.player_id ? <Link href={`/players/${row.player_id}`} className={cls} title={name}>{body}</Link> : <div className={cls} title={name}>{body}</div>;
+  return row.player_id ? <Link prefetch={false} href={`/players/${row.player_id}`} className={cls} title={name}>{body}</Link> : <div className={cls} title={name}>{body}</div>;
 }
 
 // Une moitié de terrain : lignes du but vers le centre ; `mirrored` pour

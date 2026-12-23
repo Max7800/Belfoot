@@ -29,7 +29,7 @@ function Score({ entry, clubs, clubId, label, tone }) {
   if (!entry) return null;
   const { match } = entry;
   const opponent = clubs[match.home_club_id === clubId ? match.away_club_id : match.home_club_id];
-  return <Link href={`/matchs/${match.id}`} className="flex items-center gap-2 rounded-xl border border-line/10 bg-bg/40 p-2.5 text-xs transition hover:border-accent/40">
+  return <Link prefetch={false} href={`/matchs/${match.id}`} className="flex items-center gap-2 rounded-xl border border-line/10 bg-bg/40 p-2.5 text-xs transition hover:border-accent/40">
     <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase ${tone}`}>{label}</span>
     <b className="tabular-nums">{entry.goalsFor} – {entry.goalsAgainst}</b>
     <span className="min-w-0 truncate text-muted">{match.home_club_id === clubId ? "contre" : "à"} {opponent?.name || "adversaire"}</span>
@@ -43,7 +43,7 @@ export default function ClubSeasonWidget({ summary, clubs = {}, clubId, competit
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-xs text-muted">{[competitionName, seasonLabel].filter(Boolean).join(" · ")} · {summary.played} match{summary.played > 1 ? "s" : ""}</span>
-      <span className="flex items-center gap-1" aria-label="Forme (5 derniers matchs)">{summary.form.map(({ result, match }) => <Link key={match.id} href={`/matchs/${match.id}`} title={`${match.home_score}-${match.away_score}`} className={`flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-black ${RESULT_TONE[result]}`}>{result}</Link>)}</span>
+      <span className="flex items-center gap-1" aria-label="Forme (5 derniers matchs)">{summary.form.map(({ result, match }) => <Link prefetch={false} key={match.id} href={`/matchs/${match.id}`} title={`${match.home_score}-${match.away_score}`} className={`flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-black ${RESULT_TONE[result]}`}>{result}</Link>)}</span>
     </div>
 
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">

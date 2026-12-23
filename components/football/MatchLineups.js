@@ -14,7 +14,7 @@ function PlayerLine({ row, side }) {
   const pos = <b className="w-3 shrink-0 text-center text-[10px] text-muted">{letter}</b>;
   const body = side === "home" ? <>{pos}{name}{number}<span className="ml-auto">{rating}</span></> : <><span className="mr-auto">{rating}</span>{number}{name}{pos}</>;
   const cls = `flex min-w-0 items-center gap-1.5 py-1 text-xs ${side === "away" ? "justify-end text-right" : ""}`;
-  return row.player_id ? <Link href={`/players/${row.player_id}`} className={`${cls} hover:text-accent`}>{body}</Link> : <div className={cls}>{body}</div>;
+  return row.player_id ? <Link prefetch={false} href={`/players/${row.player_id}`} className={`${cls} hover:text-accent`}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
 function Section({ title, children }) {

@@ -101,7 +101,7 @@ export default function CategoryPage() {
         <div className="divide-y divide-line/10">
         {topics.map((t) => (
           <div key={t.id} className="group relative flex items-center gap-3 px-4 py-3 transition hover:bg-surface2/70 sm:grid sm:grid-cols-[minmax(0,1fr)_90px_190px]">
-            <Link href={`/forum/${t.id}`} className="absolute inset-0" aria-label={t.title} />
+            <Link prefetch={false} href={`/forum/${t.id}`} className="absolute inset-0" aria-label={t.title} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 {t.pinned && <Pin className="h-3.5 w-3.5 flex-shrink-0 text-amber-300" />}

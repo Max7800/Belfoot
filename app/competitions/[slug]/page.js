@@ -438,7 +438,7 @@ export default function CompetitionPage() {
   const allFinished = isSeasonOver(seasonMatches, nowMs);
 
   const clubHref = (id) => `/clubs/${id}?season=${encodeURIComponent(seasonLabel)}`;
-  const ClubChip = ({ id }) => <Link href={clubHref(id)} className="inline-flex min-w-0 items-center gap-2 hover:text-accent">{clubsMap[id]?.logo_url && <img src={clubsMap[id].logo_url} className="h-5 w-5 shrink-0 object-contain" alt="" />}<span className="truncate">{clubName(id)}</span></Link>;
+  const ClubChip = ({ id }) => <Link prefetch={false} href={clubHref(id)} className="inline-flex min-w-0 items-center gap-2 hover:text-accent">{clubsMap[id]?.logo_url && <img src={clubsMap[id].logo_url} className="h-5 w-5 shrink-0 object-contain" alt="" />}<span className="truncate">{clubName(id)}</span></Link>;
 
   const OverviewMatch = ({ match }) => {
     const belgian = europeanClubCompetition && isBelgianClubMatch(match, clubsMap);
@@ -499,17 +499,17 @@ export default function CompetitionPage() {
     if (!rows.length) return <div id={id} className="h-full rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/35 p-4"><h3 className="mb-2 font-bold" style={{ color: accent }}>{title}</h3><p className="text-sm text-muted">—</p></div>;
     const [a, b, c, ...rest] = rows;
     const Sub = ({ cid }) => <span className="flex items-center gap-1 text-[11px] text-muted">{clubsMap[cid]?.logo_url && <img src={clubsMap[cid].logo_url} className="h-3.5 w-3.5 object-contain" alt="" />}{clubName(cid)}</span>;
-    const Med = ({ x, tone, ring }) => <Link href={`/players/${x.p.id}`} className={`flex items-center gap-2 rounded-xl border p-2 ${tone}`}><img src={x.p.photo_url || ""} className={`h-9 w-9 rounded-full object-cover ring-1 ${ring}`} alt="" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{x.p.name}</span><Sub cid={playerClubId(x.p)} /></span><b>{fmt(x.st)}</b></Link>;
+    const Med = ({ x, tone, ring }) => <Link prefetch={false} href={`/players/${x.p.id}`} className={`flex items-center gap-2 rounded-xl border p-2 ${tone}`}><img src={x.p.photo_url || ""} className={`h-9 w-9 rounded-full object-cover ring-1 ${ring}`} alt="" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{x.p.name}</span><Sub cid={playerClubId(x.p)} /></span><b>{fmt(x.st)}</b></Link>;
     return (
       <div id={id} className="h-full rounded-2xl border bg-gradient-to-b from-surface to-bg/35 p-4 shadow-[0_18px_45px_-34px_rgba(0,0,0,0.95)]" style={{ borderColor: `${accent}45` }}>
         <div className="mb-3 flex items-center gap-2"><span className="h-4 w-1 rounded-full" style={{ background: accent }} /><h3 className="font-black">{title}</h3></div>
-        <Link href={`/players/${a.p.id}`} className="mb-2 flex items-center gap-3 rounded-2xl border p-3 transition hover:brightness-110" style={{ borderColor: `${accent}60`, background: `${accent}12` }}>
+        <Link prefetch={false} href={`/players/${a.p.id}`} className="mb-2 flex items-center gap-3 rounded-2xl border p-3 transition hover:brightness-110" style={{ borderColor: `${accent}60`, background: `${accent}12` }}>
           <img src={a.p.photo_url || ""} className="h-14 w-14 rounded-full object-cover ring-2" style={{ "--tw-ring-color": `${accent}90` }} alt="" />
           <span className="min-w-0 flex-1"><span className="block truncate font-black">{a.p.name}</span><Sub cid={playerClubId(a.p)} />{meta && <span className="block text-[11px] text-muted/70">{meta(a.st)}</span>}</span>
           <b className="text-2xl" style={{ color: accent }}>{fmt(a.st)}</b>
         </Link>
         {(b || c) && <div className="mb-2 grid grid-cols-2 gap-2">{b && <Med x={b} tone="border-slate-300/25 bg-slate-300/5" ring="ring-slate-300/40" />}{c && <Med x={c} tone="border-amber-700/30 bg-amber-700/5" ring="ring-amber-700/40" />}</div>}
-        {rest.length > 0 && <ol className="space-y-1 text-sm">{rest.map((x, i) => <li key={x.p.id} className="flex items-center gap-2"><span className="w-4 text-muted">{i + 4}</span><Link href={`/players/${x.p.id}`} className="min-w-0 flex-1 truncate hover:text-accent">{x.p.name}</Link><b>{fmt(x.st)}</b></li>)}</ol>}
+        {rest.length > 0 && <ol className="space-y-1 text-sm">{rest.map((x, i) => <li key={x.p.id} className="flex items-center gap-2"><span className="w-4 text-muted">{i + 4}</span><Link prefetch={false} href={`/players/${x.p.id}`} className="min-w-0 flex-1 truncate hover:text-accent">{x.p.name}</Link><b>{fmt(x.st)}</b></li>)}</ol>}
       </div>
     );
   }
@@ -549,7 +549,7 @@ export default function CompetitionPage() {
         <div className="absolute inset-0" style={{ background: "radial-gradient(1100px 520px at 50% -120px, rgba(36,92,180,0.16), transparent 70%)" }} />
         <div className="absolute inset-0" style={{ background: "radial-gradient(760px 420px at 100% 110%, rgba(18,48,110,0.14), transparent 70%)" }} />
       </div>
-      <Link href={`/competitions?univers=${tileScope}`} className="mb-3 inline-flex items-center gap-1 text-xs font-bold text-muted transition hover:text-content">← {tileScope === "national" ? "Compétitions belges" : tileScope === "europe" ? "Coupes d’Europe" : "Compétitions internationales"}</Link>
+      <Link prefetch={false} href={`/competitions?univers=${tileScope}`} className="mb-3 inline-flex items-center gap-1 text-xs font-bold text-muted transition hover:text-content">← {tileScope === "national" ? "Compétitions belges" : tileScope === "europe" ? "Coupes d’Europe" : "Compétitions internationales"}</Link>
       <CompetitionHeader comp={comp} seasonLabel={seasonLabel} kicker={L("comp.kicker", "Compétitions")} />
       {competitions.length > 1 && (
         <div className="-mt-2 mb-5 flex justify-center">
@@ -562,7 +562,7 @@ export default function CompetitionPage() {
           <div className="hidden max-w-full flex-wrap justify-center gap-1 rounded-2xl border border-line/10 bg-surface2/80 p-1 shadow-[0_12px_30px_-20px_rgba(0,0,0,0.9)] backdrop-blur sm:flex">
             {competitions.map((item) => {
               const active = item.id === comp.id;
-              return <Link key={item.id} href={`${competitionPath(item)}?tab=${tab === "palmares" && !competitionHonours(item) ? "overview" : tab}`} aria-current={active ? "page" : undefined} className={`group flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-4 ${active ? "bg-accent text-white shadow-[0_5px_18px_-8px_rgba(239,68,68,0.9)]" : "text-muted hover:bg-white/[0.05] hover:text-content"}`}>{item.logo_url && <img src={item.logo_url} className="h-5 w-5 object-contain" alt="" />}<span>{formatCompetitionName(item.header_title?.trim() || item.name)}</span></Link>;
+              return <Link prefetch={false} key={item.id} href={`${competitionPath(item)}?tab=${tab === "palmares" && !competitionHonours(item) ? "overview" : tab}`} aria-current={active ? "page" : undefined} className={`group flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold transition sm:px-4 ${active ? "bg-accent text-white shadow-[0_5px_18px_-8px_rgba(239,68,68,0.9)]" : "text-muted hover:bg-white/[0.05] hover:text-content"}`}>{item.logo_url && <img src={item.logo_url} className="h-5 w-5 object-contain" alt="" />}<span>{formatCompetitionName(item.header_title?.trim() || item.name)}</span></Link>;
             })}
           </div>
         </div>
@@ -628,7 +628,7 @@ export default function CompetitionPage() {
                             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-black tabular-nums" style={{ background: `${z.color}26`, color: z.color, boxShadow: `inset 0 0 0 1px ${z.color}55` }}>{pos}</span>
                             <StandingMovement movement={movement?.changes[r.club]} />
                             {clubsMap[r.club]?.logo_url && <img src={clubsMap[r.club].logo_url} className="h-6 w-6 shrink-0 object-contain" alt="" />}
-                            <Link href={clubHref(r.club)} className={`min-w-0 flex-1 truncate font-semibold hover:text-accent ${bel ? "text-amber-100" : ""}`}>{clubName(r.club)}</Link>
+                            <Link prefetch={false} href={clubHref(r.club)} className={`min-w-0 flex-1 truncate font-semibold hover:text-accent ${bel ? "text-amber-100" : ""}`}>{clubName(r.club)}</Link>
                             {bel && <span className="shrink-0 text-xs" title="Club belge">🇧🇪</span>}
                             <FormDots res={clubForm(phaseFinished, r.club)} />
                             <b className="w-8 shrink-0 text-right tabular-nums">{r.pts}</b>
@@ -649,7 +649,7 @@ export default function CompetitionPage() {
                             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-xs font-black" style={z ? { borderColor: `${z.color}80`, background: `${z.color}22`, color: z.color } : { borderColor: "rgba(148,163,184,0.5)", background: "rgba(148,163,184,0.2)", color: "rgb(226,232,240)" }}>{i + 1}</span>
                             <StandingMovement movement={movement?.changes[r.club]} />
                             {clubsMap[r.club]?.logo_url && <img src={clubsMap[r.club].logo_url} className="h-6 w-6 shrink-0 object-contain" alt="" />}
-                            <Link href={clubHref(r.club)} className="min-w-0 flex-1 truncate font-semibold hover:text-accent">{clubName(r.club)}</Link>
+                            <Link prefetch={false} href={clubHref(r.club)} className="min-w-0 flex-1 truncate font-semibold hover:text-accent">{clubName(r.club)}</Link>
                             <FormDots res={clubForm(phaseFinished, r.club)} />
                             <b className="min-w-9 rounded-lg bg-white/[0.06] px-1.5 py-1 text-center tabular-nums">{r.pts}</b>
                           </div>); })}
@@ -692,7 +692,7 @@ export default function CompetitionPage() {
           {transfers.length > 0 && <div>
             <div className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-muted"><span className="h-3 w-1 rounded bg-accent" />Top 5 transferts · {seasonLabel}</div>
             <div className="grid gap-2 lg:grid-cols-5">
-              {transfers.map((transfer) => <Link key={transfer.id} href={transfer.player_id ? `/players/${transfer.player_id}` : "#"} className="rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/40 p-3 transition hover:border-accent/40">
+              {transfers.map((transfer) => <Link prefetch={false} key={transfer.id} href={transfer.player_id ? `/players/${transfer.player_id}` : "#"} className="rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/40 p-3 transition hover:border-accent/40">
                 <div className="truncate text-sm font-black">{transfer.player_name}</div>
                 <div className="mt-2 flex items-center gap-1 text-[11px] text-muted"><span className="min-w-0 flex-1 truncate">{transfer.from_club_name || "Libre"}</span><span className="shrink-0 text-accent">→</span><span className="min-w-0 flex-1 truncate text-right text-content">{transfer.to_club_name || "Libre"}</span></div>
                 <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/10 pt-2 text-[10px] text-muted"><span>{new Date(`${transfer.transfer_date}T12:00:00`).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}</span>{transferTypeLabel(transfer.transfer_type) && <span className="max-w-[60%] truncate rounded-full bg-white/[0.05] px-2 py-0.5">{transferTypeLabel(transfer.transfer_type)}</span>}</div>
@@ -710,7 +710,7 @@ export default function CompetitionPage() {
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-3">
-                <Link href={inForm ? clubHref(inForm.club) : "#"} className="block rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/40 p-4 transition hover:border-accent/40"><div className="text-xs font-bold uppercase tracking-wider text-muted">🔥 {isInternational ? "Sélection en forme" : L("comp.inform", "Club en forme")}</div>{inForm ? <div className="mt-2"><ClubChip id={inForm.club} /><div className="mt-1 flex gap-1 text-xs">{inForm.res.map((r, i) => <span key={i} className={`rounded px-1 ${r === "V" ? "bg-green-500/20 text-green-400" : r === "N" ? "bg-white/10 text-muted" : "bg-red-500/20 text-red-400"}`}>{r}</span>)}</div></div> : <p className="mt-2 text-sm text-muted">—</p>}</Link>
+                <Link prefetch={false} href={inForm ? clubHref(inForm.club) : "#"} className="block rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/40 p-4 transition hover:border-accent/40"><div className="text-xs font-bold uppercase tracking-wider text-muted">🔥 {isInternational ? "Sélection en forme" : L("comp.inform", "Club en forme")}</div>{inForm ? <div className="mt-2"><ClubChip id={inForm.club} /><div className="mt-1 flex gap-1 text-xs">{inForm.res.map((r, i) => <span key={i} className={`rounded px-1 ${r === "V" ? "bg-green-500/20 text-green-400" : r === "N" ? "bg-white/10 text-muted" : "bg-red-500/20 text-red-400"}`}>{r}</span>)}</div></div> : <p className="mt-2 text-sm text-muted">—</p>}</Link>
                 <button onClick={() => setTab("classement")} className="rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/40 p-4 text-left transition hover:border-accent/40"><div className="text-xs font-bold uppercase tracking-wider text-muted">{L("stat.bestatk", "Meilleure attaque")}</div>{bestAtk ? <div className="mt-2 flex items-center justify-between"><ClubChip id={bestAtk.club} /><b className="text-xl">{bestAtk.gf}</b></div> : <p className="mt-2 text-sm text-muted">—</p>}</button>
                 <button onClick={() => setTab("classement")} className="rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/40 p-4 text-left transition hover:border-accent/40"><div className="text-xs font-bold uppercase tracking-wider text-muted">{L("stat.bestdef", "Meilleure défense")}</div>{bestDef ? <div className="mt-2 flex items-center justify-between"><ClubChip id={bestDef.club} /><b className="text-xl">{bestDef.ga}</b></div> : <p className="mt-2 text-sm text-muted">—</p>}</button>
               </div>
@@ -775,7 +775,7 @@ export default function CompetitionPage() {
 
       {showMatchData && tab === "clubs" && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {clubsList.map((c) => { const belgian = europeanClubCompetition && String(c.ext?.country || "").toLowerCase() === "belgium"; return <Link key={c.id} href={clubHref(c.id)} className={`flex items-center gap-3 rounded-xl border bg-surface p-3 transition hover:border-accent/40 ${belgian ? "border-amber-300/35 ring-1 ring-amber-300/10" : "border-line/10"}`}>{c.logo_url && <img src={c.logo_url} className="h-8 w-8 object-contain" alt="" />}<span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>{belgian && <span className="shrink-0 rounded-full bg-amber-300/10 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-amber-200">🇧🇪 Belge</span>}</Link>; })}
+          {clubsList.map((c) => { const belgian = europeanClubCompetition && String(c.ext?.country || "").toLowerCase() === "belgium"; return <Link prefetch={false} key={c.id} href={clubHref(c.id)} className={`flex items-center gap-3 rounded-xl border bg-surface p-3 transition hover:border-accent/40 ${belgian ? "border-amber-300/35 ring-1 ring-amber-300/10" : "border-line/10"}`}>{c.logo_url && <img src={c.logo_url} className="h-8 w-8 object-contain" alt="" />}<span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>{belgian && <span className="shrink-0 rounded-full bg-amber-300/10 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-amber-200">🇧🇪 Belge</span>}</Link>; })}
           {clubsList.length === 0 && <p className="text-muted">{isInternational ? "Aucune sélection." : L("empty.clubs", "Aucun club.")}</p>}
         </div>
       )}
@@ -795,7 +795,7 @@ export default function CompetitionPage() {
           return (
             <div>
               <div className="mb-3 flex items-center gap-3"><button onClick={() => setSelClub(null)} className="text-sm text-muted hover:text-content">← {isInternational ? "Sélections" : L("nav.clubs", "Clubs")}</button><span className="flex items-center gap-2 font-bold">{clubsMap[selClub]?.logo_url && <img src={clubsMap[selClub].logo_url} className="h-6 w-6 object-contain" alt="" />}{clubName(selClub)}</span></div>
-              {partialNationalRoster && !(fifaSquad && selClub === FIFA_U17_TEAM_ID) && clubsMap[selClub]?.national_followed && <p className="mb-4 rounded-xl border border-line/10 bg-surface p-3 text-xs text-muted">Les joueurs ci-dessous proviennent des feuilles de ce tournoi. <Link className="font-bold text-amber-300 underline" href={`/diables-rouges/selection?equipe=${selClub}`}>Voir aussi la sélection actuelle</Link>, qui peut concerner un autre rassemblement.</p>}
+              {partialNationalRoster && !(fifaSquad && selClub === FIFA_U17_TEAM_ID) && clubsMap[selClub]?.national_followed && <p className="mb-4 rounded-xl border border-line/10 bg-surface p-3 text-xs text-muted">Les joueurs ci-dessous proviennent des feuilles de ce tournoi. <Link prefetch={false} className="font-bold text-amber-300 underline" href={`/diables-rouges/selection?equipe=${selClub}`}>Voir aussi la sélection actuelle</Link>, qui peut concerner un autre rassemblement.</p>}
               {fifaSquad && selClub === FIFA_U17_TEAM_ID ? <FifaTournamentSquad snapshot={fifaSquad} /> : <><div className="mb-4 flex flex-wrap gap-1">{["all", "Goalkeeper", "Defender", "Midfielder", "Attacker"].map((pf) => <button key={pf} onClick={() => setPosFilter(pf)} className={`rounded-full border px-3 py-1 text-xs ${posFilter === pf ? "border-accent bg-accent/10 text-accent" : "border-line/20 text-muted"}`}>{POS_LABEL[pf]}</button>)}</div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                 {shown.map((p) => { const age = playerAge(p); const membership = membershipByPlayer.get(p.id); const nationalities = nationalityBadges(p.nationality); const Card = p.id ? Link : "div"; return <Card key={p.id || p.rosterKey} {...(p.id ? { href: `/players/${p.id}` } : {})} className="rounded-2xl border border-line/10 bg-surface p-3 text-center transition hover:border-accent/40"><img src={p.photo_url || ""} className="mx-auto h-16 w-16 rounded-full object-cover" alt="" /><div className="mt-2 truncate text-sm font-bold">{p.name}</div><div className="text-xs text-muted">{[positionLabel(membership?.position || p.position), age ? `${age} ans` : null].filter(Boolean).join(" · ")}</div>{nationalities.length > 0 && <div className="mt-1 flex justify-center gap-1">{nationalities.map((nationality) => nationality.flagUrl ? <img key={`${nationality.code}-${nationality.label}`} src={nationality.flagUrl} title={nationality.label} alt={nationality.label} className="h-3 w-4 rounded-[2px] object-cover" /> : <span key={nationality.label} title={nationality.label}>🌍</span>)}</div>}{!p.id && <div className="mt-1 text-xs text-muted">Fiche non reliée</div>}</Card>; })}

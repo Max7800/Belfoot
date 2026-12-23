@@ -27,5 +27,5 @@ export default function MatchRow({ m, clubs, href, compact }) {
       </div>
     </div>
   );
-  return href ? <Link href={href} className="block">{inner}</Link> : inner;
+  return href ? <Link prefetch={false} href={href} className="block">{inner}</Link> : inner;
 }
