@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("next/cache", () => ({ unstable_cache: (read) => read }));
 import { scanBelgians, SCAN_LEAGUES, SCAN_TARGETS, YOUTH_LEAGUES } from "@/modules/football/scanBelgians";
 import { registerProvider } from "@/modules/football/providers";
 import { youthSeason } from "@/lib/youthSeason";
 import { selectProspects } from "@/lib/belgianProspects";
+import { prospectsPayload } from "@/lib/sharedProspects";
 import { createFakeSupabase } from "../helpers/fakeSupabase";
 
 // Joueurs et clubs fictifs.
@@ -53,6 +55,8 @@ describe("championnats de jeunes", () => {
     const player = { id: "p1", name: "K. Exemple", nationality: "Belgium", birth_date: "2007-02-01", club_id: "first", youth_stats: { season: "2026-2027", leagues: { 702: { league: "Premier League 2", team: "Club Fictif U21", appearances: 8, minutes: 610, goals: 4, assists: 1 } } } };
     const clubs = { first: { id: "first", name: "Club Fictif", team_type: "first_team", ext: { country: "England" } } };
     expect(selectProspects([player], clubs, [], [], NOW)).toMatchObject([{ totals: { minutes: 0 }, youth: { minutes: 610, goals: 4 }, abroad: true }]);
+    const [shown] = prospectsPayload({ prospects: selectProspects([player], clubs, [], [], NOW), clubs, matches: [] }, NOW).prospects;
+    expect(shown.youth).toEqual({ league: "Premier League 2", team: "Club Fictif U21", appearances: 8, minutes: 610, goals: 4, assists: 1 });
     expect(selectProspects([{ ...player, youth_stats: null }], clubs, [], [], NOW)).toEqual([]);
   });
 });
