@@ -4,9 +4,15 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Doublons de joueurs : prénoms comparés, carrière gardée | Claude, 23/12 | `claude/doublons-prenoms` | migration `20261223060000_player_duplicates_first_names.sql` à appliquer | PR ouverte. #362 en ligne, saison rattrapée : 54 fiches réunies. Abdullahi (417801 / 388461) annulé : deux joueurs que le fournisseur mélange à La Gantoise II |
-| Prénoms complets (titres, annuaire, recherche) | Claude, 23/12 | `claude/prenoms-complets` (part de `claude/ce-que-google-lit`) | migration `20261223040000_player_first_names.sql` à appliquer AVANT la fusion, `lib/officialNames.js`, `lib/playerIdentity.js`, `lib/publicDirectory.js`, `modules/football/search.js`, `lib/belgianProspects.js` | PR ouverte, attend l'accord de Max |
+| SEO de lancement : fils d'Ariane, « en bref », llms.txt | Claude, 23/12 | `claude/seo-lancement` | `lib/playerBrief.js`, `lib/competitionBrief.js`, `lib/clubLinks.js`, `components/InBrief.js`, `components/OnlyAt.js`, layouts des rubriques | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
+
+## Référencement et jour du domaine (23 décembre)
+
+- « En bref » (`InBrief`) : phrases et liens écrits par le serveur au bas des fiches, pour les moteurs et les assistants qui n'exécutent pas la page. Joueurs belges seulement (lecture gardée 12 h) ; les liens vers coéquipiers et joueurs d'un club viennent de l'annuaire partagé, sans lecture de plus.
+- Fil d'Ariane sur toutes les rubriques. `OnlyAt` évite un double fil sur les pages en dessous ; `visible={false}` quand la page montre déjà son chemin.
+- `/llms.txt` décrit le site et le sens des chiffres. Les robots d'assistants sont admis par la règle générale de `robots.js`.
+- Jour du domaine, dans l'ordre : 1. brancher le domaine dans Vercel et le mettre en principal (l'adresse .vercel.app doit rediriger) ; 2. `config/site.js` : `seo.indexable: true` et `domain` ; 3. redéployer, vérifier canonique, sitemap et robots ; 4. Supabase Auth : adresse du site et adresses de retour ; 5. Google, Discord et Twitch : adresses autorisées ; 6. secret `belfoot_site_url` du coffre Supabase (les tâches planifiées appellent cette adresse) ; 7. Search Console et Bing Webmaster : validation, envoi du sitemap.
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
 

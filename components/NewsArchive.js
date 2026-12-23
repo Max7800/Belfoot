@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { articlePath, newsArchivePath, newsBriefLabel, newsRubric, newsType } from "@/lib/editorialTaxonomy";
+import Breadcrumbs from "./Breadcrumbs";
 import { newsPublication, newsTags } from "@/lib/newsEditorial";
 import { slugify } from "@/lib/slugify";
 import { safeImageUrl } from "@/lib/articleMedia";
@@ -25,7 +26,7 @@ export default function NewsArchive({ entries, settings, rubricId, tag, page, un
   };
 
   return <section aria-labelledby="archive-title">
-    {(rubricId || tag) && <Link href="/actus" className="mb-2 inline-flex items-center gap-1 text-sm font-bold text-muted hover:text-content"><ArrowLeft aria-hidden size={14} /> Toutes les actus</Link>}
+    <Breadcrumbs trail={[{ name: "Actualités", href: "/actus" }, ...(rubricId || tag ? [{ name: rubric?.label || titleTag || tag, href: pageLink(1) }] : [])]} />
     <h1 id="archive-title" className="mb-4 text-3xl font-black">{rubric?.label || (tag ? titleTag || tag : "Actualités")}</h1>
     {rubric?.description && <p className="mb-5 max-w-3xl text-muted">{rubric.description}</p>}
     {rubricCover && <img src={rubricCover} alt="" decoding="async" className="editorial-natural-cover mb-6 w-full max-w-3xl rounded-xl" />}

@@ -12,7 +12,7 @@ export default defineConfig({
     name: "admin-jsx-for-tests",
     enforce: "pre",
     async transform(code, id) {
-      if (!/\/app\/admin\/layout\.js$/.test(id)) return null;
+      if (!/\/(app\/admin\/layout|components\/(InBrief|Breadcrumbs|StructuredData))\.js$/.test(id)) return null;
       return transformWithOxc(code, id, { lang: "jsx", jsx: { runtime: "automatic" }, sourceType: "module" });
     },
   }],
