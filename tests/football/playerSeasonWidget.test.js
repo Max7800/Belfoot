@@ -52,7 +52,7 @@ describe("fiche joueur", () => {
     expect(page).toContain("rating: fallbackRating ?? (performanceRatings.length ?");
   });
   it("libellé de saison « 2026-2027 », plus « Saison 2026 »", () => {
-    expect(page).toContain("Saison {view.seasonLabel || \"en cours\"}");
+    expect(page).toContain("title={`Saison ${view.seasonLabel || \"en cours\"}`}");
     expect(page).not.toContain("Saison {view.latestSeason");
   });
 });

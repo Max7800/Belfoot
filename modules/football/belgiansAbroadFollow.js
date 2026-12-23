@@ -19,6 +19,7 @@ import { resolveMatches } from "./syncCompetition";
 import { syncLineups } from "./syncLineups";
 import { syncEvents } from "./syncEvents";
 import { rereadIncompleteSheet } from "./rereadSheets";
+import { VERIFY_PER_RUN, verifyPlayerClubs } from "./verifyPlayerClubs";
 import { SCAN_LEAGUES, scanBelgians, scanSeason } from "./scanBelgians";
 import { syncPlayerCareers } from "./syncPlayerCareers";
 import { syncBelgianSeasonStats } from "./belgianSeasonStats";
@@ -408,6 +409,19 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     } catch (error) {
       if (isLeaseLost(error)) throw error;
       notes.push("Belges identifiés non vérifiés");
+    }
+  }
+
+  // Belges dont rien ne confirme plus le club : un ou deux appels par joueur.
+  if (callsLeft() >= 2 && nowMs - (Date.parse(state.clubsVerifiedAt || "") || 0) >= DAY && Date.now() < deadline - DETAIL_BACKLOG_MARGIN_MS) {
+    try {
+      const note = await verifyPlayerClubs(db, provider, { ...ctx, providerTimeoutMs: 8000, providerAttempts: 1 }, { limit: Math.min(VERIFY_PER_RUN, Math.floor(callsLeft() / 2)), now });
+      if (note) notes.push(note);
+      // Plus personne à vérifier : prochaine recherche demain (1,5 s de base).
+      else state.clubsVerifiedAt = now.toISOString();
+    } catch (error) {
+      if (isLeaseLost(error)) throw error;
+      notes.push("clubs non vérifiés");
     }
   }
 
