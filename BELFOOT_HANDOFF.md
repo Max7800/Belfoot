@@ -4,14 +4,12 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| SEO de lancement : fils d'Ariane, « en bref », llms.txt | Claude, 23/12 | `claude/seo-lancement` | `lib/playerBrief.js`, `lib/competitionBrief.js`, `lib/clubLinks.js`, `components/InBrief.js`, `components/OnlyAt.js`, layouts des rubriques | PR ouverte, attend l'accord de Max |
-| Mercato suivi automatiquement | Claude, 23/12 | `claude/mercato-automatique` | migration `20261223080000_transfer_watch.sql` à appliquer AVANT la fusion, `modules/football/transferWatch.js`, `belgiansAbroadFollow.js`, `apifootball.js` | PR ouverte, attend l'accord de Max |
+| Passage à belfoot.com | Claude, 23/12 | `claude/domaine` | `next.config.js`, `config/site.js` | PR ouverte, NE PAS FUSIONNER avant que belfoot.com réponde |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 ## Mercato (23 décembre)
 - La lecture des transferts n'était que manuelle (dernière : 30 septembre). `transferWatch.js` la fait dans le suivi existant, du 20 décembre au 20 février et du 1er juillet au 19 septembre : un club belge et deux Belges de l'étranger par passage, environ 190 appels par jour, aucun cron ajouté.
 - L'effectif ne change que pour le dernier mouvement déjà effectif, sans feuille de match postérieure dans un autre club, jamais entre un club et sa réserve, jamais sur une fiche verrouillée. Un Belge sans destination connue garde son dernier club.
 - `fetchClubById` ne renvoyait pas le pays : les clubs créés par la vérification (Brentford U21, réserves de l'Union, de Louvain et de Saint-Trond) étaient sans pays. Corrigé ; les clubs déjà créés sont complétés un par passage.
-| Lectures par joueur plus légères | Claude, 23/12 | `claude/calculs-legers` | migration `20261223070000_covering_player_indexes.sql` à appliquer, `lib/readAll.js`, routes `api/public` partagées | PR ouverte, attend l'accord de Max |
 ## Calculs partagés annulés par la base (23 décembre)
 - Cause lue dans les journaux : `public_reconciled_player_season_stats`, `abroad_recent_performances` et `player_team_seasons` dépassent 3 s. Une ligne porte 0,8 à 1 Ko de réponse brute (`ext`) ; 60 joueurs ouvrent plus de 550 pages, et une page qui n'a pas servi récemment coûte 1 à 4 ms sur cette instance.
 - Réponse : index qui contiennent les colonnes lues (`*_player_read`), nettoyage automatique dès 2 % de lignes changées, et un paquet trop lent coupé en deux au lieu d'être relancé à l'identique (`readChunks`). Une colonne ajoutée à ces lectures doit l'être aussi dans l'index, sinon la lecture redevient lourde.
@@ -22,7 +20,9 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - « En bref » (`InBrief`) : phrases et liens écrits par le serveur au bas des fiches, pour les moteurs et les assistants qui n'exécutent pas la page. Joueurs belges seulement (lecture gardée 12 h) ; les liens vers coéquipiers et joueurs d'un club viennent de l'annuaire partagé, sans lecture de plus.
 - Fil d'Ariane sur toutes les rubriques. `OnlyAt` évite un double fil sur les pages en dessous ; `visible={false}` quand la page montre déjà son chemin.
 - `/llms.txt` décrit le site et le sens des chiffres. Les robots d'assistants sont admis par la règle générale de `robots.js`.
-- Jour du domaine, dans l'ordre : 1. brancher le domaine dans Vercel et le mettre en principal (l'adresse .vercel.app doit rediriger) ; 2. `config/site.js` : `seo.indexable: true` et `domain` ; 3. redéployer, vérifier canonique, sitemap et robots ; 4. Supabase Auth : adresse du site et adresses de retour ; 5. Google, Discord et Twitch : adresses autorisées ; 6. secret `belfoot_site_url` du coffre Supabase (les tâches planifiées appellent cette adresse) ; 7. Search Console et Bing Webmaster : validation, envoi du sitemap.
+- Jour du domaine (belfoot.com, choisi par Max), dans l'ordre : 1. domaine acheté et relié au projet Vercel `belfoot`, `www` redirigé vers `belfoot.com` ; 2. Supabase Auth : adresse du site `https://belfoot.com` et adresse de retour `https://belfoot.com/**` (garder l'ancienne) ; 3. éditeur saisi dans l'admin, Mentions légales ; 4. fusionner `claude/domaine` : indexation ouverte et ancienne adresse redirigée ; 5. contrôler canonique, sitemap, robots, connexion et un passage de chaque cron ; 6. Search Console et Bing Webmaster.
+- Google, Discord et Twitch : rien à changer, leur adresse de retour est celle de Supabase. Les visiteurs connectés sur l'ancienne adresse se reconnectent une fois.
+- Les sept tâches planifiées appellent `belfoot_site_url`, l'ancienne adresse, et ne suivent pas une redirection : ne jamais rediriger `belfoot.vercel.app` depuis le tableau de bord Vercel tant que ce secret n'a pas changé. La redirection de `next.config.js` laisse `/api` de côté.
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
 
