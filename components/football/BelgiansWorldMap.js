@@ -50,7 +50,7 @@ export default function BelgiansWorldMap({ players = [], selection = null, onSel
   return (
     <div className="min-w-0 px-1 py-2 sm:px-2">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs font-black uppercase tracking-wider text-amber-300">🌍 Les Belges dans le monde</div>
+        <div className="text-xs font-black uppercase tracking-wider text-amber-300 [[data-theme=light]_&]:text-amber-800">🌍 Les Belges dans le monde</div>
         <div className="text-[11px] text-muted">{players.length} Belge{players.length > 1 ? "s" : ""} à l’étranger</div>
       </div>
 

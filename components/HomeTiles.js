@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Trophy } from "lucide-react";
 import ElevenPitch from "@/components/football/ElevenPitch";
-import { Cell, Logo, Portrait, focus, shortName, tile } from "@/components/football/BelgianTiles";
+import { Cell, Logo, MatchPlayers, Portrait, focus, tile } from "@/components/football/BelgianTiles";
 
 const plural = (value, word) => value > 1 ? `${word}s` : word;
 const zone = "Europe/Brussels";
@@ -44,7 +44,7 @@ export function BelgianMatchTile({ match, players, clubs, live }) {
   return <Link href={`/matchs/${match.id}`} prefetch={false} className={`block h-full min-w-0 p-3.5 sm:p-4 ${tile} ${focus}`}>
     <span className="flex justify-between text-xs text-muted"><span>{dayText(match.kickoff)}</span><b className={live ? "text-red-500" : "text-content"}>{live ? "En direct" : new Date(match.kickoff).toLocaleTimeString("fr-BE", { timeZone: zone, hour: "2-digit", minute: "2-digit" })}</b></span>
     <span className="my-3 grid grid-cols-[1fr_auto_1fr] sm:my-4 items-center gap-3 text-center">{side(match.home_club_id)}<span className={live ? "text-lg font-black tabular-nums" : "text-xs text-muted"}>{live && match.home_score != null ? `${match.home_score}-${match.away_score}` : "vs"}</span>{side(match.away_club_id)}</span>
-    <b className="block truncate border-t border-line/10 pt-3 text-xs">{players.slice(0, 3).map((player) => shortName(player.name)).join(", ")}{players.length > 3 ? ` et ${players.length - 3} de plus` : ""}</b>
+    <MatchPlayers players={players} />
   </Link>;
 }
 

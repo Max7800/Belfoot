@@ -34,7 +34,7 @@ describe("prénoms complets", () => {
   it("annuaire : prénom affiché, classement par nom de famille", async () => {
     const club = { id: "c", name: "Club", team_type: "first_team" };
     const rows = [{ id: "1", name: "A. Zoulou", first_name: "Alan", club }, { id: "2", name: "Z. Alpha", first_name: null, club }];
-    const query = { select: () => query, eq: () => query, abortSignal: () => query, order: () => query, limit: () => query, gt: () => query, range: () => query, then: (done) => done({ data: rows.splice(0), error: null }) };
+    const query = { select: () => query, or: () => query, eq: () => query, abortSignal: () => query, order: () => query, limit: () => query, gt: () => query, range: () => query, then: (done) => done({ data: rows.splice(0), error: null }) };
     expect((await readPublicDirectory({ from: () => query })).players.map(({ name }) => name)).toEqual(["Z. Alpha", "Alan Zoulou"]);
   });
   it("recherche : chaque mot dans le nom ou le prénom, sans syntaxe de filtre injectée", () => {
