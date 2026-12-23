@@ -524,6 +524,25 @@ provider.fetchEvents = async function (match, ctx = {}) {
 // Une page (20 joueurs) des joueurs d'un championnat pour une saison, avec
 // nationalité, lieu de naissance et statistiques dans CE championnat
 // (balayage des Belges, modules/football/scanBelgians.js).
+// Bilan complet d'un joueur dans un championnat (deux clubs : tout est additionné). La
+// précision des passes est un pourcentage dans ce flux, pas un nombre de passes réussies.
+export function leagueTotals(entries) {
+  const sum = (pick) => entries.reduce((total, entry) => total + (Number(pick(entry)) || 0), 0);
+  const minutes = sum((entry) => entry.games?.minutes);
+  const mean = (pick, weight) => {
+    const known = entries.filter((entry) => Number(pick(entry)) > 0 && Number(weight(entry)) > 0);
+    const total = known.reduce((all, entry) => all + Number(weight(entry)), 0);
+    return total ? Math.round((known.reduce((all, entry) => all + Number(pick(entry)) * Number(weight(entry)), 0) / total) * 100) / 100 : null;
+  };
+  return {
+    appearances: sum((entry) => entry.games?.appearences), minutes, rating: mean((entry) => entry.games?.rating, (entry) => entry.games?.minutes),
+    goals: sum((entry) => entry.goals?.total), assists: sum((entry) => entry.goals?.assists), shots: sum((entry) => entry.shots?.total),
+    passes: sum((entry) => entry.passes?.total), pass_accuracy: mean((entry) => entry.passes?.accuracy, (entry) => entry.passes?.total), key_passes: sum((entry) => entry.passes?.key),
+    dribbles: sum((entry) => entry.dribbles?.success), tackles: sum((entry) => entry.tackles?.total), interceptions: sum((entry) => entry.tackles?.interceptions),
+    duels: sum((entry) => entry.duels?.total), duels_won: sum((entry) => entry.duels?.won), saves: sum((entry) => entry.goals?.saves), conceded: sum((entry) => entry.goals?.conceded),
+  };
+}
+
 provider.fetchLeaguePlayersPage = async function (leagueId, season, page = 1, ctx = {}) {
   const json = await apiFull(`/players?league=${leagueId}&season=${season}&page=${page}`, ctx);
   const players = (json.response || []).map((row) => {
@@ -545,6 +564,7 @@ provider.fetchLeaguePlayersPage = async function (leagueId, season, page = 1, ct
         goals: stat.goals?.total || 0, assists: stat.goals?.assists || 0, yellow: stat.cards?.yellow || 0, red: stat.cards?.red || 0,
         rating: stat.games?.rating ? Number(stat.games.rating) : null,
       },
+      totals: leagueTotals((row.statistics || []).filter((entry) => String(entry.league?.id) === String(leagueId))),
     };
   }).filter((player) => player.external_id);
   return { players, pages: Number(json.paging?.total) || 1 };

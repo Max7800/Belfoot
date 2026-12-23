@@ -146,6 +146,21 @@ async function savePlayers(db, providerKey, league, season, found, now) {
   return { saved, created };
 }
 
+// Trois matchs pleins : assez pour garder un joueur, le classement en demande davantage.
+const TOTALS_MIN_MINUTES = 270;
+
+// Bilans de tous les joueurs de la page, déjà reçus : ils servent à classer les Belges de ce
+// championnat (fiche joueur). Une écriture en échec ne bloque jamais la recherche des Belges.
+async function saveLeagueTotals(db, league, season, players, now) {
+  const rows = [...new Map(players.filter((player) => player.name && (player.totals?.minutes || 0) >= TOTALS_MIN_MINUTES).map((player) => [player.external_id, {
+    league_id: String(league.id), season, player_external_id: player.external_id, name: player.name, photo_url: player.photo_url || null, position: player.position || null,
+    team_external_id: player.team?.external_id || null, team_name: player.team?.name || null, team_logo: player.team?.logo_url || null, ...player.totals, scanned_at: now.toISOString(),
+  }])).values()];
+  if (!rows.length) return true;
+  const { error } = await db.from("league_player_totals").upsert(rows, { onConflict: "league_id,season,player_external_id" });
+  return !error;
+}
+
 export async function scanBelgians(db, ctx = {}) {
   const provider = getProvider("apifootball");
   if (!provider?.fetchLeaguePlayersPage) return { detail: "Balayage non supporté par le fournisseur.", complete: true };
@@ -172,6 +187,7 @@ export async function scanBelgians(db, ctx = {}) {
       const league = { ...target, name: players.find((player) => player.league?.name)?.league.name || target.name, logo: players.find((player) => player.league?.logo)?.league.logo || null };
       const result = await savePlayers(db, "apifootball", league, season, belgians, now);
       found += result.saved; created += result.created;
+      if (!await saveLeagueTotals(db, target, season, players, now)) notes.push(`bilans de ${target.name} non gardés (page ${page})`);
       if (page >= pages || !players.length) { leagueIndex++; page = 1; } else page++;
     }
     await ctx.saveCheckpoint?.({ leagueIndex, page });
