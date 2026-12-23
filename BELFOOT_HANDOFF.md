@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Fiche joueur : aperçu en tuiles, toile de style, profils proches | Claude, 23/12 | `claude/fiche-joueur` | `app/players/[id]/page.js`, `components/football/PlayerOverview.js`, `lib/playerProfile.js`, `lib/sharedLeagueProfiles.js`, `app/api/public/profil-joueur/[id]/`, migration `20261223010000` (à appliquer avant la fusion) | PR ouverte ; #346 à #350 sont en ligne |
+| Accueil : dossier sans vide, bandeau à la hauteur des autres pages, temps de jeu des espoirs | Claude, 23/12 | `claude/accueil-dossier` | `app/HomeClient.js`, `components/Home*.js`, `lib/homeProspects.js`, `components/admin/panels.js` | PR ouverte ; #346 à #351 sont en ligne, migration `20261223010000` appliquée |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
