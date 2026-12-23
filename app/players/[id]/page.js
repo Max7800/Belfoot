@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, ChevronDown, Clock3, MapPin, Pencil, RefreshCw, Save, Shield, Sparkles, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, ChevronDown, Clock3, MapPin, Pencil, RefreshCw, Save, Shield, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -26,11 +26,11 @@ import { careerStints, clubConfirmed, lastClubMatch, resolveCurrentClubId } from
 import { dedupeSeasonStats, groupStatsBySeason, isCountableSeasonStat, isFriendlyCompetition, seasonDisplay } from "@/lib/playerSeasons";
 import { positionLabel } from "@/lib/positions";
 import PlayerOverview, { usePlayedRole } from "@/components/football/PlayerOverview";
-import { Logo, Portrait } from "@/components/football/BelgianTiles";
+import { Heading, Logo, Portrait } from "@/components/football/BelgianTiles";
 import { ROLE_LABELS } from "@/lib/pitchRole";
 import { withFirstName } from "@/lib/officialNames";
 import PlayerStatsWidget from "@/components/football/PlayerStatsWidget";
-import { displaySeason, withLeagueStats } from "@/lib/playerSeasonWidget";
+import { withLeagueStats } from "@/lib/playerSeasonWidget";
 import { frenchNationName } from "@/lib/frenchNations";
 
 const FINISHED = new Set(["finished"]);
@@ -83,39 +83,53 @@ function MatchCard({ match, clubs, competitions, competitionLinks = {}, playerTe
   );
 }
 
-// Toutes les compétitions, saison par saison (lib/playerSeasons.js) : la saison la
-// plus récente ouverte, les autres à dérouler, et pour chacune ses compétitions.
+// Toutes ses saisons d'un coup d'œil (lib/playerSeasons.js) : une ligne par saison, la barre
+// montre son temps de jeu par rapport à sa saison la plus pleine. Une ligne s'ouvre sur ses
+// compétitions.
+const SEASON_COLUMNS = "grid grid-cols-[minmax(0,1fr)_repeat(3,2rem)_2.9rem] items-center gap-x-1.5 sm:grid-cols-[minmax(0,1fr)_repeat(5,3.2rem)_3.4rem]";
+const ratingText = (value) => Number(value) > 0 ? Number(value).toLocaleString("fr-BE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : null;
+
+function SeasonFigures({ row, strong = false }) {
+  const rating = ratingText(row.rating);
+  const Cell = strong ? "b" : "span";
+  return <><Cell>{row.appearances ?? 0}</Cell><span className="hidden sm:block">{row.lineups ?? 0}</span><span className="hidden sm:block">{Number(row.minutes || 0).toLocaleString("fr-BE")}</span><Cell>{row.goals ?? 0}</Cell><Cell>{row.assists ?? 0}</Cell>
+    <span>{rating ? <b className={`inline-flex min-w-[2.4rem] justify-center rounded-md px-1 py-0.5 text-xs ${ratingTone(row.rating)}`}>{rating}</b> : "–"}</span></>;
+}
+
 function SeasonStats({ stats, competitions, clubs, competitionLinks = {} }) {
   const seasons = useMemo(() => groupStatsBySeason(stats, competitions), [stats, competitions]);
-  const [openYears, setOpenYears] = useState(null);
-  const open = openYears || new Set(seasons[0] ? [seasons[0].year] : []);
-  const toggle = (year) => setOpenYears(() => { const next = new Set(open); if (next.has(year)) next.delete(year); else next.add(year); return next; });
+  const [open, setOpen] = useState(() => new Set());
+  const toggle = (year) => setOpen((current) => { const next = new Set(current); if (next.has(year)) next.delete(year); else next.add(year); return next; });
   if (!seasons.length) return <p className="rounded-2xl border border-dashed border-line/15 bg-surface/40 p-5 text-sm text-muted">Pas encore de statistiques de saison.</p>;
-  const columns = "grid grid-cols-[minmax(0,1fr)_repeat(3,2.3rem)_2.9rem] items-center gap-x-1 sm:grid-cols-[minmax(0,1fr)_repeat(5,2.8rem)_3.2rem]";
-  return <div className="space-y-2">{seasons.map((season) => {
-    const expanded = open.has(season.year);
-    const { totals } = season;
-    const display = seasonDisplay(season.rows, clubs);
-    const row = (stat) => <div key={stat.id} className={`${columns} border-t border-line/10 py-2 text-right tabular-nums ${stat.duplicateOf || isFriendlyCompetition(competitions[stat.competition_id]) ? "opacity-50" : ""}`}>
-      <div className="flex min-w-0 items-center gap-2 text-left">{competitions[stat.competition_id]?.logo_url ? <img src={competitions[stat.competition_id].logo_url} alt="" loading="lazy" className="h-5 w-5 flex-shrink-0 object-contain" /> : <span className="h-5 w-5 flex-shrink-0" />}<div className="min-w-0"><b className="block truncate text-[13px]"><CompetitionName competition={competitions[stat.competition_id]} href={competitions[stat.competition_id] ? competitionLinks[String(stat.competition_id)] : null} fallback="Non attribuée" /></b><span className="block truncate text-[11px] text-muted">{clubs[stat.club_id]?.name || "—"}{stat.duplicateOf ? " · doublon probable de la source, non compté" : isFriendlyCompetition(competitions[stat.competition_id]) ? " · match amical, non compté" : null}{Number(stat.yellow) || Number(stat.red) ? <> · <span className="inline-block h-2.5 w-2 rounded-[1px] bg-yellow-300 align-middle" /> {stat.yellow || 0}{Number(stat.red) ? <> <span className="inline-block h-2.5 w-2 rounded-[1px] bg-red-500 align-middle" /> {stat.red}</> : null}</> : null}</span></div></div>
-      <b>{stat.appearances ?? 0}</b><span className="hidden sm:block">{stat.lineups ?? 0}</span><span className="hidden sm:block">{stat.minutes ?? 0}</span><b>{stat.goals ?? 0}</b><b>{stat.assists ?? 0}</b>
-      <span>{stat.rating != null ? <b className={`inline-flex min-w-[2.4rem] justify-center rounded-md px-1 py-0.5 ${ratingTone(stat.rating)}`}>{Number(stat.rating).toFixed(1)}</b> : "—"}</span>
-    </div>;
-    return <section key={season.year} className="overflow-hidden rounded-2xl border border-line/10 bg-surface/60">
-      <button type="button" onClick={() => toggle(season.year)} aria-expanded={expanded} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-white/[0.02]">
-        <ChevronDown className={`h-4 w-4 flex-shrink-0 text-muted transition ${expanded ? "rotate-180" : ""}`} />
-        <b className="min-w-[5.5rem] text-sm">{season.label}</b>
-        <span className="hidden min-w-0 max-w-[40%] items-center gap-1.5 truncate text-xs font-bold sm:flex">{display.clubIds.slice(0, 2).map((clubId) => <span key={clubId} className="inline-flex min-w-0 items-center gap-1">{clubs[clubId]?.logo_url && <img src={clubs[clubId].logo_url} alt="" loading="lazy" className="h-4 w-4 flex-shrink-0 object-contain" />}<span className="truncate">{clubs[clubId]?.name}</span></span>)}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-muted"><b className="text-content">{totals.appearances}</b> match{totals.appearances > 1 ? "s" : ""} · <b className="text-content">{totals.goals}</b> but{totals.goals > 1 ? "s" : ""} · <b className="text-content">{totals.assists}</b> passe{totals.assists > 1 ? "s" : ""}<span className="hidden sm:inline"> · {totals.minutes} min · {display.clubRows.length + display.nationalRows.length} compétition{display.clubRows.length + display.nationalRows.length > 1 ? "s" : ""}</span></span>
-        {totals.rating != null && <b className={`shrink-0 rounded-md px-2 py-1 text-xs ${ratingTone(totals.rating)}`}>{totals.rating.toFixed(1)}</b>}
-      </button>
-      {expanded && <div className="border-t border-line/10 px-4 pb-3 pt-2 text-xs">
-        <div className={`${columns} pb-1 text-right text-[10px] font-bold uppercase tracking-wider text-muted`}><span className="text-left">Compétition</span><span title="Matchs">M.</span><span className="hidden sm:block" title="Titularisations">Tit.</span><span className="hidden sm:block" title="Minutes">Min.</span><span title="Buts">B.</span><span title="Passes décisives">P.</span><span>Note</span></div>
-        {display.clubRows.map(row)}
-        {display.nationalRows.length > 0 && <><div className="mt-2 pb-1 text-[10px] font-black uppercase tracking-wider text-sky-300">Sélection</div>{display.nationalRows.map(row)}</>}
-      </div>}
-    </section>;
-  })}</div>;
+  const fullest = Math.max(...seasons.map(({ totals }) => totals.minutes), 1);
+  const career = seasons.reduce((sum, { totals }) => { for (const key of ["appearances", "lineups", "minutes", "goals", "assists"]) sum[key] = (sum[key] || 0) + totals[key]; return sum; }, {});
+  const competitionRow = (stat) => <div key={stat.id} className={`${SEASON_COLUMNS} py-2 text-right text-[13px] tabular-nums ${stat.duplicateOf || isFriendlyCompetition(competitions[stat.competition_id]) ? "opacity-50" : ""}`}>
+    <span className="flex min-w-0 items-center gap-2 text-left"><Logo url={competitions[stat.competition_id]?.logo_url} className="h-5 w-5" /><span className="min-w-0"><span className="block truncate font-semibold"><CompetitionName competition={competitions[stat.competition_id]} href={competitions[stat.competition_id] ? competitionLinks[String(stat.competition_id)] : null} fallback="Non attribuée" /></span><span className="block truncate text-[11px] text-muted">{[clubs[stat.club_id]?.name, Number(stat.yellow) > 0 && `${stat.yellow} jaune${stat.yellow > 1 ? "s" : ""}`, Number(stat.red) > 0 && `${stat.red} rouge${stat.red > 1 ? "s" : ""}`, stat.duplicateOf && "doublon probable de la source, non compté", isFriendlyCompetition(competitions[stat.competition_id]) && "amical, non compté"].filter(Boolean).join(" · ")}</span></span></span>
+    <SeasonFigures row={stat} />
+  </div>;
+  return <div className="overflow-hidden rounded-2xl border border-line/10 bg-gradient-to-br from-surface to-bg/60">
+    <div aria-hidden="true" className={`${SEASON_COLUMNS} border-b border-line/10 px-3.5 py-2.5 text-right text-[11px] text-muted sm:px-4`}><span className="text-left">Saison</span><span>M<span className="hidden sm:inline">atchs</span></span><span className="hidden sm:block">Titulaire</span><span className="hidden sm:block">Minutes</span><span>B<span className="hidden sm:inline">uts</span></span><span>P<span className="hidden sm:inline">asses</span></span><span>Note</span></div>
+    <ul className="divide-y divide-line/10">{seasons.map((season) => {
+      const expanded = open.has(season.year);
+      const display = seasonDisplay(season.rows, clubs);
+      const { totals } = season;
+      return <li key={season.year}>
+        <button type="button" onClick={() => toggle(season.year)} aria-expanded={expanded} aria-label={`${season.label}, ${display.clubIds.map((id) => clubs[id]?.name).filter(Boolean).join(" et ") || "sélection"} : ${totals.appearances} matchs, ${totals.goals} buts, ${totals.assists} passes décisives. ${expanded ? "Refermer" : "Voir les compétitions"}`} className="block w-full px-3.5 py-3 text-left transition hover:bg-line/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-4">
+          <span className={`${SEASON_COLUMNS} text-right text-sm tabular-nums`}>
+            <span className="flex min-w-0 items-center gap-2 text-left"><ChevronDown aria-hidden className={`h-4 w-4 shrink-0 text-muted transition ${expanded ? "rotate-180" : ""}`} /><span className="min-w-0"><b className="block">{season.label}</b><span className="flex min-w-0 items-center gap-1 text-[11px] text-muted">{display.clubIds.slice(0, 2).map((id) => <Logo key={id} url={clubs[id]?.logo_url} className="h-3.5 w-3.5" />)}<span className="truncate">{display.clubIds.map((id) => clubs[id]?.name).filter(Boolean).join(", ") || "Sélection"}</span></span></span></span>
+            <SeasonFigures row={totals} strong />
+          </span>
+          <span aria-hidden className="mt-2 block h-1 overflow-hidden rounded-full bg-line/[0.07]"><span className="block h-full rounded-full bg-accent/70" style={{ width: `${Math.max(1.5, (totals.minutes / fullest) * 100)}%` }} /></span>
+        </button>
+        {expanded && <div className="border-t border-line/10 bg-bg/30 px-3.5 py-1.5 sm:px-4">
+          {display.clubRows.map(competitionRow)}
+          {display.nationalRows.length > 0 && <><p className="pb-0.5 pt-2 text-[11px] font-bold text-sky-500">Sélection</p>{display.nationalRows.map(competitionRow)}</>}
+          <p className="py-1.5 text-[11px] text-muted sm:hidden">{totals.minutes.toLocaleString("fr-BE")} minutes, {totals.lineups} fois titulaire.</p>
+        </div>}
+      </li>;
+    })}</ul>
+    {seasons.length > 1 && <div className={`${SEASON_COLUMNS} border-t border-line/15 bg-line/[0.04] px-3.5 py-3 text-right text-sm tabular-nums sm:px-4`}><b className="text-left">Total connu</b><SeasonFigures row={career} strong /></div>}
+  </div>;
 }
 
 export default function PlayerPage() {
@@ -317,7 +331,7 @@ export default function PlayerPage() {
       return match && (!latestSeason || campaignYear(match) === latestSeason);
     });
     const seasonLabel = latestSeason ? `${latestSeason}-${latestSeason + 1}` : null;
-    return { latestSeason, seasonLabel, latestStats, latestPerformances, totals, matchSheetFloor: clubLatestStats.some((row) => row.matchSheetFloor), country, upcoming, performanceRows, clubMemberships, careerStints: careerStints(clubMemberships, state.clubConfirmed === false ? null : state.currentClubId), international, primaryCompetitionId, primarySeason: primaryStat?.season || (latestSeason ? `${latestSeason}-${latestSeason + 1}` : "2026-2027"), ratingCompetition: state.competitions[primaryCompetitionId]?.name || "Compétition principale" };
+    return { latestSeason, seasonLabel, latestStats, clubStats: clubLatestStats, latestPerformances, totals, matchSheetFloor: clubLatestStats.some((row) => row.matchSheetFloor), country, upcoming, performanceRows, clubMemberships, careerStints: careerStints(clubMemberships, state.clubConfirmed === false ? null : state.currentClubId), international, primaryCompetitionId, primarySeason: primaryStat?.season || (latestSeason ? `${latestSeason}-${latestSeason + 1}` : "2026-2027"), ratingCompetition: state.competitions[primaryCompetitionId]?.name || "Compétition principale" };
   }, [state]);
 
   const openEditor = async () => {
@@ -458,13 +472,10 @@ export default function PlayerPage() {
 
       {profileSection === "overview" && <div className="mt-8"><PlayerOverview player={p} name={name} played={played} performances={view.latestPerformances} performanceRows={view.performanceRows} upcoming={view.upcoming} stints={view.careerStints} clubs={state.clubs} competitions={state.competitions} onOpenCareer={() => setProfileSection("career")} /></div>}
 
-      {profileSection === "stats" && <section className="mt-5 overflow-hidden rounded-2xl border border-accent/20 bg-gradient-to-r from-accent/[0.12] via-surface to-surface p-4">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3"><div className="mr-auto"><div className="text-[10px] font-black uppercase tracking-[.18em] text-accent">Saison {view.seasonLabel || "en cours"}</div><p className="mt-1 text-xs text-muted">Dernière saison connue : compétitions officielles de club importées.</p></div><div className="flex gap-5 text-center"><div><b className="block text-xl">{view.totals.minutes}</b><span className="text-[9px] font-bold uppercase tracking-wider text-muted">Minutes</span></div><div><b className="block text-xl">{view.totals.appearances ? Math.round(view.totals.minutes / view.totals.appearances) : 0}</b><span className="text-[9px] font-bold uppercase tracking-wider text-muted">Min./match</span></div></div>{p.synced_at && <span className="w-full border-t border-line/10 pt-2 text-[10px] text-muted sm:ml-auto sm:w-auto sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">Actualisé le {new Date(p.synced_at).toLocaleDateString("fr-BE", { day: "numeric", month: "long" })}</span>}</div>
-      </section>}
-
-      {profileSection === "stats" && <section className="mt-5"><div className="mb-3 flex items-center gap-2"><Sparkles className="h-5 w-5 text-accent" /><h2 className="text-lg font-black">Statistiques {view.seasonLabel ? `${view.seasonLabel}` : "de la saison"}</h2></div><PlayerStatsWidget player={p} stats={view.latestStats} performances={view.latestPerformances} matches={state.matches} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} goalkeeper={goalkeeper} /></section>}
-
-      {state.stats.length > 0 && <section hidden={profileSection !== "stats"} className="mt-5"><h2 className="mb-3 text-sm font-black uppercase tracking-wider text-muted">Saison par saison</h2><SeasonStats stats={state.stats} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} /></section>}
+      {profileSection === "stats" && <div className="mt-8 space-y-8">
+        <PlayerStatsWidget key={p.id} title={`Saison ${view.seasonLabel || "en cours"}`} updatedAt={p.synced_at ? new Date(p.synced_at).toLocaleDateString("fr-BE", { day: "numeric", month: "long" }) : null} player={p} stats={view.clubStats} performances={view.latestPerformances} matches={state.matches} competitions={state.competitions} competitionLinks={competitionLinks} goalkeeper={goalkeeper} />
+        {state.stats.length > 0 && <section aria-labelledby="saisons"><Heading id="saisons" icon={CalendarDays} color="text-sky-400" title="Saison par saison" text="Touchez une saison pour voir ses compétitions. La barre montre son temps de jeu." /><SeasonStats stats={state.stats} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} /></section>}
+      </div>}
 
       <div className={["stats", "overview"].includes(profileSection) ? "hidden" : "mt-5 grid grid-cols-1 gap-5"}>
         <div className="space-y-5">
