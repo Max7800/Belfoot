@@ -48,17 +48,31 @@ export function BelgianMatchTile({ match, players, clubs, live }) {
   </Link>;
 }
 
-// Le onze des espoirs et leurs derniers buts et passes.
-export function HomeProspects({ eleven, latest }) {
-  return <div className={`grid grid-cols-1 items-start gap-4 ${latest.length ? "lg:grid-cols-[1.35fr_1fr] lg:gap-6" : ""}`}>
+// Le onze des espoirs ; à côté, leurs derniers buts et leur temps de jeu, à la même hauteur.
+export function HomeProspects({ eleven, latest, minutes = [] }) {
+  const panel = "min-w-0 rounded-2xl border border-line/10 bg-surface/60 p-3";
+  const row = `flex h-full items-center gap-3 rounded-xl px-1.5 transition hover:bg-line/[0.06] ${focus}`;
+  const boards = latest.length > 0 || minutes.length > 0;
+  return <div className={`grid grid-cols-1 gap-4 ${boards ? "lg:grid-cols-[1.35fr_1fr] lg:gap-6" : ""}`}>
     <ElevenPitch lines={eleven} />
-    {latest.length > 0 && <div className="min-w-0 rounded-2xl border border-line/10 bg-surface/60 p-3">
-      <h3 className="mb-1.5 px-1.5 text-sm font-black text-muted">Derniers buts et passes</h3>
-      <ul>{latest.map((row, index) => <li key={`${row.player.id}${row.matchId}`} className={index > 2 ? "hidden sm:block" : ""}><Link href={`/matchs/${row.matchId}`} prefetch={false} className={`flex items-center gap-3 rounded-xl px-1.5 py-2.5 transition hover:bg-line/[0.06] ${focus}`}>
-        <Portrait player={row.player} className="h-11 w-11 rounded-xl text-xs" />
-        <span className="min-w-0 flex-1"><b className="block truncate text-sm">{row.player.name}</b><span className="block truncate text-[11px] text-muted">{row.home} {row.score} {row.away}</span></span>
-        <span className="shrink-0 text-right text-xs"><b className="block">{[row.goals > 0 && `${row.goals} ${plural(row.goals, "but")}`, row.assists > 0 && `${row.assists} ${plural(row.assists, "passe")}`].filter(Boolean).join(", ")}</b><span className="text-[11px] text-muted">{dayText(row.kickoff)}</span></span>
-      </Link></li>)}</ul>
+    {boards && <div className="flex min-w-0 flex-col gap-4">
+      {latest.length > 0 && <div className={`flex flex-1 flex-col ${panel}`}>
+        <h3 className="mb-1.5 px-1.5 text-sm font-black text-muted">Derniers buts et passes</h3>
+        <ul className="flex flex-1 flex-col">{latest.map((item, index) => <li key={`${item.player.id}${item.matchId}`} className={`flex-1 ${index > 2 ? "hidden sm:block" : ""}`}><Link href={`/matchs/${item.matchId}`} prefetch={false} className={`py-2 ${row}`}>
+          <Portrait player={item.player} className="h-10 w-10 rounded-xl text-xs" />
+          <span className="min-w-0 flex-1"><b className="block truncate text-sm">{item.player.name}</b><span className="block truncate text-[11px] text-muted">{item.home} {item.score} {item.away}</span></span>
+          <span className="shrink-0 text-right text-xs"><b className="block">{[item.goals > 0 && `${item.goals} ${plural(item.goals, "but")}`, item.assists > 0 && `${item.assists} ${plural(item.assists, "passe")}`].filter(Boolean).join(", ")}</b><span className="text-[11px] text-muted">{dayText(item.kickoff)}</span></span>
+        </Link></li>)}</ul>
+      </div>}
+      {minutes.length > 0 && <div className={`hidden flex-1 flex-col sm:flex ${panel}`}>
+        <h3 className="mb-1.5 px-1.5 text-sm font-black text-muted">Le plus de temps de jeu cette saison</h3>
+        <ol className="flex flex-1 flex-col">{minutes.map((item, index) => <li key={item.player.id} className="flex-1"><Link href={`/players/${item.player.id}`} prefetch={false} className={`py-1.5 ${row}`}>
+          <span className={`w-4 text-center text-xs font-black ${index ? "text-muted" : "text-amber-500"}`}>{index + 1}</span>
+          <Portrait player={item.player} className="h-9 w-9 rounded-xl text-[11px]" />
+          <span className="min-w-0 flex-1"><b className="block truncate text-sm">{item.player.name}</b><span className="block truncate text-[11px] text-muted">{item.club}</span></span>
+          <b className="shrink-0 text-sm tabular-nums">{item.minutes.toLocaleString("fr-BE")} min</b>
+        </Link></li>)}</ol>
+      </div>}
     </div>}
   </div>;
 }

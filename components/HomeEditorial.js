@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, ChevronRight, Newspaper, Pause, Play } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Newspaper, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { newsFeedTitle, newsPublication } from "@/lib/newsEditorial";
 import { articlePath, editorialSettings, homeEditorialSelection, homeFeedSelection, newsRubric } from "@/lib/editorialTaxonomy";
@@ -118,7 +118,7 @@ export function HomeDossier({ entry, settings }) {
   const rubric = newsRubric(entry, settings.rubrics);
   const cover = safeImageUrl(entry.cover_url) || rubric?.coverUrl;
   return <section aria-labelledby="home-dossier">
-    <h2 id="home-dossier" className="mb-2.5 text-xl font-black tracking-tight">Dossier</h2>
+    <h2 id="home-dossier" className="mb-3 flex min-h-10 items-center gap-2.5 text-xl font-black sm:text-2xl"><BookOpen aria-hidden className="h-5 w-5 text-amber-400" />Dossier</h2>
     <Link href={articlePath(entry.slug)} prefetch={false}
       className="group block overflow-hidden rounded-2xl border border-amber-500/25 bg-surface transition hover:border-amber-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
       {cover && <img src={cover} loading="lazy" decoding="async" alt="" className="editorial-natural-cover w-full bg-black/10" />}
@@ -132,11 +132,11 @@ export function HomeDossier({ entry, settings }) {
   </section>;
 }
 
-export function HomeFeed({ entries, settings = editorialSettings(), showNews, error }) {
+export function HomeFeed({ entries, settings = editorialSettings(), showNews, error, wide = false }) {
   const feed = homeFeedSelection(entries, settings, showNews);
   if (!feed.length && (showNews || !error)) return null;
-  return <HomeNewsFeed error={error}>
-    {feed.map((item) => <li key={item.id} className="border-t border-line/10 first:border-t-0 max-sm:[&:nth-child(n+5)]:hidden lg:[&:nth-child(2)]:border-t-0">
+  return <HomeNewsFeed error={error} wide={wide}>
+    {feed.map((item) => <li key={item.id} className={`border-t border-line/10 first:border-t-0 max-sm:[&:nth-child(n+5)]:hidden ${wide ? "lg:[&:nth-child(2)]:border-t-0" : ""}`}>
       <Link href={articlePath(item.slug)} prefetch={false}
         className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-baseline gap-2 px-3 sm:px-4 py-2.5 text-sm leading-snug transition hover:bg-surface2 hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
         <PublicationTime item={item} className="col-start-1 row-start-1 whitespace-nowrap text-[11px] tabular-nums text-muted" />

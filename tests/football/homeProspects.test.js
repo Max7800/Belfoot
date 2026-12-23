@@ -17,6 +17,7 @@ describe("la relève sur l'accueil", () => {
     expect(result.count).toBe(2);
     expect(result.moment).toEqual([{ player: { id: "a", name: "Joueur a", photo_url: null }, age: 19, club: { name: "Réserve", logo_url: "logo" }, appearances: 3, minutes: 270, goals: 2, assists: 0 }]);
     expect(result.latest.map((item) => [item.player.id, item.matchId])).toEqual([["a", "m-a"]]);
+    expect(result.minutes).toEqual([{ player: { id: "a", name: "Joueur a", photo_url: null }, club: "Club", minutes: 900 }]);
     // Trop peu de joueurs : pas de onze inventé.
     expect(result.eleven).toBeNull();
   });

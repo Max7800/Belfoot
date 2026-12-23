@@ -87,21 +87,22 @@ function HeroTitle({ value }) {
 }
 
 // Même panneau que les pages Belges à l'étranger et Espoirs. Reste sombre : le visuel
-// choisi dans l'administration est fait pour un fond sombre.
+// choisi dans l'administration est fait pour un fond sombre. Hauteur de « Belges à
+// l'étranger » sur ordinateur ; visuel conseillé : 1920 × 820.
 function HomeBanner({ hero, stats }) {
   return (
-    <header data-force-dark="" className="relative mb-6 overflow-hidden rounded-3xl border border-line/10 bg-gradient-to-br from-surface via-surface2/80 to-bg px-4 py-5 text-content shadow-[0_24px_70px_-45px_rgba(0,0,0,0.95)] sm:px-7">
+    <header data-force-dark="" className="relative mb-6 overflow-hidden rounded-3xl border border-line/10 bg-gradient-to-br from-surface via-surface2/80 to-bg px-4 py-5 text-content shadow-[0_24px_70px_-45px_rgba(0,0,0,0.95)] sm:px-7 lg:flex lg:min-h-[390px] lg:items-center lg:px-8">
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-20 [background-image:linear-gradient(rgba(255,255,255,.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.04)_1px,transparent_1px)] [background-size:38px_38px]" />
       {hero.image_url && <img src={hero.image_url} className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[62%] object-cover object-right opacity-90 [mask-image:linear-gradient(to_right,transparent,black_45%)] sm:block lg:w-[82%] lg:object-[right_14%] lg:[mask-image:linear-gradient(to_right,transparent_42%,black_62%)]" alt="" />}
       <div className="relative sm:max-w-[64%] lg:max-w-[55%]">
         <p className="text-[11px] font-black uppercase tracking-[0.2em] text-rose-400">{hero.kicker}</p>
-        <h1 className="mt-1.5 max-w-xl whitespace-pre-line text-[clamp(1.5rem,6.6vw,2.25rem)] font-black leading-[1.05] lg:text-4xl"><HeroTitle value={hero.title} /></h1>
-        <p className="mt-2 max-w-xl text-sm leading-5 text-muted">{hero.subtitle}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <h1 className="mt-1.5 max-w-xl whitespace-pre-line text-[clamp(1.5rem,6.6vw,2.25rem)] font-black leading-[1.05] lg:text-5xl"><HeroTitle value={hero.title} /></h1>
+        <p className="mt-2 max-w-xl text-sm leading-5 text-muted lg:mt-3 lg:text-base lg:leading-6">{hero.subtitle}</p>
+        <div className="mt-3 flex flex-wrap gap-2 lg:mt-5">
           {hero.primary_label && hero.primary_url && <Link href={hero.primary_url} prefetch={false} className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-xs sm:px-4 sm:text-sm font-bold text-white hover:opacity-90 ${focus}`}>{hero.primary_label}<ArrowRight aria-hidden size={16} /></Link>}
           {hero.secondary_label && hero.secondary_url && <Link href={hero.secondary_url} prefetch={false} className={`inline-flex min-h-10 items-center rounded-xl border border-line/15 bg-bg/50 px-3 py-2 text-xs font-bold transition hover:border-accent/50 sm:px-4 sm:text-sm ${focus}`}>{hero.secondary_label}</Link>}
         </div>
-        <ul aria-label="Belfoot en chiffres" className="mt-3 grid max-w-md grid-cols-3 gap-2">{stats.map(({ label, value, href, icon: Icon }) => <li key={label}><Link href={href} prefetch={false} className={`flex h-full flex-col rounded-2xl border border-line/10 bg-bg/60 px-3 py-2.5 transition hover:border-accent/40 ${focus}`}>
+        <ul aria-label="Belfoot en chiffres" className="mt-3 grid max-w-md grid-cols-3 lg:mt-5 gap-2">{stats.map(({ label, value, href, icon: Icon }) => <li key={label}><Link href={href} prefetch={false} className={`flex h-full flex-col rounded-2xl border border-line/10 bg-bg/60 px-3 py-2.5 transition hover:border-accent/40 ${focus}`}>
           <span className="flex items-center gap-2"><Icon aria-hidden className="h-4 w-4 text-accent" /><b className="text-lg font-black leading-6 tabular-nums">{value || "–"}</b></span><span className="text-[11px] leading-4 text-muted">{label}</span></Link></li>)}</ul>
       </div>
     </header>
@@ -382,7 +383,7 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
       <p className="text-xs text-muted">À l’étranger : jusqu’à cinq matchs sur {ABROAD_FORM_DAYS} jours, les plus récents pèsent davantage. Espoirs : buts et passes en club sur 30 jours.</p>
     </div> : belgians.error ? <EmptyBlock>Les performances sont momentanément indisponibles.</EmptyBlock> : null,
 
-    releve: prospects.eleven ? <HomeProspects eleven={prospects.eleven} latest={prospects.latest} /> : null,
+    releve: prospects.eleven ? <HomeProspects eleven={prospects.eleven} latest={prospects.latest} minutes={prospects.minutes} /> : null,
 
     leagues: belgians.leagues.length ? <SwipeRow label="Championnats des Belges" width="[&>li]:w-[38%]" className="sm:grid-cols-4 lg:grid-cols-7">{belgians.leagues.map((league, index) => <li key={league.name}><Link href="/belges-a-l-etranger" prefetch={false} className={`block h-full p-3 ${tile} ${focus}`}>{league.logo ? <img src={league.logo} className="h-8 w-8 object-contain" alt="" /> : <Globe2 aria-hidden className={`h-8 w-8 ${index % 2 ? "text-violet-400" : "text-sky-400"}`} />}<div className="mt-3 truncate text-xs font-black">{league.name}</div><div className="mt-1 text-xl font-black">{league.count}</div><div className="text-[10px] text-muted">Belge{league.count > 1 ? "s" : ""} suivi{league.count > 1 ? "s" : ""}</div></Link></li>)}</SwipeRow> : <EmptyBlock>Les championnats étrangers suivis apparaîtront automatiquement ici.</EmptyBlock>,
 
@@ -434,7 +435,7 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
   const showNews = sectionMap.news?.enabled;
   const showBrief = sectionMap.brief?.enabled;
   const homeDossier = showNews ? dossier : null;
-  const hasAside = liveEnabled || homeDossier;
+  const twoColumns = showNews && (liveEnabled || homeDossier);
   const newsFallback = showNews
     ? <p className="border-t border-line/15 p-4 text-sm text-muted">{newsError ? "Les actualités sont momentanément indisponibles." : "Les prochains articles apparaîtront ici."}</p>
     : null;
@@ -446,21 +447,20 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
         { label: "championnats couverts", value: belgians.counts?.leagues, href: "/competitions", icon: Trophy },
         { label: "espoirs de 23 ans et moins", value: prospects.count, href: "/espoirs-belges", icon: Sparkles },
       ]} />
-      {/* Téléphone : la une, les matchs, le fil. Ordinateur : la une et les matchs côte à côte, le fil dessous. */}
-      <div className={`grid min-w-0 grid-cols-1 gap-6 lg:items-start ${hasAside && showNews ? "lg:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]" : ""}`}>
+      {/* Téléphone : la une, les matchs, le fil, le dossier. Ordinateur : deux rangées de deux
+          blocs de hauteur voisine ; sans dossier, le fil prend toute la largeur. */}
+      <div className={`grid min-w-0 grid-cols-1 gap-6 lg:items-start ${twoColumns ? "lg:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]" : ""}`}>
         {showNews && <div className={`min-w-0 lg:order-1 ${homeLiveNow ? "order-2" : "order-1"}`}>
           <HomeLead entries={news} settings={editorialSettings} fallback={newsFallback} />
         </div>}
-        {hasAside && <aside aria-label={liveEnabled ? "Matchs" : "Dossier à lire"} className="contents lg:order-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
-          {liveEnabled && <div className={`min-w-0 empty:hidden ${homeLiveNow ? "order-1" : "order-2"} lg:order-none`}>
-            {competitionsReady ? content.live : sportError ? <Link href="/direct" className="mt-11 block rounded-2xl border border-line/10 bg-surface p-3 text-sm font-bold">Voir le direct</Link> : <div className="mt-11 h-24 animate-pulse rounded-2xl bg-surface" aria-label="Chargement des matchs" />}
-          </div>}
-          {homeDossier && <div className="order-4 min-w-0 lg:order-none">
-            <HomeDossier entry={homeDossier} settings={editorialSettings} />
-          </div>}
-        </aside>}
-        {showBrief && <div className="order-3 min-w-0 empty:hidden lg:col-span-full">
-          <HomeFeed entries={news} settings={editorialSettings} showNews={showNews} error={newsError} />
+        {liveEnabled && <div className={`min-w-0 empty:hidden lg:order-2 ${homeLiveNow ? "order-1" : "order-2"}`}>
+          {competitionsReady ? content.live : sportError ? <Link href="/direct" className="mt-11 block rounded-2xl border border-line/10 bg-surface p-3 text-sm font-bold">Voir le direct</Link> : <div className="mt-11 h-24 animate-pulse rounded-2xl bg-surface" aria-label="Chargement des matchs" />}
+        </div>}
+        {showBrief && <div className={`order-3 min-w-0 empty:hidden ${homeDossier ? "" : "lg:col-span-full"}`}>
+          <HomeFeed entries={news} settings={editorialSettings} showNews={showNews} error={newsError} wide={!homeDossier || !twoColumns} />
+        </div>}
+        {homeDossier && <div className="order-4 min-w-0">
+          <HomeDossier entry={homeDossier} settings={editorialSettings} />
         </div>}
       </div>
 
