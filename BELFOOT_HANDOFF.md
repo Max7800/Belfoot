@@ -4,9 +4,14 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Doublons de joueurs : prénoms comparés, carrière gardée | Claude, 23/12 | `claude/doublons-prenoms` | migration `20261223060000_player_duplicates_first_names.sql` à appliquer | PR ouverte. #362 en ligne, saison rattrapée : 54 fiches réunies. Abdullahi (417801 / 388461) annulé : deux joueurs que le fournisseur mélange à La Gantoise II |
-| Prénoms complets (titres, annuaire, recherche) | Claude, 23/12 | `claude/prenoms-complets` (part de `claude/ce-que-google-lit`) | migration `20261223040000_player_first_names.sql` à appliquer AVANT la fusion, `lib/officialNames.js`, `lib/playerIdentity.js`, `lib/publicDirectory.js`, `modules/football/search.js`, `lib/belgianProspects.js` | PR ouverte, attend l'accord de Max |
+| Mercato suivi automatiquement | Claude, 23/12 | `claude/mercato-automatique` | migration `20261223080000_transfer_watch.sql` à appliquer AVANT la fusion, `modules/football/transferWatch.js`, `belgiansAbroadFollow.js`, `apifootball.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
+
+## Mercato (23 décembre)
+
+- La lecture des transferts n'était que manuelle (dernière : 30 septembre). `transferWatch.js` la fait dans le suivi existant, du 20 décembre au 20 février et du 1er juillet au 19 septembre : un club belge et deux Belges de l'étranger par passage, environ 190 appels par jour, aucun cron ajouté.
+- L'effectif ne change que pour le dernier mouvement déjà effectif, sans feuille de match postérieure dans un autre club, jamais entre un club et sa réserve, jamais sur une fiche verrouillée. Un Belge sans destination connue garde son dernier club.
+- `fetchClubById` ne renvoyait pas le pays : les clubs créés par la vérification (Brentford U21, réserves de l'Union, de Louvain et de Saint-Trond) étaient sans pays. Corrigé ; les clubs déjà créés sont complétés un par passage.
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
 
