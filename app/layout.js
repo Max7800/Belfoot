@@ -19,7 +19,7 @@ export const metadata = {
   title: { default: siteConfig.name, template: `%s · ${siteConfig.name}` },
   description: siteConfig.description,
   openGraph: { siteName: siteConfig.name, locale: "fr_BE", type: "website" },
-  twitter: { card: "summary" },
+  twitter: { card: "summary_large_image" },
   ...(siteConfig.seo?.indexable ? {} : { robots: { index: false, follow: false } }),
 };
 
