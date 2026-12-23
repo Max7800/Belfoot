@@ -32,11 +32,12 @@ describe("adresse du site : une seule source, aucun domaine en dur", () => {
   });
 });
 
-describe("indexation fermée tant que le site n'a pas son domaine", () => {
-  it("réglage par défaut : fermé", () => {
-    expect(siteConfig.seo.indexable).toBe(false);
+describe("indexation ouverte avec le domaine belfoot.com", () => {
+  it("réglage par défaut : ouvert", () => {
+    expect(siteConfig).toMatchObject({ domain: "belfoot.com", seo: { indexable: true } });
   });
-  it("robots.txt : exploration permise (pour lire « noindex »), aucun sitemap annoncé ; ouvert : sitemap et hôte", () => {
+  it("robots.txt : fermé, exploration permise (pour lire « noindex ») sans sitemap ; ouvert : sitemap et hôte", () => {
+    siteConfig.seo.indexable = false;
     expect(robots()).toEqual({ rules: { userAgent: "*", allow: ["/", "/api/article-share/", "/api/public/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] } });
     siteConfig.seo.indexable = true;
     try {
@@ -44,7 +45,7 @@ describe("indexation fermée tant que le site n'a pas son domaine", () => {
       expect(open.rules).toEqual({ userAgent: "*", allow: ["/", "/api/article-share/", "/api/public/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] });
       expect(open.sitemap).toMatch(/\/sitemap\.xml$/);
       expect(open.host).toMatch(/^https?:\/\//);
-    } finally { siteConfig.seo.indexable = false; }
+    } finally { siteConfig.seo.indexable = true; }
   });
   it("layout racine : noindex selon le réglage, adresse de base depuis lib/siteUrl.js", () => {
     const layout = read("app/layout.js");

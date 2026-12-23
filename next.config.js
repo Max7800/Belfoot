@@ -43,6 +43,11 @@ const nextConfig = {
       { source: "/api/public/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
     ];
   },
+  // Ancienne adresse vers le domaine. Pas l'API : les tâches planifiées de Supabase
+  // appellent encore l'ancienne adresse et ne suivent pas une redirection.
+  async redirects() {
+    return [{ source: "/:path((?!api/).*)", has: [{ type: "host", value: "belfoot.vercel.app" }], destination: "https://belfoot.com/:path", permanent: true }];
+  },
   async rewrites() {
     return [{ source: "/sitemap-:section([a-z]+).xml", destination: "/sitemaps/:section.xml" }];
   },
