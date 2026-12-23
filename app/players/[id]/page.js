@@ -25,6 +25,10 @@ import AdminHint from "@/components/AdminHint";
 import { careerStints, lastClubMatch, resolveCurrentClubId } from "@/lib/playerCareer";
 import { dedupeSeasonStats, groupStatsBySeason, isCountableSeasonStat, isFriendlyCompetition, seasonDisplay } from "@/lib/playerSeasons";
 import { positionLabel } from "@/lib/positions";
+import PlayerOverview, { usePlayedRole } from "@/components/football/PlayerOverview";
+import { Logo, Portrait } from "@/components/football/BelgianTiles";
+import { ROLE_LABELS } from "@/lib/pitchRole";
+import { withFirstName } from "@/lib/officialNames";
 import PlayerStatsWidget from "@/components/football/PlayerStatsWidget";
 import { displaySeason, withLeagueStats } from "@/lib/playerSeasonWidget";
 import { frenchNationName } from "@/lib/frenchNations";
@@ -290,7 +294,7 @@ export default function PlayerPage() {
     };
     const now = Date.now();
     const upcoming = state.matches.filter((match) => match.kickoff && !FINISHED.has(match.status) && matchTime(match) >= now).sort((a, b) => matchTime(a) - matchTime(b)).slice(0, 3);
-    const performanceRows = state.performances.map((performance) => ({ performance, match: matchMap[performance.match_id] })).filter((row) => row.match).sort((a, b) => matchTime(b.match) - matchTime(a.match)).slice(0, 8);
+    const performanceRows = state.performances.map((performance) => ({ performance, match: matchMap[performance.match_id] })).filter((row) => row.match).sort((a, b) => matchTime(b.match) - matchTime(a.match)).slice(0, 20);
     const clubMemberships = state.memberships.filter((membership) => !isNationalSelectionClub(state.clubs[membership.club_id], state.player?.nationality));
     const international = state.stats.reduce((summary, row) => {
       const club = state.clubs[row.club_id];
@@ -402,24 +406,40 @@ export default function PlayerPage() {
     }
   };
 
+  const played = usePlayedRole({ player: state.player, performances: view.latestPerformances, clubs: state.clubs });
+
   if (state.player === undefined) return <div className="space-y-4"><div className="h-7 w-40 animate-pulse rounded bg-surface" /><div className="h-52 animate-pulse rounded-3xl bg-surface" /></div>;
   if (state.player === null) return <div><BackButton fallback="/belges-a-l-etranger" className="mb-5" /><p className="rounded-2xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-300">{state.error || "Joueur introuvable."}</p></div>;
   const p = state.player;
-  const position = positionLabel(p.position);
+  const position = ROLE_LABELS[played.role] || positionLabel(p.position);
+  // Prénom complet lu sur ses feuilles de match quand la fiche n'a qu'une initiale.
+  const name = withFirstName(p.name, state.performances.map((row) => row.player_name));
+  const goalkeeper = /^(g|gk|goalkeeper|gardien)$/i.test(String(p.position || "").trim());
   const currentAge = playerAge(p);
   const birthPlace = birthPlaceLabel(p.ext?.birth);
   const nationalities = nationalityBadges([p.nationality, ...(Array.isArray(p.ext?.nationalities) ? p.ext.nationalities : [])]);
 
   return (
     <div className="mx-auto max-w-5xl">
-      <section className="relative overflow-hidden rounded-3xl border border-line/10 bg-gradient-to-br from-surface via-surface2/70 to-bg p-5 shadow-[0_24px_70px_-48px_rgba(0,0,0,.95)] sm:p-7">
-        <div className="pointer-events-none absolute right-0 top-0 h-48 w-48 rounded-full bg-accent/10 blur-3xl" />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
-          {p.photo_url ? <img src={p.photo_url} className="h-24 w-24 rounded-3xl object-cover sm:h-28 sm:w-28 ring-1 ring-white/10" alt="" /> : <div className="flex h-24 w-24 items-center justify-center rounded-3xl sm:h-28 sm:w-28 bg-white/[0.06] text-3xl font-black">{p.name?.slice(0, 2).toUpperCase()}</div>}
-          <div className="min-w-0 flex-1"><div className="text-[11px] font-black uppercase tracking-[0.2em] text-accent">{position || "Joueur belge"}</div><h1 className="mt-1 text-3xl font-black sm:text-5xl">{p.name}</h1><div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted"><span className="inline-flex flex-wrap items-center gap-1.5"><span className="mr-1 text-[9px] font-black uppercase tracking-wider text-slate-500">Nationalités</span>{nationalities.length ? nationalities.map((nationality) => <span key={`${nationality.code}-${nationality.label}`} className="inline-flex items-center gap-1 rounded-full border border-line/10 bg-black/15 px-2 py-1">{nationality.flagUrl ? <img src={nationality.flagUrl} alt="" className="h-[14px] w-[19px] rounded-[2px] object-cover" /> : <span className="text-base leading-none">{nationality.flag}</span>}{nationality.label}</span>) : <span>🌍 À préciser</span>}</span>{currentAge && <span>{currentAge} ans</span>}{birthPlace && <span>Né à {birthPlace}</span>}{view.country && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{frenchNationName(view.country)}</span>}</div>{state.nationalTeam && <div className="mt-3 flex"><span className="inline-flex items-center gap-2 rounded-xl border border-sky-400/20 bg-sky-400/[0.07] px-3 py-2 text-xs"><span className="font-black uppercase tracking-wider text-sky-300">Sélection représentée</span><ClubMark club={state.nationalTeam} size="h-5 w-5" /><b className="text-white">{state.nationalTeam.name}</b></span></div>}{state.club && <Link href={`/clubs/${state.club.id}`} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-line/10 bg-black/15 px-3 py-2 text-sm font-bold transition hover:border-accent/40"><ClubMark club={state.club} />{state.club.name}</Link>}<div className="mt-4 grid max-w-md grid-cols-2 gap-2"><div className="rounded-xl border border-sky-400/25 bg-sky-400/[0.08] px-3 py-2"><span className="block text-[9px] font-black uppercase tracking-wider text-sky-200">Parcours international · A</span><b className="mt-1 block text-xl">{view.international.senior} <span className="text-[10px] font-normal text-muted">sélection{view.international.senior > 1 ? "s" : ""}</span></b></div><div className="rounded-xl border border-line/10 bg-black/15 px-3 py-2"><span className="block text-[9px] font-black uppercase tracking-wider text-slate-300">U21</span><b className="mt-1 block text-xl">{view.international.u21} <span className="text-[10px] font-normal text-muted">sélection{view.international.u21 > 1 ? "s" : ""}</span></b></div></div></div>
-          <div><p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Saison {view.seasonLabel || "non précisée"} · compétitions de club</p><div className="grid grid-cols-2 gap-2 sm:w-64"><div className="rounded-2xl border border-line/10 bg-black/15 p-3"><b className="block text-2xl">{view.totals.goals}</b><span className="text-[10px] uppercase tracking-wider text-muted">Buts</span></div><div className="rounded-2xl border border-line/10 bg-black/15 p-3"><b className="block text-2xl">{view.totals.assists}</b><span className="text-[10px] uppercase tracking-wider text-muted">Passes</span></div><div className="rounded-2xl border border-line/10 bg-black/15 p-3"><b className="block text-2xl">{view.totals.appearances}</b><span className="text-[10px] uppercase tracking-wider text-muted">Matchs</span></div><div className="rounded-2xl border border-line/10 bg-black/15 p-3"><b className={`inline-flex min-w-12 justify-center rounded-lg px-2 py-1 text-xl ${view.totals.rating != null ? ratingTone(view.totals.rating) : "text-muted"}`}>{view.totals.rating?.toFixed(1) || "—"}</b><span className="mt-1 block truncate text-[9px] uppercase tracking-wider text-muted" title={view.ratingCompetition}>Note · {view.ratingCompetition}</span></div></div></div>
+      <header className="relative overflow-hidden rounded-3xl border border-line/10 bg-gradient-to-br from-surface via-surface2/80 to-bg p-5 text-content shadow-[0_24px_70px_-45px_rgba(0,0,0,0.95)] sm:p-7">
+        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-20 [background-image:linear-gradient(rgba(255,255,255,.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.04)_1px,transparent_1px)] [background-size:38px_38px]" />
+        <div className="relative lg:grid lg:grid-cols-[1.25fr_1fr] lg:items-center lg:gap-6">
+          <div className="min-w-0">
+            <div className="flex items-center gap-4"><Portrait player={{ ...p, name }} className="h-24 w-24 rounded-3xl text-3xl sm:h-28 sm:w-28" />
+              <div className="min-w-0"><h1 className="break-words text-3xl font-black leading-[1.05] sm:text-4xl">{name}</h1><p className="mt-1.5 text-sm font-bold text-muted">{[position || "Joueur belge", currentAge && `${currentAge} ans`].filter(Boolean).join(", ")}</p></div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+              {state.club && <Link href={`/clubs/${state.club.id}`} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-line/10 bg-bg/50 px-3 font-bold transition hover:border-accent/40"><Logo url={state.club.logo_url} className="h-5 w-5" />{state.club.name}{view.country && frenchNationName(view.country) !== "Belgique" && <span className="font-normal text-muted">{frenchNationName(view.country)}</span>}</Link>}
+              {nationalities.length ? nationalities.map((nationality) => <span key={`${nationality.code}-${nationality.label}`} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line/10 bg-bg/50 px-3">{nationality.flagUrl ? <img src={nationality.flagUrl} alt="" className="h-[14px] w-[19px] rounded-[2px] object-cover" /> : <span className="text-base leading-none">{nationality.flag}</span>}{nationality.label}</span>) : <span className="text-muted">Nationalité à préciser</span>}
+            </div>
+            <p className="mt-3 text-xs leading-5 text-muted">{[birthPlace && `Lieu de naissance : ${birthPlace}.`, state.nationalTeam && `Sélection : ${state.nationalTeam.name}.`, (view.international.senior > 0 || view.international.u21 > 0) && `Matchs relevés : ${[view.international.senior > 0 && `${view.international.senior} en équipe A`, view.international.u21 > 0 && `${view.international.u21} en U21`].filter(Boolean).join(", ")}.`].filter(Boolean).join(" ")}</p>
+          </div>
+          <div className="mt-4 lg:mt-0">
+            <dl className={`grid gap-1.5 text-center sm:gap-2 ${goalkeeper ? "grid-cols-3" : "grid-cols-5"}`}>{[["matchs", view.totals.appearances], ["minutes", view.totals.minutes.toLocaleString("fr-BE")], ...(goalkeeper ? [] : [[view.totals.goals > 1 ? "buts" : "but", view.totals.goals], [view.totals.assists > 1 ? "passes" : "passe", view.totals.assists]]), ["note", view.totals.rating?.toLocaleString("fr-BE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) || "–"]].map(([label, value]) => <div key={label} className="flex min-w-0 flex-col-reverse rounded-2xl border border-line/10 bg-bg/50 px-1 py-2.5"><dt className="text-[11px] text-muted">{label}</dt><dd className="text-lg font-black tabular-nums sm:text-xl">{value}</dd></div>)}</dl>
+            <p className="mt-2 text-xs leading-5 text-muted">Saison {view.seasonLabel || "non précisée"}, compétitions de club.{view.totals.rating != null && ` Note : ${view.ratingCompetition}.`}</p>
+          </div>
         </div>
-      </section>
+      </header>
       {view.matchSheetFloor && <p className="mt-2 text-xs text-muted">Bilan de saison rapproché des feuilles de match disponibles. Certains chiffres représentent un minimum connu, la couverture peut être partielle.</p>}
 
       {isAdmin && <section className="mt-4 rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-4">
@@ -428,23 +448,23 @@ export default function PlayerPage() {
         {adminStatus && <p className={`mt-3 rounded-lg border px-3 py-2 text-xs ${adminStatus.startsWith("Erreur") ? "border-red-400/25 bg-red-500/10 text-red-200" : "border-emerald-400/20 bg-emerald-500/10 text-emerald-200"}`}>{adminStatus}</p>}
       </section>}
 
-      <nav aria-label="Sections de la fiche joueur" className="mt-5 flex flex-wrap gap-2 pb-1">
-        {[["overview", "Vue d’ensemble"], ["stats", "Statistiques"], ["career", "Parcours"], ["matches", "Matchs"]].map(([key, label]) => (
-          <button key={key} type="button" onClick={() => setProfileSection(key)} aria-pressed={profileSection === key} className={`shrink-0 rounded-full border px-4 py-2 text-sm font-bold transition ${profileSection === key ? "border-accent bg-accent/15 text-accent" : "border-line/15 bg-surface text-muted hover:text-content"}`}>{label}</button>
+      <nav aria-label="Sections de la fiche joueur" className="mt-5 grid grid-cols-4 gap-1.5 sm:flex sm:gap-2">
+        {[["overview", "Aperçu"], ["stats", "Statistiques"], ["career", "Parcours"], ["matches", "Matchs"]].map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setProfileSection(key)} aria-pressed={profileSection === key} className={`min-h-10 rounded-xl border px-1 text-xs font-bold transition sm:px-4 sm:text-sm ${profileSection === key ? "border-accent/50 bg-accent/10 text-content" : "border-line/10 bg-surface text-muted hover:border-accent/50 hover:text-content"}`}>{label}</button>
         ))}
       </nav>
 
-      <div className="mt-4"><DiscussButton refType="player" refId={p.id} title={`Discussion : ${p.name}`} label="Discuter de ce joueur" categorySlug="belges-etranger" /></div>
+      {profileSection === "overview" && <div className="mt-8"><PlayerOverview player={p} name={name} played={played} performances={view.latestPerformances} performanceRows={view.performanceRows} upcoming={view.upcoming} stints={view.careerStints} clubs={state.clubs} competitions={state.competitions} onOpenCareer={() => setProfileSection("career")} /></div>}
 
       {profileSection === "stats" && <section className="mt-5 overflow-hidden rounded-2xl border border-accent/20 bg-gradient-to-r from-accent/[0.12] via-surface to-surface p-4">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3"><div className="mr-auto"><div className="text-[10px] font-black uppercase tracking-[.18em] text-accent">Saison {view.seasonLabel || "en cours"}</div><p className="mt-1 text-xs text-muted">Dernière saison connue : compétitions officielles de club importées.</p></div><div className="flex gap-5 text-center"><div><b className="block text-xl">{view.totals.minutes}</b><span className="text-[9px] font-bold uppercase tracking-wider text-muted">Minutes</span></div><div><b className="block text-xl">{view.totals.appearances ? Math.round(view.totals.minutes / view.totals.appearances) : 0}</b><span className="text-[9px] font-bold uppercase tracking-wider text-muted">Min./match</span></div></div>{p.synced_at && <span className="w-full border-t border-line/10 pt-2 text-[10px] text-muted sm:ml-auto sm:w-auto sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">Actualisé le {new Date(p.synced_at).toLocaleDateString("fr-BE", { day: "numeric", month: "long" })}</span>}</div>
       </section>}
 
-      {profileSection === "stats" && <section className="mt-5"><div className="mb-3 flex items-center gap-2"><Sparkles className="h-5 w-5 text-accent" /><h2 className="text-lg font-black">Statistiques {view.seasonLabel ? `${view.seasonLabel}` : "de la saison"}</h2></div><PlayerStatsWidget player={p} stats={view.latestStats} performances={view.latestPerformances} matches={state.matches} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} goalkeeper={/^(g|gk|goalkeeper|gardien)$/i.test(String(p.position || "").trim())} /></section>}
+      {profileSection === "stats" && <section className="mt-5"><div className="mb-3 flex items-center gap-2"><Sparkles className="h-5 w-5 text-accent" /><h2 className="text-lg font-black">Statistiques {view.seasonLabel ? `${view.seasonLabel}` : "de la saison"}</h2></div><PlayerStatsWidget player={p} stats={view.latestStats} performances={view.latestPerformances} matches={state.matches} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} goalkeeper={goalkeeper} /></section>}
 
       {state.stats.length > 0 && <section hidden={profileSection !== "stats"} className="mt-5"><h2 className="mb-3 text-sm font-black uppercase tracking-wider text-muted">Saison par saison</h2><SeasonStats stats={state.stats} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} /></section>}
 
-      <div className={profileSection === "stats" ? "hidden" : `mt-5 grid grid-cols-1 gap-5 ${profileSection === "overview" ? "lg:grid-cols-[minmax(300px,.8fr)_minmax(0,1.7fr)]" : ""}`}>
+      <div className={["stats", "overview"].includes(profileSection) ? "hidden" : "mt-5 grid grid-cols-1 gap-5"}>
         <div className="space-y-5">
           <section hidden={profileSection === "career"}><div className="mb-3 flex items-center gap-2"><CalendarDays className="h-5 w-5 text-accent" /><h2 className="text-lg font-black">Prochains matchs</h2></div>{view.upcoming.length ? <div className="space-y-3">{view.upcoming.map((match) => <MatchCard key={match.id} match={match} clubs={state.clubs} competitions={state.competitions} competitionLinks={competitionLinks} playerTeamIds={[state.currentClubId, p.national_team_id].filter(Boolean)} />)}</div> : <div className="rounded-2xl border border-dashed border-line/15 bg-surface/40 p-5 text-sm leading-6 text-muted">Aucun prochain match connu pour son club ou sa sélection.</div>}</section>
           <section hidden={profileSection === "matches"}><div className="mb-3 flex items-center gap-2"><Shield className="h-5 w-5 text-accent" /><h2 className="text-lg font-black">Parcours en club</h2></div>{view.careerStints.length ? <><div className="space-y-2">{view.careerStints.slice(0, showFullCareer ? undefined : 4).map((stint) => { const club = state.clubs[stint.club_id] || (state.club?.id === stint.club_id ? state.club : null); return <Link key={stint.club_id || stint.id} href={`/clubs/${stint.club_id}`} className="flex items-center gap-3 rounded-2xl border border-line/10 bg-surface/60 p-3 transition hover:border-accent/40"><ClubMark club={club} size="h-9 w-9" /><div className="min-w-0 flex-1"><div className="truncate text-sm font-black">{club?.name || "Club à préciser"}</div><div className="text-[11px] text-muted">{stint.range}{stint.season_count > 1 ? ` · ${stint.season_count} saisons` : ""}</div></div>{stint.is_current && <span className="rounded-full bg-accent/10 px-2 py-1 text-[9px] font-bold uppercase text-accent">actuel</span>}</Link>; })}</div>{view.careerStints.length > 4 && <button type="button" onClick={() => setShowFullCareer((current) => !current)} className="mt-3 w-full rounded-xl border border-line/15 px-3 py-2 text-xs font-bold text-muted transition hover:border-accent/40 hover:text-content">{showFullCareer ? "Réduire l’historique" : `Voir les ${view.careerStints.length - 4} autres clubs`}</button>}</> : <div className="rounded-2xl border border-dashed border-line/15 bg-surface/40 p-5 text-sm text-muted">Historique des clubs pas encore disponible.<AdminHint>complété par les imports de carrière ou manuellement dans l’administration.</AdminHint></div>}</section>
@@ -458,6 +478,7 @@ export default function PlayerPage() {
           })}</div>{view.performanceRows.length > VISIBLE_LINES && <button type="button" onClick={() => setShowAllPerformances((current) => !current)} className="mt-3 w-full rounded-xl border border-line/15 px-3 py-2 text-xs font-bold text-muted transition hover:border-accent/40 hover:text-content">{showAllPerformances ? "Réduire" : `Voir les ${view.performanceRows.length - VISIBLE_LINES} autres matchs`}</button>}</> : <div className="rounded-2xl border border-dashed border-line/15 bg-surface/40 p-5 text-sm leading-6 text-muted">Les statistiques de saison sont disponibles ; le détail match par match ne l’est pas encore.<AdminHint>synchronisation ciblée « Compositions & performances ».</AdminHint></div>}</section>
         </div>
       </div>
+      <div className="mt-8"><DiscussButton refType="player" refId={p.id} title={`Discussion : ${name}`} label="Discuter de ce joueur" categorySlug="belges-etranger" /></div>
     </div>
   );
 }
