@@ -4,9 +4,14 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Doublons de joueurs : prénoms comparés, carrière gardée | Claude, 23/12 | `claude/doublons-prenoms` | migration `20261223060000_player_duplicates_first_names.sql` à appliquer | PR ouverte. #362 en ligne, saison rattrapée : 54 fiches réunies. Abdullahi (417801 / 388461) annulé : deux joueurs que le fournisseur mélange à La Gantoise II |
-| Prénoms complets (titres, annuaire, recherche) | Claude, 23/12 | `claude/prenoms-complets` (part de `claude/ce-que-google-lit`) | migration `20261223040000_player_first_names.sql` à appliquer AVANT la fusion, `lib/officialNames.js`, `lib/playerIdentity.js`, `lib/publicDirectory.js`, `modules/football/search.js`, `lib/belgianProspects.js` | PR ouverte, attend l'accord de Max |
+| Lectures par joueur plus légères | Claude, 23/12 | `claude/calculs-legers` | migration `20261223070000_covering_player_indexes.sql` à appliquer, `lib/readAll.js`, routes `api/public` partagées | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
+
+## Calculs partagés annulés par la base (23 décembre)
+
+- Cause lue dans les journaux : `public_reconciled_player_season_stats`, `abroad_recent_performances` et `player_team_seasons` dépassent 3 s. Une ligne porte 0,8 à 1 Ko de réponse brute (`ext`) ; 60 joueurs ouvrent plus de 550 pages, et une page qui n'a pas servi récemment coûte 1 à 4 ms sur cette instance.
+- Réponse : index qui contiennent les colonnes lues (`*_player_read`), nettoyage automatique dès 2 % de lignes changées, et un paquet trop lent coupé en deux au lieu d'être relancé à l'identique (`readChunks`). Une colonne ajoutée à ces lectures doit l'être aussi dans l'index, sinon la lecture redevient lourde.
+- Doublons (#362, #363) en ligne : 54 fiches réunies. Abdullahi (417801 / 388461) : deux joueurs que le fournisseur mélange à La Gantoise II, à traiter à la main.
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
 
