@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Doublons de joueurs : une seule fiche visible | Claude, 23/12 | `claude/doublons` | migration `20261223050000_player_duplicates.sql` à appliquer AVANT la fusion, puis rattrapage `mark_duplicate_players(10, n)` ; `modules/football/belgiansAbroadFollow.js`, lectures publiques de `players` | PR ouverte. #361 en ligne : championnats de jeunes lus à partir du 23/12 à 20 h 20 |
+| Doublons de joueurs : prénoms comparés, carrière gardée | Claude, 23/12 | `claude/doublons-prenoms` | migration `20261223060000_player_duplicates_first_names.sql` à appliquer | PR ouverte. #362 en ligne, saison rattrapée : 54 fiches réunies. Abdullahi (417801 / 388461) annulé : deux joueurs que le fournisseur mélange à La Gantoise II |
 | Prénoms complets (titres, annuaire, recherche) | Claude, 23/12 | `claude/prenoms-complets` (part de `claude/ce-que-google-lit`) | migration `20261223040000_player_first_names.sql` à appliquer AVANT la fusion, `lib/officialNames.js`, `lib/playerIdentity.js`, `lib/publicDirectory.js`, `modules/football/search.js`, `lib/belgianProspects.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
