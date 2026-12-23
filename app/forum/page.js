@@ -60,7 +60,7 @@ export default function NoyauHome() {
           const last = list[0];
           const Icon = cat.slug === "bienvenue" ? Info : cat.slug === "football-belge" ? Landmark : cat.slug === "diables-selections" ? Shield : cat.slug === "belges-etranger" ? Globe2 : Trophy;
           return (
-            <Link key={cat.id} href={`/forum/c/${cat.slug}`} className="group block rounded-2xl border border-line/10 bg-gradient-to-r from-surface to-bg/40 p-4 transition hover:border-accent/40 hover:bg-surface2/70">
+            <Link prefetch={false} key={cat.id} href={`/forum/c/${cat.slug}`} className="group block rounded-2xl border border-line/10 bg-gradient-to-r from-surface to-bg/40 p-4 transition hover:border-accent/40 hover:bg-surface2/70">
               <div className="flex items-start gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/15 bg-accent/[0.07] text-accent"><Icon className="h-5 w-5" /></div>
                 <div className="min-w-0 flex-1">
@@ -81,7 +81,7 @@ export default function NoyauHome() {
         })}
         {categories.length === 0 && <p className="rounded-2xl border border-dashed border-line/15 p-6 text-center text-sm text-muted">Le Noyau ouvre bientôt ses portes.</p>}
       </div>
-      <aside className="overflow-hidden rounded-2xl border border-line/10 bg-surface"><div className="flex items-center gap-2 border-b border-line/10 px-4 py-3"><Clock3 className="h-4 w-4 text-amber-300" /><h2 className="text-sm font-black">Discussions actives</h2></div><div className="divide-y divide-line/10">{topics.slice(0, 6).map((topic) => <Link key={topic.id} href={`/forum/${topic.id}`} className="block px-4 py-3 transition hover:bg-white/[0.025]"><div className="line-clamp-2 text-sm font-bold leading-5">{topic.title}</div><div className="mt-1 text-[10px] text-muted">{topic.author_name || "Membre"} · {rel(topic.last_activity || topic.created_at)}</div></Link>)}{topics.length === 0 && <p className="p-4 text-xs text-muted">Les discussions récentes apparaîtront ici.</p>}</div><div className="border-t border-line/10 bg-bg/20 px-4 py-3 text-[10px] leading-4 text-muted">Le bon réflexe : argumenter, sourcer une information et signaler sans alimenter les débordements.</div></aside>
+      <aside className="overflow-hidden rounded-2xl border border-line/10 bg-surface"><div className="flex items-center gap-2 border-b border-line/10 px-4 py-3"><Clock3 className="h-4 w-4 text-amber-300" /><h2 className="text-sm font-black">Discussions actives</h2></div><div className="divide-y divide-line/10">{topics.slice(0, 6).map((topic) => <Link prefetch={false} key={topic.id} href={`/forum/${topic.id}`} className="block px-4 py-3 transition hover:bg-white/[0.025]"><div className="line-clamp-2 text-sm font-bold leading-5">{topic.title}</div><div className="mt-1 text-[10px] text-muted">{topic.author_name || "Membre"} · {rel(topic.last_activity || topic.created_at)}</div></Link>)}{topics.length === 0 && <p className="p-4 text-xs text-muted">Les discussions récentes apparaîtront ici.</p>}</div><div className="border-t border-line/10 bg-bg/20 px-4 py-3 text-[10px] leading-4 text-muted">Le bon réflexe : argumenter, sourcer une information et signaler sans alimenter les débordements.</div></aside>
       </div>
     </div>
   );

@@ -7,11 +7,16 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 | Santé des données dans l'admin, compositions redemandées | Claude, 23/12 | `claude/sante-donnees` | migration `20261223090000_data_health.sql` à appliquer AVANT la fusion, `lib/dataHealth.js`, `SystemStatusPanel.js`, `rereadSheets.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 ## Santé des données (23 décembre)
-
 - `data_health()` (0,6 s, lue à l'ouverture de « Fiabilité des sources ») : matchs bloqués, sans résultat, sans statistiques, sans composition, Belges dans deux équipes premières, fiches en double, clubs sans pays, Belges sans club. Un nouveau contrôle s'ajoute dans la fonction et dans `lib/dataHealth.js`.
 - Compositions : demandées deux heures après le coup d'envoi, notées « lues » même vides, jamais redemandées. 55 matchs dans ce cas, dont les huitièmes de Croky Cup. `matches_without_lineups` les ajoute à la relecture existante (deux essais, trois jours d'écart).
 - Le fournisseur ne donne aucune statistique de joueur en Croky Cup (`statistics_players: false`) : ne jamais en déduire des minutes.
 - #364, #365 et #366 en ligne, migrations appliquées ; les anciens index ont été gardés à la demande de Max.
+| Calcul Vercel : fiches gardées par le réseau | Claude, 23/12 | `claude/cpu-robots` | `next.config.js`, `lib/pageMetadataLoaders.js`, `lib/sharedPublicJson.js`, `prefetch={false}` sur tous les liens à adresse variable | PR ouverte, attend l'accord de Max |
+## Calcul Vercel et robots (23 décembre)
+- 9 min 10 de calcul le 23/12 à 14 h, objectif 5. Les tâches planifiées travaillaient moins que la semaine d'avant ; la hausse vient des robots : `meta-externalagent` en continu depuis le 22/12 à 20 h, et environ 2 000 fiches joueurs ouvertes entre minuit et 5 h.
+- Les fiches étaient recalculées à chaque visite. `Vercel-CDN-Cache-Control` (`next.config.js`) les garde sur le réseau de Vercel, sans consommer d'écritures ISR (200 000 par mois en Hobby). Ne pas ajouter sur ces pages un contenu serveur propre à un visiteur.
+- Calculs partagés : une fois par demi-heure, au rythme des imports, au lieu du quart d'heure.
+- Le détail par page n'est pas disponible en offre gratuite ; les journaux Supabase (`edge_logs`, agent `node`) permettent de compter les rendus par type de fiche.
 
 ## Mercato (23 décembre)
 - La lecture des transferts n'était que manuelle (dernière : 30 septembre). `transferWatch.js` la fait dans le suivi existant, du 20 décembre au 20 février et du 1er juillet au 19 septembre : un club belge et deux Belges de l'étranger par passage, environ 190 appels par jour, aucun cron ajouté.
