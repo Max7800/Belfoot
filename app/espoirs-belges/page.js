@@ -7,6 +7,7 @@ import { readSharedProspects } from "@/lib/sharedProspects";
 
 // Page servie toute faite ; le navigateur relit ensuite les données partagées.
 export const revalidate = 900;
+export const maxDuration = 180;
 
 // La base n'est jamais lue pendant la compilation (déploiement en échec le 22/12/2026).
 // La page compilée est donc vide et périmée après une seconde : la première visite
