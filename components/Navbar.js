@@ -19,7 +19,6 @@ const mobileSections = [
   { href: "/belges-a-l-etranger", label: "À l’étranger", accessibleLabel: "Belges à l’étranger" },
   { href: "/espoirs-belges", label: "Espoirs", accessibleLabel: "Espoirs belges" },
   { href: "/forum", label: "Noyau" },
-  { href: "/onze", label: "Le 11", accessibleLabel: "Le 11 de la semaine" },
 ];
 
 export default function Navbar() {
@@ -63,7 +62,7 @@ export default function Navbar() {
         </div>
       </div>
       {!isAdminPage && <nav aria-label="Rubriques Belfoot" className="mx-auto max-w-6xl px-3 pb-2 text-center text-xs lg:hidden">
-        {[mobileSections.slice(0, 5), mobileSections.slice(5)].map((row, index) => <div key={index} className="flex justify-between gap-1 [&>a]:flex-auto">{row.map(({ href, label, accessibleLabel }) => {
+        {[mobileSections.slice(0, 4), mobileSections.slice(4)].map((row, index) => <div key={index} className="flex justify-between gap-1 [&>a]:flex-auto">{row.map(({ href, label, accessibleLabel }) => {
           const current = pathname === href ? "page" : href !== "/" && pathname?.startsWith(`${href}/`) ? "location" : undefined;
           return <Link key={href} href={href} prefetch={false} onClick={closeMobile}
             aria-current={current} aria-label={accessibleLabel}
