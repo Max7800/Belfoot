@@ -96,6 +96,10 @@ from (values ('531447','511314'),('551311','529188'),('610643','483129'),('51598
   ('546790','502377'),('529187','546730'),('659044','535430'),('526820','551303'),('557214','498792'),('526819','551300'),('694131','643492')) v(alias,canonical)
 join public.players a on a.source='apifootball' and a.external_id=v.alias join public.players c on c.source='apifootball' and c.external_id=v.canonical;
 
+-- Correspondances déjà validées pour nos championnats (A. Vula, J. Van Britsom, S. Touré…).
+select public.link_duplicate_player(v.alias_id,v.canonical_id,'correspondance déjà validée')
+from (select distinct on (alias_id) alias_id,canonical_id from public.pro_league_player_aliases where misattributed_fixture_ids is null order by alias_id,canonical_id) v;
+
 -- Une fiche en trop n'est plus vérifiée auprès du fournisseur.
 create or replace function public.players_to_verify(p_limit integer default 3)
 returns table(id uuid,name text,external_id text,club_id uuid,ext jsonb)

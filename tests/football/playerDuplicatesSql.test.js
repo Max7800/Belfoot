@@ -49,11 +49,12 @@ it("paire vérifiée à la main : rattachée, identité manquante complétée", 
   expect(await duplicateOf("A. Accordé")).toBe("A. Accordés");
   expect((await rows("select birth_date::text b,nationality n from players where name='A. Accordés'"))[0]).toEqual({ b: "2009-01-01", n: "Belgium" });
 });
-it("même maillot dans le même match : réunis ; frères, coéquipiers et homonymes jamais", async () => {
-  expect((await rows("select mark_duplicate_players(3) n"))[0].n).toBe(2);
-  expect(await duplicateOf("T. Exemple")).toBe("Tristan Exemple");
-  // La correspondance déjà validée décide, même si l'autre fiche a joué davantage.
+it("correspondance déjà validée : elle décide, même si l'autre fiche a joué davantage", async () => {
   expect(await duplicateOf("A. Validé")).toBe("Alain Validé");
+});
+it("même maillot dans le même match : réunis ; frères, coéquipiers et homonymes jamais", async () => {
+  expect((await rows("select mark_duplicate_players(3) n"))[0].n).toBe(1);
+  expect(await duplicateOf("T. Exemple")).toBe("Tristan Exemple");
   for (const name of ["L. Jumeau", "Lenn Jumeau", "M. Ensemble", "Marc Ensemble", "S. Maillot", "Tristan Exemple"]) expect(await duplicateOf(name), name).toBeNull();
   expect((await rows("select mark_duplicate_players(3) n"))[0].n).toBe(0);
 });
