@@ -45,6 +45,16 @@ export const SCAN_LEAGUES = [
   { id: "301", name: "Pro League", country: "United-Arab-Emirates" },
   { id: "253", name: "MLS", country: "USA", calendar: true },
   { id: "98", name: "J1 League", country: "Japan", calendar: true },
+  // Ajoutés le 23/12/2026 : des Belges de la base y ont joué, mais personne ne les relisait.
+  // Un identifiant qui ne correspond pas à son pays est écarté dès la première page.
+  { id: "332", name: "Super Liga", country: "Slovakia" }, { id: "373", name: "1. SNL", country: "Slovenia" },
+  { id: "310", name: "Superliga", country: "Albania" }, { id: "107", name: "I Liga", country: "Poland" },
+  { id: "219", name: "2. Liga", country: "Austria" }, { id: "42", name: "League Two", country: "England" },
+  { id: "865", name: "Liga 3", country: "Portugal" }, { id: "494", name: "Super League 2", country: "Greece" },
+  { id: "173", name: "Second League", country: "Bulgaria" }, { id: "235", name: "Premier League", country: "Russia" },
+  { id: "188", name: "A-League", country: "Australia" }, { id: "274", name: "Liga 1", country: "Indonesia" },
+  { id: "244", name: "Veikkausliiga", country: "Finland", calendar: true }, { id: "71", name: "Serie A", country: "Brazil", calendar: true },
+  { id: "255", name: "USL Championship", country: "USA", calendar: true },
 ];
 export const SCAN_PAGES_PER_RUN = 8;
 
