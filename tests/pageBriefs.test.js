@@ -42,6 +42,8 @@ describe("en bref d'un joueur", () => {
     expect(await loadPlayerBrief(createFakeSupabase(foreign), "p", NOW)).toBeNull();
     const women = seed(); women.clubs = clubs.map((club) => club.id === "b" ? { ...club, team_type: "women" } : club);
     expect(await loadPlayerBrief(createFakeSupabase(women), "p", NOW)).toBeNull();
+    const alone = seed(); alone.players = [{ ...player, club_id: null }]; alone.player_team_seasons = [];
+    expect(await loadPlayerBrief(createFakeSupabase(alone), "p", NOW)).toBeNull();
   });
 });
 
