@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowUpRight, Trophy } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Trophy } from "lucide-react";
 import { publicServerClient, safeRead } from "@/lib/publicServerClient";
+import Breadcrumbs from "@/components/Breadcrumbs";
 import { buildMetadata } from "@/lib/seo";
 import AssociationFlag from "@/components/football/AssociationFlag";
 import {
@@ -78,9 +79,7 @@ export default async function UefaCoefficientPage() {
   const updatedAt = Date.parse(snapshot?.sourceUpdatedAt || snapshot?.checkedAt);
 
   return <div className="space-y-6">
-    <Link href="/competitions" prefetch={false} className="inline-flex items-center gap-2 text-sm font-bold text-muted hover:text-content">
-      <ArrowLeft aria-hidden size={16} /> Compétitions
-    </Link>
+    <Breadcrumbs className="!mb-0" trail={[{ name: "Compétitions", href: "/competitions" }, { name: "Coefficient UEFA", href: UEFA_RANKING_PATH }]} />
     <header className="grid gap-5 rounded-3xl border border-line/15 bg-surface p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-7">
       <div>
         <Trophy aria-hidden className="mb-3 h-6 w-6 text-accent" />
