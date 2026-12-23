@@ -35,7 +35,7 @@ export function matchingCompetitions(competitions = [], query = "") {
 // la même fiche. La ponctuation est retirée, elle a un sens pour le filtre de la base.
 export function playerSearch(db, query) {
   const words = query.replace(/[^\p{L}\p{N}'’-]+/gu, " ").trim().split(/\s+/).filter(Boolean).slice(0, 5);
-  const search = words.reduce((request, word) => request.or(`name.ilike.%${word}%,first_name.ilike.%${word}%`), db.from("players").select("id,name,first_name"));
+  const search = words.reduce((request, word) => request.or(`name.ilike.%${word}%,first_name.ilike.%${word}%`), db.from("players").select("id,name,first_name").is("duplicate_of", null));
   return words.length ? search.order("tracked", { ascending: false, nullsFirst: false }).limit(10) : Promise.resolve({ data: [] });
 }
 
