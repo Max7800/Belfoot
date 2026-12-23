@@ -1,15 +1,21 @@
 import { buildMetadata } from "@/lib/seo";
+import { readLegalIdentity } from "@/lib/readLegalIdentity";
+import LegalDate from "@/components/LegalDate";
+
+export const dynamic = "force-dynamic";
+const UNKNOWN = "information bientôt disponible";
 import MediaPreferences from "@/components/MediaPreferences";
 
-// Base RGPD à faire relire (je ne suis pas juriste). [À COMPLÉTER] = éditeur, contact, âge minimum.
+// Base RGPD à faire relire (je ne suis pas juriste).
 export const metadata = buildMetadata({ title: "Politique de confidentialité", description: "Comment Belfoot traite vos données personnelles (RGPD).", path: "/confidentialite" });
 
-export default function ConfidentialitePage() {
+export default async function ConfidentialitePage() {
+  const legal = await readLegalIdentity();
   return (
     <div className="mx-auto max-w-2xl space-y-5 py-4 text-sm leading-6 text-muted">
       <div>
         <h1 className="text-2xl font-black text-content">Politique de confidentialité</h1>
-        <p className="mt-1 text-xs">Dernière mise à jour : [À COMPLÉTER]</p>
+        <LegalDate legal={legal} />
       </div>
 
       <p>
@@ -19,7 +25,7 @@ export default function ConfidentialitePage() {
 
       <section>
         <h2 className="mb-1 font-bold text-content">Responsable du traitement</h2>
-        <p>[À COMPLÉTER : éditeur du site] — contact : [À COMPLÉTER : adresse e-mail].</p>
+        <p>{legal.publisher || UNKNOWN}, contact : {legal.email || UNKNOWN}.</p>
       </section>
 
       <section>
@@ -79,7 +85,7 @@ export default function ConfidentialitePage() {
         <h2 className="mb-1 font-bold text-content">Vos droits</h2>
         <p>
           Vous disposez d&apos;un droit d&apos;accès, de rectification, d&apos;effacement, de limitation, d&apos;opposition et
-          de portabilité de vos données. Pour les exercer : [À COMPLÉTER : adresse e-mail]. Vous pouvez également introduire une
+          de portabilité de vos données. Pour les exercer : {legal.email || UNKNOWN}. Vous pouvez également introduire une
           réclamation auprès de l&apos;Autorité de protection des données (APD), Rue de la Presse 35, 1000 Bruxelles —
           autoriteprotectiondonnees.be.
         </p>
@@ -87,7 +93,7 @@ export default function ConfidentialitePage() {
 
       <section>
         <h2 className="mb-1 font-bold text-content">Mineurs</h2>
-        <p>L&apos;inscription et la participation sont réservées aux personnes âgées d&apos;au moins [À COMPLÉTER : 13 ou 16] ans.</p>
+        <p>L&apos;inscription et la participation sont réservées aux personnes âgées d&apos;au moins {legal.minAge || "16"} ans.</p>
       </section>
     </div>
   );

@@ -1,24 +1,32 @@
 import { buildMetadata } from "@/lib/seo";
+import { readLegalIdentity } from "@/lib/readLegalIdentity";
+import LegalDate from "@/components/LegalDate";
 
-// Base rédigée à faire relire (je ne suis pas juriste). Les [À COMPLÉTER] sont
-// à remplir : éditeur, contact, adresse.
+export const dynamic = "force-dynamic";
+const UNKNOWN = "information bientôt disponible";
+
+// Base rédigée à faire relire (je ne suis pas juriste). Éditeur, contact et adresse se
+// saisissent dans l'administration (Apparence du site, Mentions légales).
 export const metadata = buildMetadata({ title: "Mentions légales", description: "Mentions légales du site Belfoot.", path: "/mentions-legales" });
 
-export default function MentionsLegalesPage() {
+export default async function MentionsLegalesPage() {
+  const legal = await readLegalIdentity();
   return (
     <div className="mx-auto max-w-2xl space-y-5 py-4 text-sm leading-6 text-muted">
       <div>
         <h1 className="text-2xl font-black text-content">Mentions légales</h1>
-        <p className="mt-1 text-xs">Dernière mise à jour : [À COMPLÉTER]</p>
+        <LegalDate legal={legal} />
       </div>
 
       <section>
         <h2 className="mb-1 font-bold text-content">Éditeur du site</h2>
         <p>
-          Belfoot est édité par [À COMPLÉTER : nom / prénom ou raison sociale], [statut — particulier / indépendant / société],
-          [adresse], Belgique.<br />
-          Contact : [À COMPLÉTER : adresse e-mail].<br />
-          Directeur de la publication : [À COMPLÉTER].
+          {legal.publisher
+            ? <>Belfoot est édité par {[legal.publisher, legal.status.toLowerCase(), legal.address].filter(Boolean).join(", ")}.</>
+            : <>Éditeur : {UNKNOWN}.</>}<br />
+          {legal.number && <>Numéro d&apos;entreprise : {legal.number}.<br /></>}
+          Contact : {legal.email ? <a href={`mailto:${legal.email}`} className="underline">{legal.email}</a> : UNKNOWN}.<br />
+          Responsable de la publication : {legal.publisher || UNKNOWN}.
         </p>
       </section>
 
@@ -51,7 +59,7 @@ export default function MentionsLegalesPage() {
 
       <section>
         <h2 className="mb-1 font-bold text-content">Contact</h2>
-        <p>Pour toute question : [À COMPLÉTER : adresse e-mail].</p>
+        <p>Pour toute question : {legal.email || UNKNOWN}.</p>
       </section>
     </div>
   );

@@ -4,6 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
+| Éditeur du site saisi dans l'admin, image de partage | Claude, 23/12 | `claude/infos-legales` | `lib/legalIdentity.js`, `components/admin/LegalPanel.js`, pages légales, `app/opengraph-image.js`, `app/apple-icon.js` | PR ouverte, attend l'accord de Max |
 | Santé des données dans l'admin, compositions redemandées | Claude, 23/12 | `claude/sante-donnees` | migration `20261223090000_data_health.sql` à appliquer AVANT la fusion, `lib/dataHealth.js`, `SystemStatusPanel.js`, `rereadSheets.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 ## Santé des données (23 décembre)

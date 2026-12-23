@@ -56,6 +56,7 @@ export const adminSections = [
     { key: "statspage", label: "Pages statistiques" },
     { key: "tilesbg", label: "Tuiles et couleurs" },
     { key: "labels", label: "Textes de l'interface" },
+    { key: "legal", label: "Mentions légales" },
   ] },
   { label: "Communauté", icon: "community", panels: [
     { key: "profiles", label: "Profils" },
