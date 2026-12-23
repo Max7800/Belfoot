@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Données surveillées : Belges identifiés suivis, feuilles incomplètes relues, bilans des championnats étrangers gardés | Claude, 23/12 | `claude/donnees-surveillees` | `modules/football/{rereadSheets,scanBelgians,belgiansAbroadFollow,syncLineups,apifootball}.js`, `app/api/admin/system-status/`, `components/admin/SystemStatusPanel.js`, migration `20261223020000` (avant la fusion) | PR ouverte ; #346 à #352 sont en ligne |
+| Clubs vérifiés : Belges sans preuve de club cette saison (K. Furo) | Claude, 23/12 | `claude/clubs-verifies` | `modules/football/{verifyPlayerClubs,belgiansAbroadFollow,apifootball}.js`, `lib/{playerCareer,belgianProspects}.js`, `app/players/[id]/page.js`, migration `20261223030000` (avant la fusion) | PR ouverte ; #346 à #353 sont en ligne |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
