@@ -1,4 +1,5 @@
 "use client";
+import FirstPaint from "@/components/FirstPaint";
 import Link from "next/link";
 import { Calendar, CalendarDays, List } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -394,7 +395,7 @@ export default function CompetitionPage() {
   const ratingThreshold = comp?.rating_min ?? Math.max(5, Math.round(maxApp * 0.4));
   const topRating = withStats.filter((x) => x.st.rating != null && (x.st.appearances || 0) >= ratingThreshold).sort((a, b) => b.st.rating - a.st.rating).slice(0, 10);
 
-  if (comp === undefined) return <p className="text-muted">Chargement…</p>;
+  if (comp === undefined) return <FirstPaint />;
   if (comp === null) return <p className="text-muted">Compétition introuvable.</p>;
   const seasonClubIds = new Set(seasonMatches.flatMap((match) => [match.home_club_id, match.away_club_id]).filter(Boolean));
   const clubsList = Object.values(clubsMap).filter((club) => seasonClubIds.has(club.id));

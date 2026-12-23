@@ -7,7 +7,10 @@ import siteConfig from "@/config/site";
 import { absoluteUrl } from "@/lib/siteUrl";
 
 export const revalidate = 300;
-export const metadata = { alternates: { canonical: "/" } };
+export const metadata = {
+  title: { absolute: `${siteConfig.name} : foot belge, Diables Rouges et Belges à l’étranger` },
+  alternates: { canonical: "/" },
+};
 
 const NEWS_COLUMNS = "id,slug,title,excerpt,category,cover_url,published_at,created_at,rubric:data->>rubric,contentType:data->>contentType";
 const publicNews = () => supabase.from("entries").select(NEWS_COLUMNS)

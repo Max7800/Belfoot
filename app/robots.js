@@ -5,9 +5,10 @@ import { absoluteUrl, siteOrigin } from "@/lib/siteUrl";
 // pour que les robots lisent la consigne « noindex » des pages ; aucun sitemap
 // n'est annoncé. Ouverte : sitemap et hôte annoncés.
 export default function robots() {
-  // Les cartes sociales sont des JPEG publics ; seule cette sous-route API
-  // doit pouvoir être explorée, notamment par Twitterbot.
-  const rules = { userAgent: "*", allow: ["/", "/api/article-share/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] };
+  // Deux sous-routes de l’API restent ouvertes : les cartes de partage (JPEG), et les
+  // données de l’accueil, des Belges à l’étranger, des espoirs et des fiches. Sans elles,
+  // un moteur affiche ces pages vides.
+  const rules = { userAgent: "*", allow: ["/", "/api/article-share/", "/api/public/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] };
   if (!siteConfig.seo?.indexable) return { rules };
   return { rules, sitemap: absoluteUrl("/sitemap.xml"), host: siteOrigin() };
 }

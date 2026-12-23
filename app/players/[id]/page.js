@@ -9,6 +9,7 @@ import { readAll } from "@/lib/readAll";
 import { loadGoalEventsForMatches, loadMatchesByIds } from "@/lib/publicFootballData";
 import { confirmationText, launchJob } from "@/lib/adminJobs";
 import { useLabels } from "@/lib/labels";
+import FirstPaint from "@/components/FirstPaint";
 import DiscussButton from "@/components/forum/DiscussButton";
 import BackButton from "@/components/BackButton";
 import { playerAge } from "@/lib/playerAge";
@@ -424,7 +425,7 @@ export default function PlayerPage() {
 
   const played = usePlayedRole({ player: state.player, performances: view.latestPerformances, clubs: state.clubs });
 
-  if (state.player === undefined) return <div className="space-y-4"><div className="h-7 w-40 animate-pulse rounded bg-surface" /><div className="h-52 animate-pulse rounded-3xl bg-surface" /></div>;
+  if (state.player === undefined) return <FirstPaint fallback={<div className="space-y-4"><div className="h-7 w-40 animate-pulse rounded bg-surface" /><div className="h-52 animate-pulse rounded-3xl bg-surface" /></div>} />;
   if (state.player === null) return <div><BackButton fallback="/belges-a-l-etranger" className="mb-5" /><p className="rounded-2xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-300">{state.error || "Joueur introuvable."}</p></div>;
   const p = state.player;
   const position = ROLE_LABELS[played.role] || positionLabel(p.position);

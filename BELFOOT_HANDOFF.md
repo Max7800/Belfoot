@@ -4,6 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
+| Référencement : ce que Google lit, menu, pied de page | Claude, 23/12 | `claude/ce-que-google-lit` | `app/robots.js`, `app/not-found.js`, layouts des fiches, `lib/pageMetadata*.js`, `lib/structuredSport.js`, `components/{FirstPaint,PageIntro,Footer,Navbar}.js` | PR ouverte. #353 en ligne le 23/12 |
 | Fiche joueur : onglet Statistiques en deux blocs | Claude, 23/12 | `claude/onglet-statistiques` (part de `claude/clubs-verifies`) | `app/players/[id]/page.js`, `components/football/PlayerStatsWidget.js`, `lib/nationalities.js` | PR ouverte, après #354 |
 | Clubs vérifiés : Belges sans preuve de club cette saison (K. Furo) | Claude, 23/12 | `claude/clubs-verifies` | `modules/football/{verifyPlayerClubs,belgiansAbroadFollow,apifootball}.js`, `lib/{playerCareer,belgianProspects}.js`, `app/players/[id]/page.js`, migration `20261223030000` (avant la fusion) | PR ouverte ; #346 à #353 sont en ligne |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |

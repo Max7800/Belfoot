@@ -9,6 +9,7 @@ import siteConfig from "@/config/site";
 import { absoluteUrl, siteOrigin } from "@/lib/siteUrl";
 import { clubMetadata, competitionMetadata, competitionTransfersMetadata, forumCategoryMetadata, matchMetadata, playerMetadata, topicMetadata } from "@/lib/pageMetadata";
 import { loadClubMetadata, loadCompetitionIdentity, loadCompetitionMetadata, loadMatchMetadata, loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
+import { matchStructuredData, playerStructuredData } from "@/lib/structuredSport";
 import { sectionMetadata } from "@/lib/seo";
 import { newsSeo } from "@/lib/newsSeo";
 import robots from "@/app/robots";
@@ -36,11 +37,11 @@ describe("indexation fermée tant que le site n'a pas son domaine", () => {
     expect(siteConfig.seo.indexable).toBe(false);
   });
   it("robots.txt : exploration permise (pour lire « noindex »), aucun sitemap annoncé ; ouvert : sitemap et hôte", () => {
-    expect(robots()).toEqual({ rules: { userAgent: "*", allow: ["/", "/api/article-share/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] } });
+    expect(robots()).toEqual({ rules: { userAgent: "*", allow: ["/", "/api/article-share/", "/api/public/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] } });
     siteConfig.seo.indexable = true;
     try {
       const open = robots();
-      expect(open.rules).toEqual({ userAgent: "*", allow: ["/", "/api/article-share/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] });
+      expect(open.rules).toEqual({ userAgent: "*", allow: ["/", "/api/article-share/", "/api/public/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] });
       expect(open.sitemap).toMatch(/\/sitemap\.xml$/);
       expect(open.host).toMatch(/^https?:\/\//);
     } finally { siteConfig.seo.indexable = false; }
@@ -55,7 +56,7 @@ describe("indexation fermée tant que le site n'a pas son domaine", () => {
 describe("métadonnées des pages", () => {
   it("joueur : titre, nationalités traduites une à une, photo, adresse canonique", () => {
     const meta = playerMetadata({ id: "p1", name: "J. Mokio", position: "Midfielder", nationality: "RD Congo, Belgium", photo_url: "https://img/p.png" }, { name: "Ajax" });
-    expect(meta.title).toBe("J. Mokio — Ajax");
+    expect(meta.title).toBe("J. Mokio, Ajax : statistiques et parcours");
     expect(meta.description).toBe("J. Mokio : Milieu · Ajax · RD Congo, Belgique. Statistiques, matchs et parcours.");
     expect(meta.openGraph.images).toEqual([{ url: "https://img/p.png" }]);
     expect(meta.alternates.canonical).toMatch(/\/players\/p1$/);
@@ -64,7 +65,7 @@ describe("métadonnées des pages", () => {
   it("club : pays en français ; compétition masquée : jamais indexée", () => {
     expect(clubMetadata({ id: "k1", name: "Gent", country: "Belgium", logo_url: "https://img/l.png" }).description).toBe("Gent (Belgique) : effectif, matchs, résultats et statistiques.");
     const pro = competitionMetadata({ id: "c1", name: "Pro League", slug: "jupiler-pro-league", competition_scope: "belgique", public_visible: true }, "2026-2027");
-    expect(pro).toMatchObject({ title: "Pro League 2026-2027", description: "Pro League (Belgique) : classement, calendrier, résultats et statistiques de la saison 2026-2027." });
+    expect(pro).toMatchObject({ title: "Pro League 2026-2027 : classement, résultats et calendrier", description: "Pro League (Belgique) : classement, calendrier, résultats et statistiques de la saison 2026-2027." });
     expect(pro.alternates.canonical).toMatch(/\/competitions\/jupiler-pro-league$/);
     expect(pro.robots).toBeUndefined();
     expect(competitionMetadata({ id: "c2", name: "Friendlies Women", public_visible: false }).robots).toEqual({ index: false, follow: false });
@@ -73,6 +74,12 @@ describe("métadonnées des pages", () => {
     const home = { name: "Gent" }; const away = { name: "Club Brugge" };
     expect(matchMetadata({ id: "m1", status: "finished", home_score: 2, away_score: 1, kickoff: "2026-10-25T18:00:00Z" }, home, away, { name: "Pro League" })).toMatchObject({ title: "Gent 2-1 Club Brugge", description: "Pro League · 25 octobre 2026 · Score final 2-1" });
     expect(matchMetadata({ id: "m2", status: "scheduled", home_score: null, away_score: null, kickoff: "2026-10-30T19:00:00Z" }, home, away, null)).toMatchObject({ title: "Gent – Club Brugge", description: "30 octobre 2026" });
+  });
+  it("données structurées : seulement ce que la page affiche", () => {
+    expect(playerStructuredData({ id: "p1", name: "J. Mokio", nationality: "Belgium", club: { id: "k1", name: "Ajax" } })).toMatchObject({ "@type": "Person", name: "J. Mokio", nationality: [{ name: "Belgique" }], affiliation: { name: "Ajax", url: absoluteUrl("/clubs/k1") } });
+    const match = { id: "m1", status: "postponed", kickoff: "2026-10-25T18:00:00Z" };
+    expect(matchStructuredData({ match, home: { id: "k1", name: "Gent" }, away: { id: "k2", name: "Genk" } })).toMatchObject({ "@type": "SportsEvent", startDate: "2026-10-25T18:00:00.000Z", eventStatus: "https://schema.org/EventPostponed" });
+    expect(matchStructuredData({ match: { ...match, kickoff: null }, home: { name: "Gent" }, away: { name: "Genk" } })).toBeNull();
   });
   it("section : modèle de titre transmis, adresse canonique seulement si un chemin est donné", () => {
     const meta = sectionMetadata({ title: "Diables Rouges", description: "x" });
@@ -107,17 +114,21 @@ describe("lecture des métadonnées (tolérante)", () => {
     matches: [{ id: "m1", status: "finished", home_score: 3, away_score: 0, kickoff: "2026-10-25T18:00:00Z", home_club_id: "k1", away_club_id: "k2", competition_id: "c2" }],
   });
   it("joueur, club, compétition (route + saison par défaut), match", async () => {
-    expect((await loadPlayerMetadata(db(), "p1")).title).toBe("J. Mokio — Ajax");
+    expect((await loadPlayerMetadata(db(), "p1")).title).toBe("J. Mokio, Ajax : statistiques et parcours");
     expect((await loadClubMetadata(db(), "k1")).description).toBe("Ajax (Pays-Bas) : effectif, matchs, résultats et statistiques.");
-    expect((await loadCompetitionMetadata(db(), "jupiler-pro-league")).title).toBe("Pro League 2026-2027");
+    expect((await loadCompetitionMetadata(db(), "jupiler-pro-league")).title).toBe("Pro League 2026-2027 : classement, résultats et calendrier");
     expect((await loadMatchMetadata(db(), "m1")).title).toBe("Ajax 3-0 PSV");
   });
   it("absent, sans configuration ou en erreur : métadonnées génériques, jamais d'exception", async () => {
     expect((await loadPlayerMetadata(db(), "inconnu")).title).toBe("Joueur introuvable");
     expect((await loadCompetitionMetadata(db(), "nulle-part")).title).toBe("Compétition introuvable");
-    expect((await loadClubMetadata(null, "k1")).title).toBe("Club introuvable");
     const broken = { from: () => { throw new Error("réseau coupé"); } };
-    expect((await loadMatchMetadata(broken, "m1")).title).toBe("Match introuvable");
+    // Base muette ou absente : jamais « noindex », une vraie fiche sortirait des résultats.
+    for (const metadata of [await loadMatchMetadata(broken, "m1"), await loadPlayerMetadata(broken, "p1"), await loadCompetitionMetadata(broken, "pro-league"), await loadClubMetadata(null, "k1")]) {
+      expect(metadata).toMatchObject({ title: "Belfoot" });
+      expect(metadata.robots).toBeUndefined();
+    }
+    expect((await loadPlayerMetadata(db(), "inconnu")).robots).toEqual({ index: false, follow: false });
   });
   it("retrouve la bonne bannière avec une ancienne adresse et tolère les erreurs", async () => {
     const database = createFakeSupabase({ competitions: [
@@ -126,7 +137,7 @@ describe("lecture des métadonnées (tolérante)", () => {
     ] });
     expect(await loadCompetitionIdentity(database, "ancienne-ligue")).toMatchObject({ id: "c1", banner_url: "https://img.example/banner.webp" });
     expect(await loadCompetitionIdentity(database, "pro-league")).toMatchObject({ id: "c1" });
-    expect(await loadCompetitionIdentity({ from: () => { throw new Error("base indisponible"); } }, "pro-league")).toBeNull();
+    expect(await loadCompetitionIdentity({ from: () => { throw new Error("base indisponible"); } }, "pro-league")).toBeUndefined();
   });
   it("annonce la bannière comme image prioritaire dans le rendu serveur", () => {
     const html = renderToString(createElement(CompetitionBannerPreload, { href: "/competition-banner.webp" }));
@@ -184,6 +195,8 @@ describe("articles, partage et données structurées", () => {
       return level(allow) >= level(disallow);
     };
     expect(mayCrawl(new URL(metadata.twitter.images[0].url).pathname)).toBe(true);
+    // Données de l'accueil, des Belges à l'étranger, des espoirs et des fiches.
+    expect(mayCrawl("/api/public/espoirs")).toBe(true);
     expect(mayCrawl("/api/admin")).toBe(false);
     expect(mayCrawl("/api/article-share-private")).toBe(false);
     expect(mayCrawl("/admin")).toBe(false);

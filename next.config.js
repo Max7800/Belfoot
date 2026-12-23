@@ -37,7 +37,11 @@ const nextConfig = {
     ] : [],
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Données lues par les pages, jamais des résultats de recherche.
+      { source: "/api/public/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
+    ];
   },
   async rewrites() {
     return [{ source: "/sitemap-:section([a-z]+).xml", destination: "/sitemaps/:section.xml" }];

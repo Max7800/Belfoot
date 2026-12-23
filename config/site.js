@@ -11,7 +11,7 @@ export const siteConfig = {
   // son domaine (pages « noindex », pas de sitemap annoncé). Passer à true le
   // jour du domaine.
   seo: { indexable: false },
-  description: "Actu du foot belge : JPL, D1B, divisions inférieures, Coupe, Belges expatriés et grandes ligues européennes.",
+  description: "L’actualité du football belge : Pro League, Challenger Pro League, Croky Cup, Diables Rouges, espoirs et Belges à l’étranger, avec scores, classements et statistiques.",
   locale: "fr",
 
   locales: ["fr", "nl", "en"],     // fr par défaut ; nl/en à brancher plus tard
