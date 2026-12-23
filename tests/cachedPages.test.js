@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, it, vi } from "vitest";
 import { loadPlayerIdentity } from "@/lib/pageMetadataLoaders";
@@ -20,4 +21,21 @@ it("base muette : trois essais avant de rendre une fiche sans son nom ; fiche ab
   const down = db([silent]); expect(await run(down)).toBeUndefined(); expect(down.calls()).toBe(3);
   const absent = db([{ data: null, error: { code: "22P02" } }]); expect(await run(absent)).toBeNull(); expect(absent.calls()).toBe(1);
   vi.useRealTimers();
+});
+
+// Le 22/12/2026, chaque joueur affiché à l'écran faisait calculer sa fiche sans aucun clic,
+// jusqu'à 23 dans la même seconde. Une adresse variable n'est jamais préchargée.
+it("aucun lien vers une adresse variable ne précharge sa page", () => {
+  const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? files(`${dir}/${entry.name}`) : entry.name.endsWith(".js") ? [`${dir}/${entry.name}`] : []);
+  const offenders = [];
+  for (const file of [...files("app"), ...files("components")].filter((name) => !name.includes("/admin"))) {
+    const source = readFileSync(file, "utf8");
+    for (const { index } of source.matchAll(/<Link(?=[\s>])/g)) {
+      let end = index; let depth = 0;
+      while (depth || source[end] !== ">") { if (source[end] === "{") depth++; if (source[end] === "}") depth--; end++; }
+      const tag = source.slice(index, end);
+      if (/href=\{/.test(tag) && !/prefetch=/.test(tag)) offenders.push(`${file} : ${tag.slice(0, 90)}`);
+    }
+  }
+  expect(offenders).toEqual([]);
 });

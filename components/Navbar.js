@@ -45,7 +45,7 @@ export default function Navbar() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
         <Link href="/" className="shrink-0 text-lg font-black">{siteConfig.name}</Link>
         <nav className="hidden min-w-0 items-center gap-3 whitespace-nowrap text-xs lg:flex lg:gap-4 lg:text-sm">
-          {navItems().map((i) => <Link key={i.to} href={i.to} className="text-muted hover:text-content">{label(i)}</Link>)}
+          {navItems().map((i) => <Link key={i.to} href={i.to} prefetch={i.to === "/actus" ? false : null} className="text-muted hover:text-content">{label(i)}</Link>)}
           {siteConfig.modules?.search && <Link href="/recherche" className="text-muted hover:text-content" title="Rechercher"><Search className="h-4 w-4" /></Link>}
           {isAdmin && <Link href="/admin" className="text-muted hover:text-content" title="Admin"><Shield className="h-4 w-4" /></Link>}
           {session
@@ -71,7 +71,7 @@ export default function Navbar() {
       </nav>}
       {mobileOpen && <nav className="border-t border-line/10 bg-bg/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="mx-auto grid max-w-6xl grid-cols-2 gap-2">
-          {navItems().map((item) => <Link key={item.to} href={item.to} onClick={closeMobile} className="rounded-xl border border-line/10 bg-surface/60 px-3 py-2.5 text-sm font-semibold">{label(item)}</Link>)}
+          {navItems().map((item) => <Link key={item.to} href={item.to} prefetch={item.to === "/actus" ? false : null} onClick={closeMobile} className="rounded-xl border border-line/10 bg-surface/60 px-3 py-2.5 text-sm font-semibold">{label(item)}</Link>)}
           {isAdmin && <Link href="/admin" onClick={closeMobile} className="flex items-center gap-2 rounded-xl border border-line/10 bg-surface/60 px-3 py-2.5 text-sm font-semibold"><Shield className="h-4 w-4" />Admin</Link>}
           {session ? <><Link href="/compte" onClick={closeMobile} className="flex items-center gap-2 rounded-xl border border-line/10 bg-surface/60 px-3 py-2.5 text-sm font-semibold"><User className="h-4 w-4" />Compte</Link><button onClick={() => { closeMobile(); supabase.auth.signOut(); }} className="flex items-center gap-2 rounded-xl border border-line/10 bg-surface/60 px-3 py-2.5 text-left text-sm font-semibold"><LogOut className="h-4 w-4" />Déconnexion</button></> : <Link href="/login" onClick={closeMobile} className="flex items-center gap-2 rounded-xl border border-line/10 bg-surface/60 px-3 py-2.5 text-sm font-semibold"><LogIn className="h-4 w-4" />Connexion</Link>}
           {allowSwitch && <button onClick={() => setMode(mode === "dark" ? "light" : "dark")} className="flex items-center gap-2 rounded-xl border border-line/10 bg-surface/60 px-3 py-2.5 text-left text-sm font-semibold">{mode === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{mode === "dark" ? "Mode clair" : "Mode sombre"}</button>}

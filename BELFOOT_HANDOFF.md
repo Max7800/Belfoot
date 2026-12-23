@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Calcul Vercel : fiches gardées par le réseau | Claude, 23/12 | `claude/cpu-robots` | `next.config.js`, `lib/pageMetadataLoaders.js`, `lib/sharedPublicJson.js` | PR ouverte, attend l'accord de Max |
+| Calcul Vercel : fiches gardées par le réseau | Claude, 23/12 | `claude/cpu-robots` | `next.config.js`, `lib/pageMetadataLoaders.js`, `lib/sharedPublicJson.js`, `prefetch={false}` sur tous les liens à adresse variable | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 ## Calcul Vercel et robots (23 décembre)
 

@@ -36,7 +36,7 @@ export default function StandingsTable({ standings, clubs, zones = [], L = (k, d
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-[11px] font-black md:h-7 md:w-7" style={z ? { borderColor: `${z.color}80`, background: `${z.color}22`, color: z.color } : { borderColor: "rgba(148,163,184,0.5)", background: "rgba(148,163,184,0.2)", color: "rgb(226,232,240)" }}>{i + 1}</span>
                         <StandingMovement movement={movement?.changes[r.club]} />
                       </span>
-                      <Link href={`/clubs/${r.club}`} className={`flex min-w-0 items-center gap-1.5 font-semibold hover:text-accent md:gap-2 ${hl ? "text-amber-100" : ""}`}>
+                      <Link prefetch={false} href={`/clubs/${r.club}`} className={`flex min-w-0 items-center gap-1.5 font-semibold hover:text-accent md:gap-2 ${hl ? "text-amber-100" : ""}`}>
                         {clubs[r.club]?.logo_url && <img src={clubs[r.club].logo_url} className="h-5 w-5 shrink-0 object-contain md:h-6 md:w-6" alt="" />}
                         <span className="min-w-0 text-xs leading-snug [overflow-wrap:anywhere] md:text-sm">{name(r.club)}{hl && <span className="ml-1" title="Club belge">🇧🇪</span>}</span>
                       </Link>

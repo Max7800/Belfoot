@@ -36,7 +36,7 @@ export default function NewsArticle({ entry, html, rubrics, children, preview = 
   return <article className="belfoot-article mx-auto max-w-3xl">
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs font-semibold text-muted">
       {rubric && (preview ? <span className="article-rubric font-bold">{rubric.label}</span>
-        : <Link className="article-rubric font-bold hover:underline" href={newsArchivePath("rubrique", rubric.id)}>{rubric.label}</Link>)}
+        : <Link prefetch={false} className="article-rubric font-bold hover:underline" href={newsArchivePath("rubrique", rubric.id)}>{rubric.label}</Link>)}
       <span>{type.label}</span>
       {brief && <span className={`rounded-full border px-2 py-0.5 text-content ${brief.className}`}>{brief.label}</span>}
       <StatusBadge status={entry.data?.status} />
@@ -52,14 +52,14 @@ export default function NewsArticle({ entry, html, rubrics, children, preview = 
         const tagId = slugify(tag);
         const style = "rounded-full border border-line/20 px-3 py-1 text-xs text-muted";
         return preview || !tagId ? <span key={tag} className={style}>{tag}</span>
-          : <Link key={tag} href={newsArchivePath("tag", tagId)} className={`${style} hover:border-line/40 hover:text-content`}>{tag}</Link>;
+          : <Link prefetch={false} key={tag} href={newsArchivePath("tag", tagId)} className={`${style} hover:border-line/40 hover:text-content`}>{tag}</Link>;
       })}
     </div>}
     {gallery.length > 0 && <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
       {gallery.map((image, index) => <img key={`${image}-${index}`} src={image} alt="" loading="lazy" decoding="async" className="aspect-[4/3] w-full rounded-lg object-cover" />)}
     </div>}
     {!preview && <nav aria-label="Navigation rédactionnelle" className="mt-8 flex flex-wrap items-center gap-4 border-t border-line/10 pt-5 text-sm font-bold">
-      {rubric && <Link href={newsArchivePath("rubrique", rubric.id)} className="inline-flex items-center rounded-lg border border-line/20 bg-surface px-3 py-2 text-sm font-semibold text-content transition hover:border-line/40 hover:bg-surface2">{isCafe ? "Tous les articles du Café Belfoot" : `Tous les articles · ${rubric.label}`}</Link>}
+      {rubric && <Link prefetch={false} href={newsArchivePath("rubrique", rubric.id)} className="inline-flex items-center rounded-lg border border-line/20 bg-surface px-3 py-2 text-sm font-semibold text-content transition hover:border-line/40 hover:bg-surface2">{isCafe ? "Tous les articles du Café Belfoot" : `Tous les articles · ${rubric.label}`}</Link>}
       <Link href="/actus" className="text-muted hover:text-content">Toutes les actus</Link>
     </nav>}
     {children}
