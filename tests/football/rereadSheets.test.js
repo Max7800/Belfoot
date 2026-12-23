@@ -28,14 +28,17 @@ it("relit la composition et la feuille d'un seul match, puis attend douze heures
   expect(calls.sort()).toEqual(["compo", "feuille"]);
   // Réponse vide du fournisseur : le match garde ses marqueurs et ses chiffres.
   expect(db.rows("matches")[0]).toMatchObject({ lineups_synced_at: "2026-12-18", player_stats_synced_at: "2026-12-18" });
-  expect(first.state).toMatchObject({ queue: [], open: 1, tries: { m1: { count: 1 } } });
+  expect(first.state).toMatchObject({ queue: [], past: 1, tries: { m1: { count: 1 } } });
   await rereadIncompleteSheet(db, first.state, {}, new Date(NOW.getTime() + 3600000));
   expect(calls).toHaveLength(2);
-  expect(db.rpcCalls).toHaveLength(1);
+  // Dernier mois, et un mois plus ancien.
+  expect(db.rpcCalls.map(({ args }) => args.p_skip)).toEqual([0, 30]);
 });
-it("un match complété sort de la mémoire ; rien à relire : aucun appel", async () => {
-  const result = await rereadIncompleteSheet(seed([]), { tries: { m1: { count: 2, at: "2026-12-01" } } }, {}, NOW);
-  expect(result.state).toMatchObject({ queue: [], tries: {}, open: 0 });
+it("rattrapage terminé : seul le dernier mois est relu ; vieux essais oubliés ; rien à relire, aucun appel", async () => {
+  const db = seed([]);
+  const result = await rereadIncompleteSheet(db, { past: 5, tries: { m1: { count: 2, at: "2026-11-01" }, m2: { count: 1, at: "2026-12-10" } } }, {}, NOW);
+  expect(result.state).toMatchObject({ queue: [], past: 5, tries: { m2: { count: 1 } } });
+  expect(db.rpcCalls.map(({ args }) => args.p_skip)).toEqual([0]);
   expect(calls).toEqual([]);
 });
 it("balayage : garde le bilan de tous les joueurs assez utilisés, belges ou non", async () => {

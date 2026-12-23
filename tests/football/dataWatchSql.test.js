@@ -40,6 +40,10 @@ it("titulaire ou entrant sans minute ; jamais un doublon d'identifiant, un rempl
     { player: "Kamiel Oublié", started: true, competition: "Challenger" },
   ]);
 });
+it("un mois à la fois : la suite se lit en décalant la fenêtre", async () => {
+  const count = async (days, skip) => (await db.query("select count(*)::int as n from unrecorded_match_players($1,$2)", [days, skip])).rows[0].n;
+  expect([await count(2, 0), await count(400, 0), await count(30, 2), await count(30, 30)]).toEqual([0, 3, 3, 0]);
+});
 it("suit les Belges identifiés à l'étranger, sauf fiche verrouillée ou autre équipe nationale", async () => {
   expect((await db.query("select track_identified_belgians() as n")).rows[0].n).toBe(1);
   expect((await db.query("select name from players where tracked order by name")).rows.map(({ name }) => name)).toEqual(["B. Absent", "Nouveau Belge"]);
@@ -47,7 +51,7 @@ it("suit les Belges identifiés à l'étranger, sauf fiche verrouillée ou autre
 });
 it("contrôles réservés au serveur ; bilans lisibles par tous, écrits par le serveur seul", async () => {
   const can = async (sql) => (await db.query(`select ${sql} as ok`)).rows[0].ok;
-  expect(await can("has_function_privilege('anon','unrecorded_match_players(integer)','execute')")).toBe(false);
+  expect(await can("has_function_privilege('anon','unrecorded_match_players(integer,integer)','execute')")).toBe(false);
   expect(await can("has_function_privilege('authenticated','track_identified_belgians()','execute')")).toBe(false);
   expect(await can("has_table_privilege('anon','league_player_totals','select')")).toBe(true);
   expect(await can("has_table_privilege('authenticated','league_player_totals','insert')")).toBe(false);

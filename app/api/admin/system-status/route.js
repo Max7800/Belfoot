@@ -63,8 +63,8 @@ export async function GET(request) {
       probe("Tactiques des compositions", db.from("votw_votes").select("formation").limit(1)),
     ]);
 
-    // Joueurs alignés dont le match n'est pas compté, après les relectures automatiques.
-    const gapsResult = await db.rpc("unrecorded_match_players", { p_days: 160 }).then((result) => result, (error) => ({ data: null, error }));
+    // Dernier mois : joueurs alignés dont le match n'est pas compté, après les relectures automatiques.
+    const gapsResult = await db.rpc("unrecorded_match_players", { p_days: 30 }).then((result) => result, (error) => ({ data: null, error }));
     const tries = settingsResult.data?.data?.football_abroad_follow_state?.rereads?.tries || {};
     const applied = migrationResult.data || [];
     const appliedKeys = new Set(applied.map((row) => `${row.module}:${row.version}`));

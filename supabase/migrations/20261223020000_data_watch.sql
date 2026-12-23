@@ -41,36 +41,43 @@ grant execute on function public.track_identified_belgians() to service_role;
 -- chez le fournisseur : le maillot suffit alors à le reconnaître. Belgique : tout le monde ;
 -- ailleurs : les Belges suivis, si le fournisseur a donné les minutes de leurs équipiers.
 -- Une entrée après la 87e minute compte souvent zéro : ce n'est pas un oubli. Lecture seule.
-create or replace function public.unrecorded_match_players(p_days integer default 21)
+create or replace function public.unrecorded_match_players(p_days integer default 30,p_skip integer default 0)
 returns table(match_id uuid,kickoff timestamptz,competition text,club text,player text,shirt integer,player_external_id text,started boolean,team_minutes bigint)
 language sql stable security invoker set search_path='' set statement_timeout='8s' as $$
-  with fixtures as materialized (
+  with belgians as materialized (
+    select p.club_id,p.external_id,lower(regexp_replace(p.name,'^\S+\s+','')) as family
+    from public.players p where p.tracked is true and p.active is true and p.source='apifootball' and p.nationality ~* 'belg'
+  ), fixtures as materialized (
+    -- Seulement les équipes utiles : ligues et coupe de Belgique, clubs où joue un Belge suivi.
     select m.id,m.kickoff,c.name as competition,c.external_id in ('144','145','147') as belgian,l.club_id,l.ext
     from public.matches m join public.competitions c on c.id=m.competition_id and c.provider='apifootball'
     join public.match_lineups l on l.match_id=m.id
     where m.status='finished' and m.source='apifootball' and m.player_stats_synced_at is not null
-      and m.kickoff>now()-make_interval(days=>least(greatest(p_days,1),200)) and m.kickoff<now()
-  ), listed as (
-    select f.id,f.kickoff,f.competition,f.belgian,f.club_id,x.started,x.item->'player'->>'id' as pid,x.item->'player'->>'name' as name,
-      case when x.item->'player'->>'number' ~ '^\d{1,3}$' then (x.item->'player'->>'number')::integer end as shirt
-    from fixtures f cross join lateral (
-      select true as started,e as item from jsonb_array_elements(case when jsonb_typeof(f.ext->'startXI')='array' then f.ext->'startXI' else '[]' end) e
-      union all select false,e from jsonb_array_elements(case when jsonb_typeof(f.ext->'substitutes')='array' then f.ext->'substitutes' else '[]' end) e
+      -- Un mois au plus par lecture : 1 s mesurée le 23/12/2026, contre 11 s pour la saison.
+      and m.kickoff>now()-make_interval(days=>greatest(p_skip,0)+least(greatest(p_days,1),31)) and m.kickoff<=now()-make_interval(days=>greatest(p_skip,0))
+      and (c.external_id in ('144','145','147') or l.club_id in (select b.club_id from belgians b))
+  ), counted as materialized (
+    -- Une seule lecture des feuilles par équipe, par l'index des matchs.
+    select f.*,s.ids,s.shirts,s.minutes from fixtures f cross join lateral (
+      select coalesce(array_agg(x.player_external_id) filter(where x.minutes>0),'{}') as ids,
+        coalesce(array_agg(x.number) filter(where x.minutes>0 and x.number is not null),'{}') as shirts,coalesce(sum(x.minutes),0) as minutes
+      from public.match_player_stats x where x.match_id=f.id and x.club_id=f.club_id and x.identity_superseded_by is null) s
+  ), absent as materialized (
+    select f.id,f.kickoff,f.competition,f.belgian,f.club_id,f.minutes,x.started,x.pid,x.name,x.shirt
+    from counted f cross join lateral (
+      select e.started,e.item->'player'->>'id' as pid,e.item->'player'->>'name' as name,
+        case when e.item->'player'->>'number' ~ '^\d{1,3}$' then (e.item->'player'->>'number')::integer end as shirt
+      from (select true as started,i as item from jsonb_array_elements(case when jsonb_typeof(f.ext->'startXI')='array' then f.ext->'startXI' else '[]' end) i
+        union all select false,i from jsonb_array_elements(case when jsonb_typeof(f.ext->'substitutes')='array' then f.ext->'substitutes' else '[]' end) i) e
     ) x
-  ), absent as (
-    select l.* from listed l where l.name is not null and not exists(
-      select 1 from public.match_player_stats s where s.match_id=l.id and s.identity_superseded_by is null and s.minutes>0
-        and (s.player_external_id=l.pid or (s.club_id=l.club_id and s.number=l.shirt)))
+    where x.name is not null and not coalesce(x.pid=any(f.ids),false) and not coalesce(x.shirt=any(f.shirts),false) and (f.belgian or f.minutes>0)
   )
-  select a.id,a.kickoff,a.competition,k.name,a.name,a.shirt,a.pid,a.started,t.minutes
+  select a.id,a.kickoff,a.competition,k.name,a.name,a.shirt,a.pid,a.started,a.minutes
   from absent a left join public.clubs k on k.id=a.club_id
-  cross join lateral (select coalesce(sum(s.minutes),0) as minutes from public.match_player_stats s
-    where s.match_id=a.id and s.club_id=a.club_id and s.identity_superseded_by is null) t
-  where (a.started or exists(select 1 from public.match_events e where e.match_id=a.id and e.type='sub' and e.club_id=a.club_id and e.minute<88
+  where (a.belgian or exists(select 1 from belgians b where b.external_id=a.pid or (a.pid is null and b.club_id=a.club_id and b.family=lower(regexp_replace(a.name,'^\S+\s+','')))))
+    and (a.started or exists(select 1 from public.match_events e where e.match_id=a.id and e.type='sub' and e.club_id=a.club_id and e.minute<88
       and (e.provider_assist_id::text=a.pid or lower(regexp_replace(e.assist_name,'^\S+\s+',''))=lower(regexp_replace(a.name,'^\S+\s+','')))))
-    and (a.belgian or (t.minutes>0 and exists(select 1 from public.players p where p.tracked is true and p.active is true and p.nationality ~* 'belg'
-      and ((p.source='apifootball' and p.external_id=a.pid) or (a.pid is null and p.club_id=a.club_id and lower(regexp_replace(p.name,'^\S+\s+',''))=lower(regexp_replace(a.name,'^\S+\s+','')))))))
   order by a.kickoff desc,k.name,a.name
 $$;
-revoke all on function public.unrecorded_match_players(integer) from public,anon,authenticated;
-grant execute on function public.unrecorded_match_players(integer) to service_role;
+revoke all on function public.unrecorded_match_players(integer,integer) from public,anon,authenticated;
+grant execute on function public.unrecorded_match_players(integer,integer) to service_role;

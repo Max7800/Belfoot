@@ -7,13 +7,16 @@ import { syncLineups } from "./syncLineups";
 import { seasonLabel } from "./season";
 import { isLeaseLost } from "@/lib/runLease";
 
-export const REREAD_DAYS = 160;
+export const REREAD_DAYS = 30;
+// Rattrapage de la saison, une seule fois : cinq mois en arrière, un mois par contrôle.
+export const REREAD_PAST_MONTHS = 5;
 export const REREAD_TRIES = 2;
 const HOUR = 3600000;
 const LIST_EVERY_MS = 12 * HOUR;
 // Laisser au fournisseur le temps de finir sa feuille, puis de la corriger.
 const FIRST_WAIT_MS = 24 * HOUR;
 const NEXT_WAIT_MS = 72 * HOUR;
+const FORGET_MS = 45 * 24 * HOUR;
 
 // Matchs à relire maintenant, le plus récent d'abord.
 export function rereadQueue(rows, tries = {}, now = Date.now()) {
@@ -28,22 +31,21 @@ export function rereadQueue(rows, tries = {}, now = Date.now()) {
 
 // Renvoie le nouvel état et une note éventuelle. Deux appels API au plus.
 export async function rereadIncompleteSheet(db, state = {}, ctx = {}, now = new Date()) {
-  let { queue = [], tries = {}, listedAt = null, open = 0 } = state;
+  let { queue = [], tries = {}, listedAt = null, past = 0 } = state;
   if (!queue.length) {
     if (now.getTime() - (Date.parse(listedAt || "") || 0) < LIST_EVERY_MS) return { state };
-    const { data, error } = await db.rpc("unrecorded_match_players", { p_days: REREAD_DAYS });
-    if (error) throw error;
-    const missing = data || [];
-    const current = new Set(missing.map((row) => row.match_id));
-    // Un match complété sort de la mémoire.
-    tries = Object.fromEntries(Object.entries(tries).filter(([id]) => current.has(id)));
-    queue = rereadQueue(missing, tries, now.getTime());
+    const skip = past < REREAD_PAST_MONTHS ? (past + 1) * REREAD_DAYS : 0;
+    const lists = await Promise.all([0, ...(skip ? [skip] : [])].map((days) => db.rpc("unrecorded_match_players", { p_days: REREAD_DAYS, p_skip: days })));
+    const failed = lists.find(({ error }) => error);
+    if (failed) throw failed.error;
+    tries = Object.fromEntries(Object.entries(tries).filter(([, known]) => now.getTime() - Date.parse(known.at) < FORGET_MS));
+    queue = rereadQueue(lists.flatMap(({ data }) => data || []), tries, now.getTime());
     listedAt = now.toISOString();
-    open = missing.length;
+    past = Math.min(REREAD_PAST_MONTHS, past + 1);
   }
   const [matchId, ...rest] = queue;
-  if (!matchId) return { state: { queue: [], tries, listedAt, open } };
-  const next = { queue: rest, tries: { ...tries, [matchId]: { count: (tries[matchId]?.count || 0) + 1, at: now.toISOString() } }, listedAt, open };
+  if (!matchId) return { state: { queue: [], tries, listedAt, past } };
+  const next = { queue: rest, tries: { ...tries, [matchId]: { count: (tries[matchId]?.count || 0) + 1, at: now.toISOString() } }, listedAt, past };
   const { data: match, error } = await db.from("matches").select("id,competition_id,season_id,status").eq("id", matchId).maybeSingle();
   if (error) throw error;
   if (match?.status !== "finished") return { state: next };
