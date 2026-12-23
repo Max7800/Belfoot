@@ -438,6 +438,19 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     }
   }
 
+  // Un joueur, deux fiches : reconnues par le maillot sur les matchs récents. Aucun appel API.
+  if (nowMs - (Date.parse(state.duplicatesAt || "") || 0) >= DAY && Date.now() < deadline) {
+    try {
+      const { data, error } = await db.rpc("mark_duplicate_players", { p_days: 3 });
+      if (error) throw error;
+      state.duplicatesAt = now.toISOString();
+      if (data > 0) notes.push(`${data} fiche(s) en double réunie(s)`);
+    } catch (error) {
+      if (isLeaseLost(error)) throw error;
+      notes.push("doublons non vérifiés");
+    }
+  }
+
   // 4. Nouveaux Belges du balayage complétés tout seuls (30/10/2026) : parcours en
   // club, puis saisons passées, un joueur par passage et seulement avec les appels
   // restants du passage (le programme et les feuilles de match passent d'abord).

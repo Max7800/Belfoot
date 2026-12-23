@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { publicServerClient } from "@/lib/publicServerClient";
 import { loadPlayerIdentity, loadPlayerMetadata } from "@/lib/pageMetadataLoaders";
 import { positionLabel } from "@/lib/positions";
@@ -27,6 +27,8 @@ export default async function Layout({ children, params }) {
   const { id } = await params;
   const player = await loadPlayerIdentity(publicServerClient(), id);
   if (player === null) notFound();
+  // Deux identifiants chez le fournisseur : une seule fiche, la bonne.
+  if (player?.duplicate_of) redirect(`/players/${player.duplicate_of}`);
   return <div className="mx-auto max-w-5xl">
     {player && <>
       <Breadcrumbs trail={[{ name: "Tous les joueurs", href: "/joueurs" }, { name: player.name, href: `/players/${player.id}` }]} />

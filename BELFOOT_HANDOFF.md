@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Championnats de jeunes et de réserves (K. Furo) | Claude, 23/12 | `claude/championnats-jeunes` | `modules/football/scanBelgians.js`, `lib/youthSeason.js`, `lib/belgianProspects.js`, `components/football/{YouthSeason,ProspectsExplorer}.js` | PR ouverte. À fusionner hors d'un tour de relevé en cours (l'ordre des championnats change). #360 en ligne |
+| Doublons de joueurs : une seule fiche visible | Claude, 23/12 | `claude/doublons` | migration `20261223050000_player_duplicates.sql` à appliquer AVANT la fusion, puis rattrapage `mark_duplicate_players(10, n)` ; `modules/football/belgiansAbroadFollow.js`, lectures publiques de `players` | PR ouverte. #361 en ligne : championnats de jeunes lus à partir du 23/12 à 20 h 20 |
 | Prénoms complets (titres, annuaire, recherche) | Claude, 23/12 | `claude/prenoms-complets` (part de `claude/ce-que-google-lit`) | migration `20261223040000_player_first_names.sql` à appliquer AVANT la fusion, `lib/officialNames.js`, `lib/playerIdentity.js`, `lib/publicDirectory.js`, `modules/football/search.js`, `lib/belgianProspects.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
