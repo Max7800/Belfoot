@@ -100,6 +100,21 @@ async function apiFull(path, ctx = {}) {
 }
 const api = async (path, ctx) => (await apiFull(path, ctx)).response || [];
 
+const mapTransfers = (rows) => {
+  return rows.flatMap((row) => (row.transfers || []).map((transfer) => ({
+    player_external_id: String(row.player?.id || ""),
+    player_name: row.player?.name || "Joueur inconnu",
+    updated_at: row.update || null,
+    transfer_date: transfer.date || null,
+    transfer_type: transfer.type || null,
+    from_club_external_id: transfer.teams?.out?.id ? String(transfer.teams.out.id) : null,
+    from_club_name: transfer.teams?.out?.name || null,
+    to_club_external_id: transfer.teams?.in?.id ? String(transfer.teams.in.id) : null,
+    to_club_name: transfer.teams?.in?.name || null,
+    ext: transfer,
+  }))).filter((transfer) => transfer.player_external_id && transfer.transfer_date);
+};
+
 const provider = {
   key: "apifootball",
   async searchNationalTeams(search = "Belgium", ctx = {}) {
@@ -152,7 +167,7 @@ const provider = {
     if (!x?.team?.id) return null;
     return {
       external_id: String(x.team.id), name: x.team.name, logo_url: x.team.logo || null, city: x.venue?.city || null,
-      national: x.team.national === true,
+      national: x.team.national === true, country: x.team.country || null,
       founded_year: x.team.founded ?? null,
       stadium_name: x.venue?.name || null,
       stadium_capacity: x.venue?.capacity ?? null,
@@ -271,19 +286,10 @@ const provider = {
     return rows.filter((row) => row.team?.id && row.team?.name).map((row) => ({ external_id: String(row.team.id), name: row.team.name, logo_url: row.team.logo || null }));
   },
   async fetchTeamTransfers(club, ctx = {}) {
-    const rows = await api(`/transfers?team=${club.external_id}`, ctx);
-    return rows.flatMap((row) => (row.transfers || []).map((transfer) => ({
-      player_external_id: String(row.player?.id || ""),
-      player_name: row.player?.name || "Joueur inconnu",
-      updated_at: row.update || null,
-      transfer_date: transfer.date || null,
-      transfer_type: transfer.type || null,
-      from_club_external_id: transfer.teams?.out?.id ? String(transfer.teams.out.id) : null,
-      from_club_name: transfer.teams?.out?.name || null,
-      to_club_external_id: transfer.teams?.in?.id ? String(transfer.teams.in.id) : null,
-      to_club_name: transfer.teams?.in?.name || null,
-      ext: transfer,
-    }))).filter((transfer) => transfer.player_external_id && transfer.transfer_date);
+    return mapTransfers(await api(`/transfers?team=${club.external_id}`, ctx));
+  },
+  async fetchPlayerTransfers(player, ctx = {}) {
+    return mapTransfers(await api(`/transfers?player=${player.external_id}`, ctx));
   },
   // Club principal d'un international pour une saison. L'appel est séparé de
   // la synchronisation de sélection car il coûte une requête par joueur.

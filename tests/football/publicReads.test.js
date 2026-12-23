@@ -43,6 +43,23 @@ describe("readAll : lecture complète malgré le plafond silencieux", () => {
     expect((await readAll(() => always, { retryDelayMs: 1 })).error.code).toBe("57014");
     expect(stuck).toBe(3); // 1 essai + 2 nouveaux essais, puis l'erreur remonte
   });
+  it("readChunks : un paquet trop lent est coupé en deux, sans perdre ni répéter un identifiant", async () => {
+    const sizes = [];
+    const query = (limit) => (ids) => ({ order() { return this; }, range: async () => { sizes.push(ids.length); return ids.length > limit ? { data: null, error: { code: "57014" } } : { data: ids.map((id) => ({ id })), error: null }; } });
+    const ids = Array.from({ length: 60 }, (_, index) => index);
+    const { data } = await readChunks([ids], query(15), { concurrency: 1, retryDelayMs: 0 });
+    expect(data.map((row) => row.id)).toEqual(ids);
+    expect(sizes).toEqual([60, 30, 15, 15, 30, 15, 15]);
+    // Base indisponible : arrêt après trois essais du plus petit paquet.
+    sizes.length = 0;
+    expect((await readChunks([ids], query(0), { concurrency: 1, retryDelayMs: 0 })).error.code).toBe("57014");
+    expect(sizes).toEqual([60, 30, 15, 15, 15]);
+    // Appelant pressé : ni relance ni découpe.
+    sizes.length = 0;
+    expect((await readChunks([ids], query(0), { retries: 0 })).error.code).toBe("57014");
+    expect(sizes).toEqual([60]);
+  });
+
   it("readChunks : au plus 3 paquets en vol, toutes les lignes, erreur remontée", async () => {
     let inFlight = 0; let peak = 0;
     const query = (ids) => { const q = { order: () => q, range: async () => { inFlight++; peak = Math.max(peak, inFlight); await new Promise((r) => setTimeout(r, 5)); inFlight--; return { data: ids.map((id) => ({ id })), error: null }; } }; return q; };

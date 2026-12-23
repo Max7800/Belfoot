@@ -20,6 +20,7 @@ import { syncLineups } from "./syncLineups";
 import { syncEvents } from "./syncEvents";
 import { rereadIncompleteSheet } from "./rereadSheets";
 import { VERIFY_PER_RUN, verifyPlayerClubs } from "./verifyPlayerClubs";
+import { fillClubCountry, transferPeriod, watchTransfers } from "./transferWatch";
 import { SCAN_LEAGUES, scanBelgians, scanSeason } from "./scanBelgians";
 import { syncPlayerCareers } from "./syncPlayerCareers";
 import { syncBelgianSeasonStats } from "./belgianSeasonStats";
@@ -377,6 +378,13 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     }
   }
 
+  // Mercato : avant le balayage, qui ne voit un joueur parti qu'à son premier match ailleurs.
+  if (transferPeriod(now) && callsLeft() >= 2 && Date.now() < deadline - DETAIL_BACKLOG_MARGIN_MS) {
+    const result = await watchTransfers(db, state.transfers, { ...ctx, providerTimeoutMs: 8000, providerAttempts: 1 }, { now, provider, callsLeft, timeLeft: () => Date.now() < deadline - DETAIL_BACKLOG_MARGIN_MS });
+    state.transfers = result.state;
+    if (result.note) notes.push(result.note);
+  }
+
   // 3. Balayage continu.
   const scan = scanStep(state.scan, now);
   state.scan = scan.next;
@@ -422,6 +430,18 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     } catch (error) {
       if (isLeaseLost(error)) throw error;
       notes.push("clubs non vérifiés");
+    }
+  }
+
+  // Club d'un Belge sans pays : ni en Belgique ni à l'étranger, il n'apparaît nulle part.
+  if (provider?.fetchClubById && callsLeft() >= 1 && nowMs - (Date.parse(state.clubCountriesAt || "") || 0) >= DAY && Date.now() < deadline - DETAIL_BACKLOG_MARGIN_MS) {
+    try {
+      const note = await fillClubCountry(db, provider, { ...ctx, providerTimeoutMs: 8000, providerAttempts: 1 }, now);
+      if (note) notes.push(note);
+      else state.clubCountriesAt = now.toISOString();
+    } catch (error) {
+      if (isLeaseLost(error)) throw error;
+      notes.push("pays des clubs non vérifiés");
     }
   }
 
