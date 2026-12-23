@@ -19,6 +19,16 @@ export function Portrait({ player, className = "" }) {
   return <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-surface font-black text-content/70 ring-1 ring-line/10 ${className}`}><span aria-hidden="true">{initials}</span>{url && failed !== url && <img ref={check} src={url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" onError={() => setFailed(url)} />}</span>;
 }
 
+// Qui suivre dans un match : jusqu'à trois photos, puis les noms en doré. Même pied de tuile
+// à l'accueil, chez les Belges à l'étranger et chez les espoirs.
+export function MatchPlayers({ players }) {
+  return <span className="flex min-w-0 items-center gap-3 border-t border-line/10 pt-3">
+    <span className="flex shrink-0 -space-x-2.5">{players.slice(0, 3).map((player) => <Portrait key={player.id} player={player} className="h-9 w-9 rounded-full text-[10px] ring-2 ring-surface" />)}</span>
+    <span className="min-w-0"><b className="block truncate text-xs text-amber-300 [[data-theme=light]_&]:text-amber-800">{players.slice(0, 2).map((player) => shortName(player.name)).join(", ")}{players.length > 2 ? ` et ${players.length - 2} de plus` : ""}</b>
+      <span className="mt-0.5 block truncate text-[11px] text-muted">Présence à confirmer</span></span>
+  </span>;
+}
+
 export function Logo({ url, className = "h-4 w-4" }) {
   const [failed, setFailed] = useState(false);
   const check = (image) => { if (image?.complete && !image.naturalWidth) setFailed(true); };

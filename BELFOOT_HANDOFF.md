@@ -6,6 +6,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 | --- | --- | --- | --- | --- |
 | Relevé des Belges : 15 championnats de plus | Claude, 23/12 | `claude/plus-de-championnats` | `modules/football/scanBelgians.js` | PR ouverte. Tour de 14 jours : environ 11 jours → 14 jours, ~27 appels API de plus par jour |
 | Prénoms complets (titres, annuaire, recherche) | Claude, 23/12 | `claude/prenoms-complets` (part de `claude/ce-que-google-lit`) | migration `20261223040000_player_first_names.sql` à appliquer AVANT la fusion, `lib/officialNames.js`, `lib/playerIdentity.js`, `lib/publicDirectory.js`, `modules/football/search.js`, `lib/belgianProspects.js` | PR ouverte, attend l'accord de Max |
+| Belges visibles : annuaire complet, tuiles « à suivre » avec photos, thème clair | Claude, 23/12 | `claude/belges-visibles` | `lib/publicDirectory.js`, `components/football/BelgianTiles.js`, `components/HomeTiles.js`, `components/football/ProspectsExplorer.js`, `app/belges-a-l-etranger/page.js` | PR ouverte. #354 à #357 en ligne le 23/12, migrations appliquées |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)

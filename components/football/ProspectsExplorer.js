@@ -7,7 +7,7 @@ import { followSharedJson } from "@/lib/sharedPublicJson";
 import { positionGroup, positionLabel } from "@/lib/positions";
 import { ROLE_LABELS } from "@/lib/pitchRole";
 import ElevenPitch, { ELEVEN_MODES } from "./ElevenPitch";
-import { Cell, Choices, Heading, Logo, Portrait, focus, shortName, tile } from "./BelgianTiles";
+import { Cell, Choices, Heading, Logo, MatchPlayers, Portrait, focus, shortName, tile } from "./BelgianTiles";
 import { searchText } from "@/lib/abroadExperience";
 import { PROSPECT_VIEWS, elevenRows, highlights, inScope, inView, involvement } from "@/lib/prospectViews";
 
@@ -138,7 +138,7 @@ function NextMatches({ data, rows, scope }) {
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{rows.slice(0, 4).map(({ match, players }, index) => <Link key={match.id} href={`/matchs/${match.id}`} prefetch={false} className={`min-w-0 p-4 ${index > 2 ? "hidden sm:block" : ""} ${tile} ${focus}`}>
       <span className="flex justify-between text-xs text-muted"><span>{matchDay(match.kickoff)}</span><b className="text-content">{new Date(match.kickoff).toLocaleTimeString("fr-BE", { timeZone: "Europe/Brussels", hour: "2-digit", minute: "2-digit" })}</b></span>
       <span className="my-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">{side(match.home_club_id)}<span className="text-xs text-muted">vs</span>{side(match.away_club_id)}</span>
-      <span className="block truncate border-t border-line/10 pt-3 text-xs"><b>{playerNames(players)}</b></span>
+      <MatchPlayers players={players.map((item) => item.player)} />
     </Link>)}</div>
   </section>;
 }
@@ -243,7 +243,7 @@ export default function ProspectsExplorer({ initial = null, children = null }) {
         </div>
         <aside aria-label="Prochains matchs" className="relative hidden flex-col justify-center gap-2 border-l border-line/10 bg-gradient-to-br from-line/[0.04] via-transparent to-accent/[0.07] px-7 lg:flex">
           <p className="mb-1 flex items-center gap-2 text-sm font-black text-amber-500"><CalendarDays className="h-4 w-4" aria-hidden="true" />À suivre prochainement</p>
-          {upcoming.slice(0, 3).map(({ match, players }) => <Link key={match.id} href={`/matchs/${match.id}`} prefetch={false} className={`block rounded-xl border border-line/10 bg-bg/50 px-3 py-2.5 transition hover:border-accent/40 ${focus}`}><span className="block text-xs text-muted">{matchDay(match.kickoff)}</span><b className="mt-0.5 block truncate text-sm">{data.clubs[match.home_club_id]?.name || "Club"} – {data.clubs[match.away_club_id]?.name || "Club"}</b><span className="mt-0.5 block truncate text-xs text-muted">{playerNames(players)}</span></Link>)}
+          {upcoming.slice(0, 3).map(({ match, players }) => <Link key={match.id} href={`/matchs/${match.id}`} prefetch={false} className={`block rounded-xl border border-line/10 bg-bg/50 px-3 py-2.5 transition hover:border-accent/40 ${focus}`}><span className="block text-xs text-muted">{matchDay(match.kickoff)}</span><b className="mt-0.5 block truncate text-sm">{data.clubs[match.home_club_id]?.name || "Club"} – {data.clubs[match.away_club_id]?.name || "Club"}</b><span className="mt-0.5 block truncate text-xs font-bold text-amber-300 [[data-theme=light]_&]:text-amber-800">{playerNames(players)}</span></Link>)}
         </aside>
       </div>
     </header>
