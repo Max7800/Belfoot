@@ -8,7 +8,7 @@
 // championnat (instantané) et ses chiffres de saison (players.ext.league_stats).
 // Lots de pages bornés par exécution, reprise par checkpoint (pipeline global).
 import { getProvider } from "./providers";
-import { loadByExternalIds, upsertExternal } from "./sync";
+import { ensureExternalReferences, loadByExternalIds, upsertExternal } from "./sync";
 import { birthExtPatch, hasBelgianNationality, providerIdentityPatch } from "@/lib/playerIdentity";
 import { playerSnapshotPatch } from "@/lib/playerSnapshot";
 
@@ -57,6 +57,18 @@ export const SCAN_LEAGUES = [
   { id: "255", name: "USL Championship", country: "USA", calendar: true },
 ];
 export const SCAN_PAGES_PER_RUN = 8;
+
+// Championnats de jeunes et de réserves (23/12/2026 : K. Furo joue chez les U21 de Brentford,
+// invisible chez nous). Leurs chiffres restent à part, dans players.ext.youth_stats : ils ne
+// déplacent jamais un joueur et ne s'ajoutent jamais à sa saison en équipe première.
+export const YOUTH_LEAGUES = [
+  { id: "702", name: "Premier League 2", country: "England", youth: true }, { id: "703", name: "Professional Development League", country: "England", youth: true },
+  { id: "705", name: "Primavera", country: "Italy", youth: true }, { id: "488", name: "Bundesliga U19", country: "Germany", youth: true },
+  { id: "675", name: "Championnat U21", country: "Netherlands", youth: true }, { id: "1152", name: "Championnat U19", country: "Netherlands", youth: true },
+  { id: "701", name: "Liga Revelação U23", country: "Portugal", youth: true }, { id: "14", name: "Youth League", country: "World", youth: true },
+];
+// Les jeunes d'abord : leurs chiffres n'existent nulle part ailleurs chez nous.
+export const SCAN_TARGETS = [...YOUTH_LEAGUES, ...SCAN_LEAGUES];
 
 const sameCountry = (a, b) => String(a || "").toLowerCase().replace(/[^a-z]/g, "") === String(b || "").toLowerCase().replace(/[^a-z]/g, "");
 
@@ -156,6 +168,44 @@ async function savePlayers(db, providerKey, league, season, found, now) {
   return { saved, created };
 }
 
+// Chiffres d'un championnat de jeunes : une entrée par championnat, saison en cours seulement.
+export function youthStatsPatch(ext, league, seasonLabel, player, now) {
+  const previous = ext?.youth_stats?.season === seasonLabel ? ext.youth_stats.leagues : {};
+  return { ...(ext || {}), youth_stats: { season: seasonLabel, leagues: { ...previous, [league.id]: { league: league.name, team: player.team?.name || null, scanned_at: now.toISOString(), ...player.stats } } } };
+}
+
+async function saveYouthPlayers(db, providerKey, league, season, found, now) {
+  const played = found.filter((player) => player.team && Number(player.stats?.appearances) > 0);
+  if (!played.length) return { saved: 0, created: 0 };
+  const existing = await loadByExternalIds(db, "players", providerKey, played.map((player) => player.external_id), "id,external_id,locked,club_id,nationality,first_name,ext");
+  // Un club de jeunes n'est créé que pour un joueur sans aucun club chez nous. La Youth
+  // League ne donne pas le pays : personne n'y est créé, seuls les joueurs connus sont complétés.
+  const homeless = league.country === "World" ? [] : played.filter((player) => !existing.get(player.external_id)?.club_id && !existing.get(player.external_id)?.locked);
+  await ensureExternalReferences(db, "clubs", providerKey, homeless.map(({ team }) => ({ external_id: team.external_id, name: team.name, logo_url: team.logo_url, team_type: "youth", ext: { country: league.country } })));
+  const clubs = await loadByExternalIds(db, "clubs", providerKey, homeless.map(({ team }) => team.external_id), "id,external_id");
+  const seasonLabel = `${season}-${season + 1}`;
+  let saved = 0; let created = 0;
+  for (const player of played) {
+    const current = existing.get(player.external_id) || null;
+    if (current?.locked) continue;
+    const clubId = current?.club_id || clubs.get(player.team.external_id)?.id || null;
+    if (!clubId && !current) continue;
+    const birth = birthExtPatch(current, player).ext?.birth || current?.ext?.birth;
+    const patch = {
+      ...providerIdentityPatch(current, { nationality: player.nationality, birth_date: player.birth_date, name: player.name, first_names: player.first_names, photo_url: player.photo_url }),
+      ...(current?.club_id || !clubId ? {} : { club_id: clubId }),
+      ext: youthStatsPatch({ ...(current?.ext || {}), ...(birth ? { birth } : {}) }, league, seasonLabel, player, now),
+    };
+    const { error } = current
+      ? await db.from("players").update(patch).eq("id", current.id).eq("locked", false)
+      : await db.from("players").insert({ source: providerKey, external_id: player.external_id, ...(player.position ? { position: player.position } : {}), ...(player.age != null ? { age: player.age } : {}), ...patch, tracked: false, active: true, synced_at: now.toISOString() });
+    if (error) throw error;
+    if (!current) created++;
+    saved++;
+  }
+  return { saved, created };
+}
+
 // Trois matchs pleins : assez pour garder un joueur, le classement en demande davantage.
 const TOTALS_MIN_MINUTES = 270;
 
@@ -174,7 +224,7 @@ async function saveLeagueTotals(db, league, season, players, now) {
 export async function scanBelgians(db, ctx = {}) {
   const provider = getProvider("apifootball");
   if (!provider?.fetchLeaguePlayersPage) return { detail: "Balayage non supporté par le fournisseur.", complete: true };
-  const leagues = ctx.leagues || SCAN_LEAGUES;
+  const leagues = ctx.leagues || SCAN_TARGETS;
   const now = ctx.now || new Date();
   let leagueIndex = Math.max(0, Number(ctx.resumeState?.leagueIndex) || 0);
   let page = Math.max(1, Number(ctx.resumeState?.page) || 1);
@@ -194,10 +244,10 @@ export async function scanBelgians(db, ctx = {}) {
     } else {
       const known = await knownBelgianIds(db, "apifootball", players);
       const belgians = players.filter((player) => hasBelgianLink(player) || known.has(player.external_id));
-      const league = { ...target, name: players.find((player) => player.league?.name)?.league.name || target.name, logo: players.find((player) => player.league?.logo)?.league.logo || null };
-      const result = await savePlayers(db, "apifootball", league, season, belgians, now);
+      const league = target.youth ? target : { ...target, name: players.find((player) => player.league?.name)?.league.name || target.name, logo: players.find((player) => player.league?.logo)?.league.logo || null };
+      const result = await (target.youth ? saveYouthPlayers : savePlayers)(db, "apifootball", league, season, belgians, now);
       found += result.saved; created += result.created;
-      if (!await saveLeagueTotals(db, target, season, players, now)) notes.push(`bilans de ${target.name} non gardés (page ${page})`);
+      if (!target.youth && !await saveLeagueTotals(db, target, season, players, now)) notes.push(`bilans de ${target.name} non gardés (page ${page})`);
       if (page >= pages || !players.length) { leagueIndex++; page = 1; } else page++;
     }
     await ctx.saveCheckpoint?.({ leagueIndex, page });

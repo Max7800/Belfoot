@@ -190,7 +190,7 @@ describe("résultat partagé de la page Espoirs", () => {
       generatedAt: now.toISOString(),
       prospects: [{
         player: { id: "a", name: "a", photo_url: "a.png", position: "Defender" }, age: 17, maxAge: null, abroad: true, otherCountry: null, otherYouth: null, form: { appearances: 1, minutes: 30, goals: 0, assists: 1 }, place: null, club: { id: "away", name: "Club étranger", logo_url: null }, clubNeedsConfirmation: false, competition: "Ligue 1",
-        totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, benched: 0, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
+        totals: { appearances: 3, minutes: 90, goals: 1, assists: 0 }, benched: 0, youth: null, otherTeam: { name: "Réserve", minutes: 40 }, lastMatch: { kickoff: "2026-12-05T19:00:00Z", minutes: 30 }, selection: { level: "u18", current: true, worldCup: true },
       }],
       teams: [{ id: "t", level: "u18" }],
       latest: [],

@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Rang expliqué sur la fiche joueur, liens d'article nettoyés | Claude, 23/12 | `claude/rang-explique` | `components/football/PlayerOverview.js`, `lib/sanitizeRichHtml.js` | PR ouverte. #358 et #359 en ligne le 23/12 ; « Le 11 » retiré des menus, page gardée ; cinq noms corrigés en base |
+| Championnats de jeunes et de réserves (K. Furo) | Claude, 23/12 | `claude/championnats-jeunes` | `modules/football/scanBelgians.js`, `lib/youthSeason.js`, `lib/belgianProspects.js`, `components/football/{YouthSeason,ProspectsExplorer}.js` | PR ouverte. À fusionner hors d'un tour de relevé en cours (l'ordre des championnats change). #360 en ligne |
 | Prénoms complets (titres, annuaire, recherche) | Claude, 23/12 | `claude/prenoms-complets` (part de `claude/ce-que-google-lit`) | migration `20261223040000_player_first_names.sql` à appliquer AVANT la fusion, `lib/officialNames.js`, `lib/playerIdentity.js`, `lib/publicDirectory.js`, `modules/football/search.js`, `lib/belgianProspects.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 

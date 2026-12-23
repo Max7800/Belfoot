@@ -31,6 +31,7 @@ import { Heading, Logo, Portrait } from "@/components/football/BelgianTiles";
 import { ROLE_LABELS } from "@/lib/pitchRole";
 import { fullPlayerName, withFirstName } from "@/lib/officialNames";
 import PlayerStatsWidget from "@/components/football/PlayerStatsWidget";
+import YouthSeason from "@/components/football/YouthSeason";
 import { withLeagueStats } from "@/lib/playerSeasonWidget";
 import { frenchNationName } from "@/lib/frenchNations";
 
@@ -475,6 +476,7 @@ export default function PlayerPage() {
 
       {profileSection === "stats" && <div className="mt-8 space-y-8">
         <PlayerStatsWidget key={p.id} title={`Saison ${view.seasonLabel || "en cours"}`} updatedAt={p.synced_at ? new Date(p.synced_at).toLocaleDateString("fr-BE", { day: "numeric", month: "long" }) : null} player={p} stats={view.clubStats} performances={view.latestPerformances} matches={state.matches} competitions={state.competitions} competitionLinks={competitionLinks} goalkeeper={goalkeeper} />
+        <YouthSeason stats={p.ext?.youth_stats} />
         {state.stats.length > 0 && <section aria-labelledby="saisons"><Heading id="saisons" icon={CalendarDays} color="text-sky-400" title="Saison par saison" text="Touchez une saison pour voir ses compétitions. La barre montre son temps de jeu." /><SeasonStats stats={state.stats} competitions={state.competitions} clubs={state.clubs} competitionLinks={competitionLinks} /></section>}
       </div>}
 

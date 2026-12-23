@@ -94,8 +94,10 @@ function PlayerCard({ item }) {
     {tag && <span className={`mt-2 max-w-full self-start truncate rounded-full px-2 py-0.5 text-[11px] font-bold ${tag.tone}`}>{tag.text}</span>}
     <span className="mt-auto block pt-3">{minutes > 0
       ? <span className="grid grid-cols-[2fr_3fr] gap-x-2 gap-y-0.5 border-t border-line/10 pt-2.5"><Figure value={appearances ?? "–"} label={appearances > 1 ? "matchs" : "match"} /><Figure value={minutes.toLocaleString("fr-BE")} label="min" />{!keeper && <><Figure value={goals} label={goals > 1 ? "buts" : "but"} /><Figure value={assists} label={assists > 1 ? "passes" : "passe"} /></>}</span>
+      : item.youth ? <span className="grid grid-cols-[2fr_3fr] gap-x-2 gap-y-0.5 border-t border-line/10 pt-2.5"><Figure value={item.youth.appearances} label={item.youth.appearances > 1 ? "matchs" : "match"} /><Figure value={item.youth.minutes.toLocaleString("fr-BE")} label="min" />{!keeper && <><Figure value={item.youth.goals} label={item.youth.goals > 1 ? "buts" : "but"} /><Figure value={item.youth.assists} label={item.youth.assists > 1 ? "passes" : "passe"} /></>}</span>
       : <span className="block border-t border-line/10 pt-2.5 text-xs leading-5 text-muted">{item.benched ? `Dans le groupe ${item.benched} fois récemment, sans entrer en jeu` : "Pas de minute dans les matchs que nous suivons"}</span>}</span>
     {item.otherTeam && <span className="mt-1.5 block text-[11px] leading-4 text-muted">{item.otherTeam.minutes >= minutes ? "Toutes" : item.otherTeam.minutes.toLocaleString("fr-BE")} avec {item.otherTeam.name}</span>}
+    {item.youth && <span className="mt-1.5 block text-[11px] leading-4 text-muted">{minutes > 0 ? `Aussi ${item.youth.minutes.toLocaleString("fr-BE")} min en ${item.youth.league}` : `En ${item.youth.league}, avec ${item.youth.team || "les jeunes"}`}</span>}
   </Link>;
 }
 
