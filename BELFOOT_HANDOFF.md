@@ -4,14 +4,19 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| SEO de lancement : fils d'Ariane, « en bref », llms.txt | Claude, 23/12 | `claude/seo-lancement` | `lib/playerBrief.js`, `lib/competitionBrief.js`, `lib/clubLinks.js`, `components/InBrief.js`, `components/OnlyAt.js`, layouts des rubriques | PR ouverte, attend l'accord de Max |
-| Mercato suivi automatiquement | Claude, 23/12 | `claude/mercato-automatique` | migration `20261223080000_transfer_watch.sql` à appliquer AVANT la fusion, `modules/football/transferWatch.js`, `belgiansAbroadFollow.js`, `apifootball.js` | PR ouverte, attend l'accord de Max |
+| Santé des données dans l'admin, compositions redemandées | Claude, 23/12 | `claude/sante-donnees` | migration `20261223090000_data_health.sql` à appliquer AVANT la fusion, `lib/dataHealth.js`, `SystemStatusPanel.js`, `rereadSheets.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
+## Santé des données (23 décembre)
+
+- `data_health()` (0,6 s, lue à l'ouverture de « Fiabilité des sources ») : matchs bloqués, sans résultat, sans statistiques, sans composition, Belges dans deux équipes premières, fiches en double, clubs sans pays, Belges sans club. Un nouveau contrôle s'ajoute dans la fonction et dans `lib/dataHealth.js`.
+- Compositions : demandées deux heures après le coup d'envoi, notées « lues » même vides, jamais redemandées. 55 matchs dans ce cas, dont les huitièmes de Croky Cup. `matches_without_lineups` les ajoute à la relecture existante (deux essais, trois jours d'écart).
+- Le fournisseur ne donne aucune statistique de joueur en Croky Cup (`statistics_players: false`) : ne jamais en déduire des minutes.
+- #364, #365 et #366 en ligne, migrations appliquées ; les anciens index ont été gardés à la demande de Max.
+
 ## Mercato (23 décembre)
 - La lecture des transferts n'était que manuelle (dernière : 30 septembre). `transferWatch.js` la fait dans le suivi existant, du 20 décembre au 20 février et du 1er juillet au 19 septembre : un club belge et deux Belges de l'étranger par passage, environ 190 appels par jour, aucun cron ajouté.
 - L'effectif ne change que pour le dernier mouvement déjà effectif, sans feuille de match postérieure dans un autre club, jamais entre un club et sa réserve, jamais sur une fiche verrouillée. Un Belge sans destination connue garde son dernier club.
 - `fetchClubById` ne renvoyait pas le pays : les clubs créés par la vérification (Brentford U21, réserves de l'Union, de Louvain et de Saint-Trond) étaient sans pays. Corrigé ; les clubs déjà créés sont complétés un par passage.
-| Lectures par joueur plus légères | Claude, 23/12 | `claude/calculs-legers` | migration `20261223070000_covering_player_indexes.sql` à appliquer, `lib/readAll.js`, routes `api/public` partagées | PR ouverte, attend l'accord de Max |
 ## Calculs partagés annulés par la base (23 décembre)
 - Cause lue dans les journaux : `public_reconciled_player_season_stats`, `abroad_recent_performances` et `player_team_seasons` dépassent 3 s. Une ligne porte 0,8 à 1 Ko de réponse brute (`ext`) ; 60 joueurs ouvrent plus de 550 pages, et une page qui n'a pas servi récemment coûte 1 à 4 ms sur cette instance.
 - Réponse : index qui contiennent les colonnes lues (`*_player_read`), nettoyage automatique dès 2 % de lignes changées, et un paquet trop lent coupé en deux au lieu d'être relancé à l'identique (`readChunks`). Une colonne ajoutée à ces lectures doit l'être aussi dans l'index, sinon la lecture redevient lourde.

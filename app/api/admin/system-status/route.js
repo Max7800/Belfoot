@@ -1,4 +1,5 @@
 import { getAdmin } from "@/lib/supabaseAdmin";
+import { dataHealthReport } from "@/lib/dataHealth";
 import { syncHealth } from "@/lib/syncHealth";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +66,7 @@ export async function GET(request) {
 
     // Dernier mois : joueurs alignés dont le match n'est pas compté, après les relectures automatiques.
     const gapsResult = await db.rpc("unrecorded_match_players", { p_days: 30 }).then((result) => result, (error) => ({ data: null, error }));
+    const healthResult = await db.rpc("data_health").then((result) => result, (error) => ({ data: null, error }));
     const tries = settingsResult.data?.data?.football_abroad_follow_state?.rereads?.tries || {};
     const applied = migrationResult.data || [];
     const appliedKeys = new Set(applied.map((row) => `${row.module}:${row.version}`));
@@ -90,6 +92,8 @@ export async function GET(request) {
       migrations,
       checks,
       sync_health: settingsResult.error || jobsResult.error ? null : syncHealth(settingsResult.data?.data || {}, jobsResult.data || []),
+      data_health: healthResult.error ? null : dataHealthReport(healthResult.data || []),
+      transfers: settingsResult.data?.data?.football_abroad_follow_state?.transfers?.last || null,
       unrecorded_players: gapsResult.error ? null : (gapsResult.data || []).map((row) => ({ ...row, rereads: tries[row.match_id]?.count || 0 })),
       data: {
         competitions: competitionsResult.count ?? competitions.length,
