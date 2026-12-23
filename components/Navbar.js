@@ -10,8 +10,8 @@ import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabaseClient";
 import { createRealtimeRefresh } from "@/lib/realtimeRefresh";
 
-// Le nom Belfoot, juste au-dessus, mène déjà à l’accueil.
 const mobileSections = [
+  { href: "/", label: "Accueil" },
   { href: "/actus", label: "Actus" },
   { href: "/direct", label: "Directs" },
   { href: "/competitions", label: "Compétitions" },
@@ -62,13 +62,13 @@ export default function Navbar() {
           <button onClick={() => setMobileOpen((current) => !current)} className="rounded-lg border border-line/10 p-2 text-muted" aria-label={mobileOpen ? "Fermer le menu" : "Ouvrir le menu"}>{mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}</button>
         </div>
       </div>
-      {!isAdminPage && <nav aria-label="Rubriques Belfoot" className="mx-auto grid max-w-6xl grid-cols-4 gap-1 px-4 pb-2 text-center text-xs lg:hidden">
-        {mobileSections.map(({ href, label, accessibleLabel }) => {
-          const current = pathname === href ? "page" : pathname?.startsWith(`${href}/`) ? "location" : undefined;
+      {!isAdminPage && <nav aria-label="Rubriques Belfoot" className="mx-auto max-w-6xl px-3 pb-2 text-center text-xs lg:hidden">
+        {[mobileSections.slice(0, 5), mobileSections.slice(5)].map((row, index) => <div key={index} className="flex justify-between gap-1 [&>a]:flex-auto">{row.map(({ href, label, accessibleLabel }) => {
+          const current = pathname === href ? "page" : href !== "/" && pathname?.startsWith(`${href}/`) ? "location" : undefined;
           return <Link key={href} href={href} prefetch={false} onClick={closeMobile}
             aria-current={current} aria-label={accessibleLabel}
-            className={`rounded-lg px-0.5 py-2 font-semibold ${current ? "bg-surface text-content" : "text-muted hover:text-content"}`}>{label}</Link>;
-        })}
+            className={`rounded-lg whitespace-nowrap px-1 py-2 font-semibold ${current ? "bg-surface text-content" : "text-muted hover:text-content"}`}>{label}</Link>;
+        })}</div>)}
       </nav>}
       {mobileOpen && <nav className="border-t border-line/10 bg-bg/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="mx-auto grid max-w-6xl grid-cols-2 gap-2">
