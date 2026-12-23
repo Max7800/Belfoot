@@ -77,7 +77,7 @@ export default function PlayerStatsWidget({ player, stats = [], performances = [
       <p className="border-t border-line/10 px-4 py-3 text-xs leading-5 text-muted">
         {[cards && `Cartons : ${cards}.`, details ? `Détail connu pour ${details.matches} ${plural(details.matches, "match")}.` : "Le détail des matchs (passes, duels, tirs) n’est pas encore disponible.",
           summary.matchSheetFloor ? "Bilan rapproché des feuilles de match : un minimum connu." : summary.fromMatchSheets ? "Bilan calculé à partir des feuilles de match." : null].filter(Boolean).join(" ")}
-        {href && <> <Link href={href} className="font-bold text-content underline underline-offset-4">Voir {competitions[tab.competitionId]?.name}</Link></>}
+        {href && <> <Link prefetch={false} href={href} className="font-bold text-content underline underline-offset-4">Voir {competitions[tab.competitionId]?.name}</Link></>}
       </p>
     </div>
   </section>;

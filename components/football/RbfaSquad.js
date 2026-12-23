@@ -61,9 +61,9 @@ export default function RbfaSquad({ snapshot, positionFilter = "ALL" }) {
       const club = snapshot.clubDetails?.[player?.club_id];
       return <div key={row.sourceId} className="flex min-w-0 items-center gap-3 rounded-xl border border-line/10 bg-surface/70 p-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface2">{player?.photo_url ? <img src={player.photo_url} alt="" className="h-full w-full object-cover object-top" /> : <Users className="h-4 w-4 text-muted" />}</span>
-        <div className="min-w-0"><p className="truncate text-sm font-bold">{player ? <Link href={`/players/${player.id}`} className="hover:text-amber-300">{row.name}</Link> : row.name}</p>
+        <div className="min-w-0"><p className="truncate text-sm font-bold">{player ? <Link prefetch={false} href={`/players/${player.id}`} className="hover:text-amber-300">{row.name}</Link> : row.name}</p>
           {player?.position && <p className="truncate text-[11px] text-slate-400">{positionLabel(player.position)}</p>}
-          {club ? <p className="truncate text-xs text-muted"><Link href={`/clubs/${club.id}`} className="hover:text-amber-300">{club.name}</Link>{row.club.toLocaleLowerCase() !== club.name.toLocaleLowerCase() && <span> · RBFA : {row.club}</span>}</p> : <p className="truncate text-xs text-muted">{row.club}</p>}
+          {club ? <p className="truncate text-xs text-muted"><Link prefetch={false} href={`/clubs/${club.id}`} className="hover:text-amber-300">{club.name}</Link>{row.club.toLocaleLowerCase() !== club.name.toLocaleLowerCase() && <span> · RBFA : {row.club}</span>}</p> : <p className="truncate text-xs text-muted">{row.club}</p>}
         </div>
       </div>;
     })}</div></section>)}</div>
