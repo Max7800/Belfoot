@@ -40,17 +40,17 @@ describe("couleur des anneaux selon le niveau", () => {
 describe("fiche joueur : branchements", () => {
   const page = fs.readFileSync("app/players/[id]/page.js", "utf8");
   const widget = fs.readFileSync("components/football/PlayerStatsWidget.js", "utf8");
-  it("saisons dépliables, la plus récente ouverte", () => {
+  it("toutes les saisons d'un coup d'œil, dépliables", () => {
     expect(page).toContain("const seasons = useMemo(() => groupStatsBySeason(stats, competitions), [stats, competitions]);");
-    expect(page).toContain("const open = openYears || new Set(seasons[0] ? [seasons[0].year] : []);");
+    expect(page).toContain("aria-expanded={expanded}");
     expect(page).toContain("<SeasonStats stats={state.stats}");
   });
   it("dernières performances et saisons d'un club : 3, puis « voir plus »", () => {
     expect(page).toContain("const VISIBLE_LINES = 3;");
     expect(page).toContain("view.performanceRows.slice(0, showAllPerformances ? undefined : VISIBLE_LINES)");
   });
-  it("anneaux du widget colorés selon le niveau", () => {
-    for (const metric of ["shots", "passes", "duels", "dribbles"]) expect(widget).toContain(`ringTone={shareTone("${metric}",`);
+  it("barres du détail colorées selon le niveau", () => {
+    for (const metric of ["shots", "passes", "duels", "dribbles"]) expect(widget).toContain(`metric="${metric}"`);
   });
 });
 

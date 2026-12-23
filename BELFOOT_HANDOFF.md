@@ -4,6 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
+| Fiche joueur : onglet Statistiques en deux blocs | Claude, 23/12 | `claude/onglet-statistiques` (part de `claude/clubs-verifies`) | `app/players/[id]/page.js`, `components/football/PlayerStatsWidget.js`, `lib/nationalities.js` | PR ouverte, après #354 |
 | Clubs vérifiés : Belges sans preuve de club cette saison (K. Furo) | Claude, 23/12 | `claude/clubs-verifies` | `modules/football/{verifyPlayerClubs,belgiansAbroadFollow,apifootball}.js`, `lib/{playerCareer,belgianProspects}.js`, `app/players/[id]/page.js`, migration `20261223030000` (avant la fusion) | PR ouverte ; #346 à #353 sont en ligne |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
