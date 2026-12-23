@@ -376,8 +376,8 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
 
     form: featured || prospect ? <div className="space-y-3">
       <SwipeRow label="Joueurs du moment" width={featured && prospect ? "[&>li]:w-[86%]" : "[&>li]:w-full"} className={featured && prospect ? "lg:grid-cols-2" : ""}>
-        {featured && <li><MomentCard title="Belge du moment" item={featured} cells={momentCells({ ...featured, appearances: featured.recentCount })} note={featured.player.id === config.form_spotlight?.featured_player_id ? config.form_spotlight?.note : ""} /></li>}
-        {prospect && <li><MomentCard title="Espoir du moment" item={prospect} cells={momentCells(prospect)} /></li>}
+        {featured && <li><MomentCard days={ABROAD_FORM_DAYS} title="Belge du moment" item={featured} cells={momentCells({ ...featured, appearances: featured.recentCount })} note={featured.player.id === config.form_spotlight?.featured_player_id ? config.form_spotlight?.note : ""} /></li>}
+        {prospect && <li><MomentCard days={30} title="Espoir du moment" item={prospect} cells={momentCells(prospect)} /></li>}
       </SwipeRow>
       {secondaryFormPlayers.length > 0 && <SwipeRow label="Autres Belges en forme" width="[&>li]:w-[38%]" className="sm:grid-cols-4">{secondaryFormPlayers.map((item) => <li key={item.player.id}><FormTile item={item} /></li>)}</SwipeRow>}
       <p className="text-xs text-muted">À l’étranger : jusqu’à cinq matchs sur {ABROAD_FORM_DAYS} jours, les plus récents pèsent davantage. Espoirs : buts et passes en club sur 30 jours.</p>

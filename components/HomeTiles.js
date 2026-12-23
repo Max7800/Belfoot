@@ -16,7 +16,8 @@ export function SwipeRow({ label, width, className, children }) {
 }
 
 // « Belge du moment » et « Espoir du moment » : même carte, côte à côte.
-export function MomentCard({ title, item, cells, note }) {
+// Ses chiffres couvrent quelques semaines, pas la saison : la carte le dit.
+export function MomentCard({ title, item, cells, note, days }) {
   return <Link href={`/players/${item.player.id}`} prefetch={false} className={`flex h-full min-w-0 flex-col justify-between gap-3 rounded-2xl border border-amber-300/30 bg-gradient-to-r from-amber-300/[0.14] via-surface to-surface p-4 text-content transition hover:border-amber-300/60 ${focus}`}>
     <span className="flex items-center gap-4"><Portrait player={item.player} className="h-20 w-20 rounded-2xl text-xl" />
       <span className="min-w-0"><span className="flex items-center gap-1.5 text-xs font-black text-amber-500"><Trophy className="h-3.5 w-3.5" aria-hidden="true" />{title}</span>
@@ -24,7 +25,7 @@ export function MomentCard({ title, item, cells, note }) {
         <span className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Logo url={item.club?.logo_url} /><span className="truncate">{item.club?.name}{item.age != null ? `, ${item.age} ans` : ""}</span></span>
         {note && <span className="mt-1 line-clamp-2 text-xs leading-4 text-muted">{note}</span>}
       </span></span>
-    <span className="grid grid-cols-4 border-t border-line/10 pt-3 text-center text-[11px] text-muted">{cells.map(([value, label]) => <Cell key={label} value={value} label={label} />)}</span>
+    <span className="border-t border-line/10 pt-2.5 text-[11px] text-muted">Ces {days} derniers jours<span className="mt-2 grid grid-cols-4 text-center">{cells.map(([value, label]) => <Cell key={label} value={value} label={label} />)}</span></span>
   </Link>;
 }
 
@@ -69,7 +70,7 @@ export function HomeProspects({ eleven, latest, minutes = [] }) {
         <ol className="flex flex-1 flex-col">{minutes.map((item, index) => <li key={item.player.id} className="flex-1"><Link href={`/players/${item.player.id}`} prefetch={false} className={`py-1.5 ${row}`}>
           <span className={`w-4 text-center text-xs font-black ${index ? "text-muted" : "text-amber-500"}`}>{index + 1}</span>
           <Portrait player={item.player} className="h-9 w-9 rounded-xl text-[11px]" />
-          <span className="min-w-0 flex-1"><b className="block truncate text-sm">{item.player.name}</b><span className="block truncate text-[11px] text-muted">{item.club}</span></span>
+          <span className="min-w-0 flex-1"><b className="block truncate text-sm">{item.player.name}</b><span className="block text-[11px] leading-4 text-muted">{item.club}</span></span>
           <b className="shrink-0 text-sm tabular-nums">{item.minutes.toLocaleString("fr-BE")} min</b>
         </Link></li>)}</ol>
       </div>}

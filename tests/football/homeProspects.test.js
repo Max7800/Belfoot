@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { homeFeedSelection } from "@/lib/editorialTaxonomy";
 import { homeProspectsPayload } from "@/lib/homeProspects";
+import { minutesByTeam } from "@/lib/prospectViews";
 import { normalizeHomeConfig } from "@/lib/homeSections";
 
 vi.mock("@/lib/supabaseClient", () => ({ supabase: {} }));
@@ -35,5 +36,11 @@ describe("blocs de l'accueil", () => {
     const settings = { featuredId: "3", rubrics: [], tabs: [] };
     expect(homeFeedSelection(items, settings).map(({ id }) => id)).toEqual(["1", "2", "4", "5", "6", "7"]);
     expect(homeFeedSelection(items, settings, false).map(({ id }) => id)).toEqual(["1", "2", "3", "4", "5", "6"]);
+  });
+  it("minutes de la saison : celles du club et de sa réserve sont séparées", () => {
+    const item = { club: { name: "Club" }, totals: { minutes: 1214 }, otherTeam: { name: "Réserve", minutes: 668 } };
+    expect(minutesByTeam(item)).toBe("Club\u00a0546, Réserve\u00a0668");
+    expect(minutesByTeam({ ...item, otherTeam: { name: "Réserve", minutes: 1214 } })).toBe("Réserve");
+    expect(minutesByTeam({ ...item, otherTeam: null })).toBe("Club");
   });
 });
