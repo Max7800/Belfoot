@@ -4,7 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Fiche joueur : aperçu en tuiles, toile de style, profils proches | Claude, 23/12 | `claude/fiche-joueur` | `app/players/[id]/page.js`, `components/football/PlayerOverview.js`, `lib/playerProfile.js`, `lib/sharedLeagueProfiles.js`, `app/api/public/profil-joueur/[id]/`, migration `20261223010000` (à appliquer avant la fusion) | PR ouverte ; #346 à #350 sont en ligne |
+| Données surveillées : Belges identifiés suivis, feuilles incomplètes relues, bilans des championnats étrangers gardés | Claude, 23/12 | `claude/donnees-surveillees` | `modules/football/{rereadSheets,scanBelgians,belgiansAbroadFollow,syncLineups,apifootball}.js`, `app/api/admin/system-status/`, `components/admin/SystemStatusPanel.js`, migration `20261223020000` (avant la fusion) | PR ouverte ; #346 à #351 sont en ligne ; #352 (accueil) ouverte |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)

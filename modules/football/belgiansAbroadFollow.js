@@ -18,6 +18,7 @@ import { ensureSeason, seasonLabel } from "./season";
 import { resolveMatches } from "./syncCompetition";
 import { syncLineups } from "./syncLineups";
 import { syncEvents } from "./syncEvents";
+import { rereadIncompleteSheet } from "./rereadSheets";
 import { SCAN_LEAGUES, scanBelgians, scanSeason } from "./scanBelgians";
 import { syncPlayerCareers } from "./syncPlayerCareers";
 import { syncBelgianSeasonStats } from "./belgianSeasonStats";
@@ -363,6 +364,18 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   state.detailOldestNext = oldestNext;
   state.recoveries = recoveries;
 
+  // Joueur aligné sans minute chez nous : le match est relu, en Belgique comme ailleurs.
+  if (callsLeft() >= 5 && Date.now() < deadline - DETAIL_BACKLOG_MARGIN_MS) {
+    try {
+      const result = await rereadIncompleteSheet(db, state.rereads, { ...ctx, providerTimeoutMs: 10000 }, now);
+      state.rereads = result.state;
+      if (result.note) notes.push(result.note);
+    } catch (error) {
+      if (isLeaseLost(error)) throw error;
+      notes.push("feuilles incomplètes non vérifiées");
+    }
+  }
+
   // 3. Balayage continu.
   const scan = scanStep(state.scan, now);
   state.scan = scan.next;
@@ -382,6 +395,19 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     } catch (error) {
       if (isLeaseLost(error)) throw error;
       notes.push("bilans depuis le relevé non recalculés");
+    }
+  }
+
+  // Belges identifiés par une feuille de match ou un effectif, mais absents du balayage
+  // (aucune minute en championnat) : suivis comme les autres. Aucun appel API.
+  if (Date.now() < deadline) {
+    try {
+      const { data, error } = await db.rpc("track_identified_belgians");
+      if (error) throw error;
+      if (data > 0) notes.push(`${data} Belge(s) identifié(s) désormais suivi(s)`);
+    } catch (error) {
+      if (isLeaseLost(error)) throw error;
+      notes.push("Belges identifiés non vérifiés");
     }
   }
 

@@ -1,0 +1,64 @@
+// Feuilles de match où un joueur a joué sans que rien ne soit compté pour lui
+// (unrecorded_match_players : la composition officielle et les remplacements servent de
+// témoin). Chaque match est relu deux fois au plus, un par passage : le fournisseur complète
+// souvent ses feuilles, ou envoie enfin l'identifiant du joueur. Ce qui reste ensuite est
+// montré dans l'administration (État du système), jamais complété au hasard.
+import { syncLineups } from "./syncLineups";
+import { seasonLabel } from "./season";
+import { isLeaseLost } from "@/lib/runLease";
+
+export const REREAD_DAYS = 160;
+export const REREAD_TRIES = 2;
+const HOUR = 3600000;
+const LIST_EVERY_MS = 12 * HOUR;
+// Laisser au fournisseur le temps de finir sa feuille, puis de la corriger.
+const FIRST_WAIT_MS = 24 * HOUR;
+const NEXT_WAIT_MS = 72 * HOUR;
+
+// Matchs à relire maintenant, le plus récent d'abord.
+export function rereadQueue(rows, tries = {}, now = Date.now()) {
+  const ids = [];
+  for (const row of rows) {
+    const known = tries[row.match_id];
+    const ready = known ? known.count < REREAD_TRIES && now - Date.parse(known.at) >= NEXT_WAIT_MS : now - Date.parse(row.kickoff) >= FIRST_WAIT_MS;
+    if (ready && !ids.includes(row.match_id)) ids.push(row.match_id);
+  }
+  return ids;
+}
+
+// Renvoie le nouvel état et une note éventuelle. Deux appels API au plus.
+export async function rereadIncompleteSheet(db, state = {}, ctx = {}, now = new Date()) {
+  let { queue = [], tries = {}, listedAt = null, open = 0 } = state;
+  if (!queue.length) {
+    if (now.getTime() - (Date.parse(listedAt || "") || 0) < LIST_EVERY_MS) return { state };
+    const { data, error } = await db.rpc("unrecorded_match_players", { p_days: REREAD_DAYS });
+    if (error) throw error;
+    const missing = data || [];
+    const current = new Set(missing.map((row) => row.match_id));
+    // Un match complété sort de la mémoire.
+    tries = Object.fromEntries(Object.entries(tries).filter(([id]) => current.has(id)));
+    queue = rereadQueue(missing, tries, now.getTime());
+    listedAt = now.toISOString();
+    open = missing.length;
+  }
+  const [matchId, ...rest] = queue;
+  if (!matchId) return { state: { queue: [], tries, listedAt, open } };
+  const next = { queue: rest, tries: { ...tries, [matchId]: { count: (tries[matchId]?.count || 0) + 1, at: now.toISOString() } }, listedAt, open };
+  const { data: match, error } = await db.from("matches").select("id,competition_id,season_id,status").eq("id", matchId).maybeSingle();
+  if (error) throw error;
+  if (match?.status !== "finished") return { state: next };
+  const [{ data: competition, error: competitionError }, { data: season, error: seasonError }] = await Promise.all([
+    db.from("competitions").select("*").eq("id", match.competition_id).maybeSingle(),
+    db.from("seasons").select("label").eq("id", match.season_id).maybeSingle(),
+  ]);
+  if (competitionError || seasonError) throw competitionError || seasonError;
+  if (!competition || !season) return { state: next };
+  // Composition et feuille ensemble : la première dit qui était titulaire.
+  try {
+    await syncLineups(db, competition, { ...ctx, season: seasonLabel(season.label), onlyMatchId: matchId, reread: true, drain: true, providerAttempts: 1 });
+    return { state: next, note: "feuille incomplète relue" };
+  } catch (failure) {
+    if (isLeaseLost(failure)) throw failure;
+    return { state: next, note: `relecture en échec (${String(failure?.message || failure).slice(0, 80)})` };
+  }
+}

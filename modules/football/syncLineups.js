@@ -173,6 +173,9 @@ export async function syncLineups(db, competition, ctx = {}) {
   const covered = { lineups: canLineups, playerStats: canStats, teamStats: canTeamStats };
   const requestPlan = (match) => lineupsOnly
     ? { lineups: canLineups && !match.lineups_synced_at, playerStats: false, teamStats: false }
+    // Relecture d'un match déjà importé (rereadSheets.js) : ses marqueurs restent en place,
+    // une réponse vide ou incomplète ne retire donc rien.
+    : ctx.reread && ctx.onlyMatchId && match.status === "finished" ? { lineups: canLineups, playerStats: canStats, teamStats: false }
     : matchDetailRequests(match, covered, nowMs, { forcePlayerStats: !!ctx.onlyMatchId });
   const eligible = candidates.filter((match) => Object.values(requestPlan(match)).some(Boolean));
   const deferred = new Map(candidates.flatMap((match) => {
