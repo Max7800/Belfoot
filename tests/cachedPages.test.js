@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, it, vi } from "vitest";
 import { loadPlayerIdentity } from "@/lib/pageMetadataLoaders";
@@ -27,6 +27,10 @@ it("base muette : trois essais avant de rendre une fiche sans son nom ; fiche ab
 // jusqu'à 23 dans la même seconde. Une adresse variable n'est jamais préchargée.
 it("aucun lien vers une adresse variable ne précharge sa page", () => {
   const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? files(`${dir}/${entry.name}`) : entry.name.endsWith(".js") ? [`${dir}/${entry.name}`] : []);
+  const isComputed = (path) => {
+    const page = `app${path === "/" ? "" : path}/page.js`;
+    return !existsSync(page) || /dynamic = "force-dynamic"/.test(readFileSync(page, "utf8"));
+  };
   const offenders = [];
   for (const file of [...files("app"), ...files("components")].filter((name) => !name.includes("/admin"))) {
     const source = readFileSync(file, "utf8");
@@ -34,7 +38,12 @@ it("aucun lien vers une adresse variable ne précharge sa page", () => {
       let end = index; let depth = 0;
       while (depth || source[end] !== ">") { if (source[end] === "{") depth++; if (source[end] === "}") depth--; end++; }
       const tag = source.slice(index, end);
-      if (/href=\{/.test(tag) && !/prefetch=/.test(tag)) offenders.push(`${file} : ${tag.slice(0, 90)}`);
+      if (/prefetch=/.test(tag)) continue;
+      if (/href=\{/.test(tag)) offenders.push(`${file} : ${tag.slice(0, 90)}`);
+      // Adresse fixe, mais page calculée à chaque ouverture : les trois pages légales, liées
+      // en bas de tout le site, faisaient 18 % du calcul le 24/12/2026.
+      const fixed = tag.match(/href="(\/[^"#?]*)/)?.[1];
+      if (fixed && isComputed(fixed)) offenders.push(`${file} : ${fixed}`);
     }
   }
   expect(offenders).toEqual([]);

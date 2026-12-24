@@ -60,7 +60,7 @@ export default function NewsArticle({ entry, html, rubrics, children, preview = 
     </div>}
     {!preview && <nav aria-label="Navigation rédactionnelle" className="mt-8 flex flex-wrap items-center gap-4 border-t border-line/10 pt-5 text-sm font-bold">
       {rubric && <Link prefetch={false} href={newsArchivePath("rubrique", rubric.id)} className="inline-flex items-center rounded-lg border border-line/20 bg-surface px-3 py-2 text-sm font-semibold text-content transition hover:border-line/40 hover:bg-surface2">{isCafe ? "Tous les articles du Café Belfoot" : `Tous les articles · ${rubric.label}`}</Link>}
-      <Link href="/actus" className="text-muted hover:text-content">Toutes les actus</Link>
+      <Link prefetch={false} href="/actus" className="text-muted hover:text-content">Toutes les actus</Link>
     </nav>}
     {children}
   </article>;
