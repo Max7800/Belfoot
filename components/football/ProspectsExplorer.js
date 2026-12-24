@@ -123,11 +123,12 @@ function LatestDecisive({ data, items, scope }) {
   </section>;
 }
 
-// Prochains matchs où un joueur affiché peut jouer.
-function nextMatches(data, items) {
+// Prochains matchs où un joueur affiché peut jouer. Le calcul date de la nuit : un match
+// commencé depuis s'efface dès que l'heure du visiteur est connue.
+function nextMatches(data, items, now) {
   const byClub = new Map();
   for (const item of items) if (item.club.id) byClub.set(item.club.id, [...(byClub.get(item.club.id) || []), item]);
-  return data.matches.map((match) => ({ match, players: [...(byClub.get(match.home_club_id) || []), ...(byClub.get(match.away_club_id) || [])] })).filter(({ players }) => players.length);
+  return data.matches.filter((match) => !now || Date.parse(match.kickoff) > now).map((match) => ({ match, players: [...(byClub.get(match.home_club_id) || []), ...(byClub.get(match.away_club_id) || [])] })).filter(({ players }) => players.length);
 }
 const playerNames = (players) => players.slice(0, 3).map((item) => shortName(item.player.name)).join(", ") + (players.length > 3 ? ` et ${players.length - 3} de plus` : "");
 const matchDay = (value) => new Date(value).toLocaleDateString("fr-BE", { timeZone: "Europe/Brussels", weekday: "short", day: "numeric", month: "short" });
@@ -177,6 +178,8 @@ export default function ProspectsExplorer({ initial = null, children = null }) {
   // Championnat inconnu dans une adresse : toute la page.
   const scope = ["all", "abroad"].includes(settings.scope) || data.prospects.some((item) => item.competition === settings.scope) ? settings.scope : "all";
   const search = useRef(null);
+  const [now, setNow] = useState(null);
+  useEffect(() => { const timer = setTimeout(() => setNow(Date.now()), 0); return () => clearTimeout(timer); }, []);
   // Avant l'affichage, pour que la page reprenne sa hauteur et sa place au retour.
   useLayoutEffect(() => { if (window.location.search) setSettings(readSettings(window.location.search)); }, []);
   // Un réglage modifié ramène la liste à ses premiers joueurs.
@@ -218,7 +221,7 @@ export default function ProspectsExplorer({ initial = null, children = null }) {
   const reset = (event) => keepInPlace(event, () => change({ scope: "all", query: "", view: "all", position: "all", selection: "all" }));
   const viewText = PROSPECT_VIEWS.find((tab) => tab.key === view).text;
 
-  const upcoming = nextMatches(data, data.prospects);
+  const upcoming = nextMatches(data, data.prospects, now);
   const scopedUpcoming = nextMatches(data, items);
   const ready = data.prospects.length > 0;
   const stats = [

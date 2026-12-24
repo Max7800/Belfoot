@@ -19,6 +19,11 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Calculs partagés : une fois par demi-heure, au rythme des imports, au lieu du quart d'heure.
 - Le détail par page n'est pas disponible en offre gratuite ; les journaux Supabase (`edge_logs`, agent `node`) permettent de compter les rendus par type de fiche.
 
+## Calcul Vercel (24 décembre)
+- Mesuré par page avec `query_observability_metrics` (`vercel.function_invocation.function_cpu_time_ms`, 30 dernières minutes seulement en Hobby) : le robot `meta-externalagent` déclenche 75 à 90 % du calcul ; 40 à 50 % vient de calculs ajoutés depuis le 22/12 (Espoirs, pages légales, profils de championnat).
+- Calculs refaits une fois par nuit, à 5 h : `lib/nightlyRefresh.js`, déclenchés par le passage horaire existant de `national-refresh`. Un nouveau calcul lourd sans score en direct prend cette étiquette.
+- Une page `force-dynamic` ou un lien à adresse variable n'est jamais préchargé (`tests/cachedPages.test.js`).
+- Limite Hobby : 4 h de calcul sur 30 jours pour les trois projets du compte. Une mise en ligne vide les caches : une seule, groupée, par jour.
 ## Mercato (23 décembre)
 - La lecture des transferts n'était que manuelle (dernière : 30 septembre). `transferWatch.js` la fait dans le suivi existant, du 20 décembre au 20 février et du 1er juillet au 19 septembre : un club belge et deux Belges de l'étranger par passage, environ 190 appels par jour, aucun cron ajouté.
 - L'effectif ne change que pour le dernier mouvement déjà effectif, sans feuille de match postérieure dans un autre club, jamais entre un club et sa réserve, jamais sur une fiche verrouillée. Un Belge sans destination connue garde son dernier club.
