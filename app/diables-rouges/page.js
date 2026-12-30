@@ -78,7 +78,7 @@ function FeaturedMatch({ match, clubs, competitions }) {
   const away = clubs[match.away_club_id] || {};
   const status = matchStatusMeta(match);
   const venue = match.ext?.venue_name || match.ext?.venue_city;
-  return <Link href={`/matchs/${match.id}`} className="group block overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-br from-black/35 via-slate-950/65 to-red-950/30 p-5 shadow-2xl transition hover:border-red-400/40 sm:p-8">
+  return <Link prefetch={false} href={`/matchs/${match.id}`} className="group block overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-br from-black/35 via-slate-950/65 to-red-950/30 p-5 shadow-2xl transition hover:border-red-400/40 sm:p-8">
     <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-slate-300"><span>{competitions[match.competition_id]?.name || "Match international"}</span><span className={status.live ? "text-red-300" : "text-amber-300"}>{status.live ? `● ${status.label}` : dateLabel(match.kickoff, true)}</span></div>
     <div className="flex items-center justify-center gap-3 sm:gap-8"><TeamVisual club={home} large /><div className="shrink-0 text-center"><div className="text-[10px] font-black uppercase tracking-[.2em] text-slate-400">{status.key === "scheduled" ? "Coup d’envoi" : status.label}</div><div className="mt-2 rounded-2xl border border-white/10 bg-black/35 px-4 py-3 text-2xl font-black tabular-nums sm:text-4xl">{status.key === "scheduled" ? new Date(match.kickoff).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" }) : `${match.home_score ?? "-"} : ${match.away_score ?? "-"}`}</div></div><TeamVisual club={away} large /></div>
     <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-300">{venue && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{venue}</span>}<span className="inline-flex items-center gap-1 font-bold text-white">Ouvrir le Match Center <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" /></span></div>
@@ -88,7 +88,7 @@ function FeaturedMatch({ match, clubs, competitions }) {
 function SmallMatch({ match, clubs, competitions, className = "", compact = false }) {
   const home = clubs[match.home_club_id] || {}, away = clubs[match.away_club_id] || {};
   const status = matchStatusMeta(match);
-  if (compact) return <Link href={`/matchs/${match.id}`} className={`block min-w-0 overflow-hidden rounded-xl border border-white/10 bg-black/10 p-3 transition hover:border-red-400/35 ${className}`}>
+  if (compact) return <Link prefetch={false} href={`/matchs/${match.id}`} className={`block min-w-0 overflow-hidden rounded-xl border border-white/10 bg-black/10 p-3 transition hover:border-red-400/35 ${className}`}>
     <div className="flex min-w-0 items-center justify-between gap-2 text-[9px] uppercase tracking-wider text-muted"><span className="min-w-0 truncate">{competitions[match.competition_id]?.name || "International"}</span><time className="shrink-0">{dateLabel(match.kickoff)}</time></div>
     <div className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
       <span className="flex min-w-0 items-center gap-2">{home.logo_url && <img src={home.logo_url} className="h-6 w-6 shrink-0 object-contain" alt="" />}<b className="truncate text-xs">{frenchTeamName(home.short_name || home.name)}</b></span>
@@ -96,7 +96,7 @@ function SmallMatch({ match, clubs, competitions, className = "", compact = fals
       <span className="flex min-w-0 items-center justify-end gap-2"><b className="truncate text-right text-xs">{frenchTeamName(away.short_name || away.name)}</b>{away.logo_url && <img src={away.logo_url} className="h-6 w-6 shrink-0 object-contain" alt="" />}</span>
     </div>
   </Link>;
-  return <Link href={`/matchs/${match.id}`} className={`min-w-[270px] rounded-2xl border border-white/10 bg-surface/75 p-4 transition hover:-translate-y-0.5 hover:border-red-400/35 sm:min-w-0 ${className}`}>
+  return <Link prefetch={false} href={`/matchs/${match.id}`} className={`min-w-[270px] rounded-2xl border border-white/10 bg-surface/75 p-4 transition hover:-translate-y-0.5 hover:border-red-400/35 sm:min-w-0 ${className}`}>
     <div className="flex items-center justify-between gap-2 text-[10px] text-muted"><span className="truncate">{competitions[match.competition_id]?.name || "International"}</span><time className="shrink-0">{dateLabel(match.kickoff)}</time></div>
     <div className="mt-4 flex items-center gap-2"><TeamVisual club={home} /><div className="shrink-0 rounded-xl border border-line/10 bg-surface2 px-3 py-2 text-center text-sm font-black tabular-nums">{status.key === "scheduled" ? "VS" : `${match.home_score ?? "-"} : ${match.away_score ?? "-"}`}</div><TeamVisual club={away} /></div>
   </Link>;
@@ -105,7 +105,7 @@ function SmallMatch({ match, clubs, competitions, className = "", compact = fals
 function PanelHeader({ icon: Icon, title, subtitle, accent = "#facc15", action, onAction, actionHref }) {
   return <div className="mb-4 flex items-start justify-between gap-3">
     <div className="flex min-w-0 items-start gap-2.5"><Icon className="mt-0.5 h-4 w-4 shrink-0" style={{ color: accent }} /><div className="min-w-0"><h2 className="text-xs font-black uppercase tracking-[.12em] text-white sm:text-sm">{title}</h2>{subtitle && <p className="mt-1 text-xs leading-5 text-muted">{subtitle}</p>}</div></div>
-    {action && (actionHref ? <Link href={actionHref} className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted transition hover:text-white">{action}<ChevronRight className="h-3.5 w-3.5" /></Link> : <button type="button" onClick={onAction} className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted transition hover:text-white">{action}<ChevronRight className="h-3.5 w-3.5" /></button>)}
+    {action && (actionHref ? <Link prefetch={false} href={actionHref} className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted transition hover:text-white">{action}<ChevronRight className="h-3.5 w-3.5" /></Link> : <button type="button" onClick={onAction} className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted transition hover:text-white">{action}<ChevronRight className="h-3.5 w-3.5" /></button>)}
   </div>;
 }
 
@@ -116,7 +116,7 @@ function ModuleCard({ children, className = "" }) {
 function SquadPreview({ rows, accent, className = "" }) {
   return <div className={`grid gap-3 sm:grid-cols-2 ${className}`}>{groupByPosition(rows, (row) => row.position || row.player?.position).map((group) => <section key={group.key} className="overflow-hidden rounded-2xl border border-line/10 bg-gradient-to-b from-surface to-bg/50">
     <header className="flex items-center justify-between border-b border-line/10 bg-white/[0.025] px-3 py-2.5"><span className="flex items-center gap-2"><span className="h-4 w-1 rounded-full" style={{ backgroundColor: accent }} /><b className="text-[10px] uppercase tracking-wider text-slate-300">{group.label}</b></span><span className="text-[10px] font-bold text-muted">{group.rows.length}</span></header>
-    <div className="divide-y divide-line/10">{group.rows.slice(0, 3).map((row) => <Link key={row.id} href={`/players/${row.player.id}`} className="group flex min-w-0 items-center gap-2.5 px-3 py-2.5 transition hover:bg-white/[0.025]">
+    <div className="divide-y divide-line/10">{group.rows.slice(0, 3).map((row) => <Link prefetch={false} key={row.id} href={`/players/${row.player.id}`} className="group flex min-w-0 items-center gap-2.5 px-3 py-2.5 transition hover:bg-white/[0.025]">
       <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-white/10 bg-surface2">{row.player.photo_url ? <img src={row.player.photo_url} alt="" className="h-full w-full object-cover object-top" /> : <Users className="m-2.5 h-5 w-5 text-muted" />}</div>
       <span className="min-w-0 flex-1"><b className="block truncate text-xs group-hover:text-amber-300">{row.player.name}</b><span className="block truncate text-[10px] text-muted">{row.club?.name || positionLabel(row.position || row.player.position) || "Joueur"}</span></span><ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition group-hover:translate-x-0.5 group-hover:text-amber-300" />
     </Link>)}</div>
@@ -320,7 +320,7 @@ function NationalTeamsPageContent() {
           {statTiles.map(([value, label, color]) => <div key={label} className="rounded-2xl border border-line/10 bg-surface/60 px-2 py-4 text-center sm:py-5"><b className={`block text-xl sm:text-2xl ${color}`}>{value}</b><span className="mt-1 block text-[8px] font-bold uppercase tracking-wider text-muted sm:text-[9px]">{label}</span></div>)}
         </div>
         <p className="text-xs text-muted">{annual?.error ? `Bilan ${year} indisponible.` : `Bilan ${year} : matchs terminés disponibles pour cette sélection.`}{annual && !annual.error && annual.scoredMatches < annual.matches ? ` Victoires et buts calculés sur ${annual.scoredMatches} match(s) dont le score est disponible.` : ""}{showFifa ? " Le classement FIFA est indépendant de ce bilan." : ""}</p>
-      {preMatchSession && <Link href={`/onze?match=${preMatchMatch.id}`} className="group flex flex-col gap-4 overflow-hidden rounded-2xl border border-red-400/25 bg-gradient-to-r from-red-950/60 via-surface to-amber-950/25 p-5 transition hover:border-red-400/55 sm:flex-row sm:items-center">
+      {preMatchSession && <Link prefetch={false} href={`/onze?match=${preMatchMatch.id}`} className="group flex flex-col gap-4 overflow-hidden rounded-2xl border border-red-400/25 bg-gradient-to-r from-red-950/60 via-surface to-amber-950/25 p-5 transition hover:border-red-400/55 sm:flex-row sm:items-center">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-amber-300/25 bg-amber-300/10"><Star className="h-5 w-5 text-amber-300" /></div>
         <div className="min-w-0 flex-1"><div className="text-[10px] font-black uppercase tracking-[.18em] text-amber-300">Avant-match communautaire</div><h2 className="mt-1 text-lg font-black text-white">Compose ton 11 des Diables</h2><p className="mt-1 text-xs leading-5 text-muted">Choisis ta tactique et tes titulaires, puis partage ta composition avant le coup d’envoi.</p></div>
         <span className="inline-flex shrink-0 items-center gap-1 text-sm font-black text-white">Faire mon 11 <ChevronRight className="h-4 w-4 transition group-hover:translate-x-1" /></span>

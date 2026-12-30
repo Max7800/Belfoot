@@ -20,7 +20,7 @@ export default function CompetitionTransfersPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <Link href={competitionPath(comp)} className="inline-flex items-center gap-1 text-sm text-muted hover:text-content"><ArrowLeft className="h-4 w-4" />{comp.name}</Link>
+      <Link prefetch={false} href={competitionPath(comp)} className="inline-flex items-center gap-1 text-sm text-muted hover:text-content"><ArrowLeft className="h-4 w-4" />{comp.name}</Link>
       <h1 className="text-2xl font-black">Transferts · {comp.name}</h1>
       <CompetitionTransfers competition={comp} />
     </div>

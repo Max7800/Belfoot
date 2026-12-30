@@ -3,6 +3,7 @@
 // témoin). Chaque match est relu deux fois au plus, un par passage : le fournisseur complète
 // souvent ses feuilles, ou envoie enfin l'identifiant du joueur. Ce qui reste ensuite est
 // montré dans l'administration (État du système), jamais complété au hasard.
+// Même chose pour une composition demandée trop tôt (matches_without_lineups).
 import { syncLineups } from "./syncLineups";
 import { seasonLabel } from "./season";
 import { isLeaseLost } from "@/lib/runLease";
@@ -36,6 +37,7 @@ export async function rereadIncompleteSheet(db, state = {}, ctx = {}, now = new 
     if (now.getTime() - (Date.parse(listedAt || "") || 0) < LIST_EVERY_MS) return { state };
     const skip = past < REREAD_PAST_MONTHS ? (past + 1) * REREAD_DAYS : 0;
     const lists = await Promise.all([0, ...(skip ? [skip] : [])].map((days) => db.rpc("unrecorded_match_players", { p_days: REREAD_DAYS, p_skip: days })));
+    lists.push(await db.rpc("matches_without_lineups", { p_days: 100 }));
     const failed = lists.find(({ error }) => error);
     if (failed) throw failed.error;
     tries = Object.fromEntries(Object.entries(tries).filter(([, known]) => now.getTime() - Date.parse(known.at) < FORGET_MS));

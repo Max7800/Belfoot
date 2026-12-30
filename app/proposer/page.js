@@ -23,7 +23,7 @@ export default function ProposeHub() {
       {cfg.hub.intro && <p className="mt-2 text-muted">{cfg.hub.intro}</p>}
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {types.map((t) => (
-          <Link
+          <Link prefetch={false}
             key={t.key}
             href={t.route}
             className="rounded-xl border border-line/10 bg-surface p-4 transition hover:border-accent/40"

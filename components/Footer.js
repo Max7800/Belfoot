@@ -24,10 +24,10 @@ export default function Footer() {
         </div>
       )}
       <div className="mt-3 flex flex-wrap justify-center gap-4 text-xs">
-        <Link href="/cgu" className="hover:text-content">Conditions d&apos;utilisation</Link>
-        <Link href="/confidentialite" className="hover:text-content">Confidentialité</Link>
+        <Link prefetch={false} href="/cgu" className="hover:text-content">Conditions d&apos;utilisation</Link>
+        <Link prefetch={false} href="/confidentialite" className="hover:text-content">Confidentialité</Link>
         <Link prefetch={false} href="/confidentialite#medias-externes" className="hover:text-content">Préférences des médias</Link>
-        <Link href="/mentions-legales" className="hover:text-content">Mentions légales</Link>
+        <Link prefetch={false} href="/mentions-legales" className="hover:text-content">Mentions légales</Link>
       </div>
     </footer>
   );

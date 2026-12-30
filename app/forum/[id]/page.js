@@ -138,7 +138,7 @@ export default function TopicPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <nav className="flex min-w-0 items-center gap-1.5 text-sm text-muted"><Link href="/forum" className="inline-flex shrink-0 items-center gap-1 hover:text-content"><ArrowLeft className="h-4 w-4" />Le Noyau</Link>{category && <><ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600" /><Link href={`/forum/c/${category.slug}`} className="truncate hover:text-content">{category.name}</Link></>}</nav>
+      <nav className="flex min-w-0 items-center gap-1.5 text-sm text-muted"><Link href="/forum" className="inline-flex shrink-0 items-center gap-1 hover:text-content"><ArrowLeft className="h-4 w-4" />Le Noyau</Link>{category && <><ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600" /><Link prefetch={false} href={`/forum/c/${category.slug}`} className="truncate hover:text-content">{category.name}</Link></>}</nav>
       <div className="rounded-2xl border border-line/10 bg-gradient-to-r from-surface to-surface2/50 p-4 sm:p-5"><div className="flex flex-wrap items-center gap-2">
         {topic.pinned && <Pin className="h-4 w-4 text-amber-300" />}
         {topic.locked && <Lock className="h-4 w-4 text-muted" />}

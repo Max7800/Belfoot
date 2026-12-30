@@ -1,5 +1,6 @@
 import { runJob } from "@/lib/jobs";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { isNightlyHour, NIGHTLY_TAG } from "@/lib/nightlyRefresh";
 import { assertImportTargetAllowed } from "@/lib/importPlan";
 import { JOB_CATALOG } from "@/lib/jobCatalog";
 import { getAdmin } from "@/lib/supabaseAdmin";
@@ -74,6 +75,9 @@ export async function GET(request) {
   const now = new Date();
   const params = new URL(request.url).searchParams;
   const dryRun = params.get("dryRun") === "1";
+  // Une fois par nuit : Espoirs et profils de championnat se refont à la visite suivante,
+  // qui reçoit encore l'ancienne version. Ce passage horaire existe déjà, aucun de plus.
+  if (!dryRun && !params.get("pass") && isNightlyHour(now)) revalidateTag(NIGHTLY_TAG, "max");
 
   try {
     const { data: settings, error: settingsError } = await db.from("site_settings").select("data").eq("id", 1).maybeSingle();

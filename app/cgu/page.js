@@ -1,14 +1,19 @@
 import { buildMetadata } from "@/lib/seo";
+import { readLegalIdentity } from "@/lib/readLegalIdentity";
+import LegalDate from "@/components/LegalDate";
 
-// Base rédigée à faire relire (je ne suis pas juriste). [À COMPLÉTER] = juridiction.
+export const dynamic = "force-dynamic";
+
+// Base rédigée à faire relire (je ne suis pas juriste).
 export const metadata = buildMetadata({ title: "Conditions d'utilisation", description: "Conditions générales d'utilisation de Belfoot.", path: "/cgu" });
 
-export default function CguPage() {
+export default async function CguPage() {
+  const legal = await readLegalIdentity();
   return (
     <div className="mx-auto max-w-2xl space-y-5 py-4 text-sm leading-6 text-muted">
       <div>
         <h1 className="text-2xl font-black text-content">Conditions générales d&apos;utilisation</h1>
-        <p className="mt-1 text-xs">Dernière mise à jour : [À COMPLÉTER]</p>
+        <LegalDate legal={legal} />
       </div>
 
       <section>
@@ -58,7 +63,7 @@ export default function CguPage() {
 
       <section>
         <h2 className="mb-1 font-bold text-content">10. Droit applicable</h2>
-        <p>Les présentes conditions sont régies par le droit belge. Tout litige relève des tribunaux compétents de [À COMPLÉTER : ressort / ville].</p>
+        <p>Les présentes conditions sont régies par le droit belge. Tout litige relève des tribunaux compétents {legal.court ? `de ${legal.court}` : "de Belgique"}.</p>
       </section>
     </div>
   );

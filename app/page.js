@@ -45,7 +45,7 @@ export default async function HomePage() {
     : await readHomeNews(readEditorialSettings().catch(() => defaults.settings)).catch(() => ({ ...defaults, error: true }));
   return <>
     <StructuredData value={{ "@context": "https://schema.org", "@type": "WebSite", name: siteConfig.name, url: absoluteUrl("/"), inLanguage: siteConfig.locale, description: siteConfig.description,
-      publisher: { "@type": "Organization", name: siteConfig.name, url: absoluteUrl("/"), areaServed: "BE", sameAs: Object.values(siteConfig.socials || {}).filter(Boolean) } }} />
+      publisher: { "@type": "Organization", name: siteConfig.name, url: absoluteUrl("/"), logo: absoluteUrl("/apple-icon"), areaServed: "BE", sameAs: Object.values(siteConfig.socials || {}).filter(Boolean) } }} />
     <HomeClient news={result.news} dossier={result.dossier} newsError={result.error} editorialSettings={result.settings} />
   </>;
 }

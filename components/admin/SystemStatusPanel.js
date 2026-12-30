@@ -12,6 +12,23 @@ function StatusList({ rows, empty = "Aucun contrôle disponible." }) {
   return <div className="divide-y divide-line/10 overflow-hidden rounded-xl border border-line/10 bg-surface">{rows.map((row) => <div key={row.label || `${row.module}-${row.version}`} className="flex items-start gap-3 p-3 text-sm"><StatusIcon ok={row.ok ?? row.applied} /><div className="min-w-0 flex-1"><b className="block text-xs font-semibold">{row.label || `${row.module} · ${row.version}`}</b>{row.detail && <span className="mt-0.5 block break-words text-[11px] text-muted">{row.detail}</span>}{row.applied_at && <span className="mt-0.5 block text-[10px] text-muted">Appliquée le {new Date(row.applied_at).toLocaleString("fr-BE")}</span>}</div>{row.required === false && <span className="rounded-full bg-white/5 px-2 py-0.5 text-[9px] uppercase text-muted">optionnel</span>}</div>)}{!rows.length && <div className="p-4 text-sm text-muted">{empty}</div>}</div>;
 }
 
+// Ce qu'un visiteur pourrait remarquer, le plus grave d'abord. Vert : rien trouvé.
+function DataHealth({ checks, transfers }) {
+  const found = (checks || []).filter((check) => check.total > 0);
+  const clear = (checks || []).filter((check) => !check.total);
+  const day = (value) => new Date(value).toLocaleString("fr-BE", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  return <section className="mb-6"><h2 className="mb-2 text-lg font-bold">Santé des données</h2>
+    {!checks ? <p className="rounded-xl border border-line/10 p-3 text-sm text-muted">Contrôle indisponible pour le moment.</p> : <>
+      {found.length > 0 && <ul className="divide-y divide-line/10 overflow-hidden rounded-xl border border-line/10 bg-surface">{found.map((check) => <li key={check.key}><details className="group p-3">
+        <summary className="flex cursor-pointer list-none items-start gap-3 text-sm"><AlertTriangle size={16} className={`mt-0.5 shrink-0 ${check.level === "alert" ? "text-amber-400" : "text-muted"}`} /><span className="min-w-0 flex-1"><b>{check.title}</b><span className="block text-xs leading-5 text-muted">{check.text}</span></span><b className="tabular-nums">{check.total}</b></summary>
+        <ul className="mt-2 list-disc space-y-1 pl-11 text-xs leading-5 text-muted">{check.examples.map((example) => <li key={example}>{example}</li>)}{check.total > check.examples.length && <li>et {check.total - check.examples.length} autre(s)</li>}</ul>
+      </details></li>)}</ul>}
+      {clear.length > 0 && <p className="mt-3 flex items-start gap-2 text-sm text-muted"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-400" /><span>Rien à signaler : {clear.map((check) => check.title.toLowerCase()).join(", ")}.</span></p>}
+    </>}
+    {transfers?.at && <div className="mt-4 rounded-xl border border-line/10 p-3 text-sm"><b>Mercato</b><p className="mt-1 text-xs leading-5 text-muted">Dernière lecture : {day(transfers.at)}.{transfers.moved?.length ? " Changements de club appliqués :" : " Aucun changement de club pour l’instant."}</p>{transfers.moved?.length > 0 && <ul className="mt-1 list-disc space-y-1 pl-5 text-xs leading-5 text-muted">{transfers.moved.map((move) => <li key={move}>{move}</li>)}</ul>}</div>}
+  </section>;
+}
+
 export default function SystemStatusPanel() {
   const [state, setState] = useState({ loading: true, error: "", report: null });
   const load = useCallback(async () => {
@@ -42,6 +59,7 @@ export default function SystemStatusPanel() {
       {state.loading && !report && <div className="flex items-center gap-3 rounded-xl border border-line/10 bg-surface p-5 text-sm text-muted"><CircleDashed size={18} className="animate-spin" />Analyse de la configuration…</div>}
 
       {report && <>
+        <DataHealth checks={report.data_health} transfers={report.transfers} />
         <section className="mb-6"><h2 className="mb-2 text-lg font-bold">Joueurs alignés, match non compté (30 derniers jours)</h2><p className="mb-3 text-sm leading-6 text-muted">La composition officielle ou un remplacement dit qu’ils ont joué, mais leur feuille n’a pas de minute. Le site relit chaque match deux fois tout seul. Après deux relectures, le fournisseur n’a pas la donnée.</p>
           {!report.unrecorded_players ? <p className="rounded-xl border border-line/10 p-3 text-sm text-muted">Contrôle indisponible pour le moment.</p>
             : !report.unrecorded_players.length ? <p className="flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 p-3 text-sm"><CheckCircle2 size={16} className="shrink-0 text-emerald-400" />Aucun joueur oublié.</p>

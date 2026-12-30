@@ -61,7 +61,7 @@ function BracketCard({ match, clubs, top, cardHeight, leftConnector, rightConnec
     {rightConnector && <span className="absolute -right-5 top-1/2 w-5 border-t border-sky-400/35" />}
     {pairHeight > 0 && <span className="absolute -right-5 top-1/2 border-r border-sky-400/35" style={{ height: pairHeight }} />}
     {match.legCount > 1 && <span className="absolute -top-2 right-2 z-10 rounded-full border border-sky-300/25 bg-surface2 px-2 py-0.5 text-[8px] font-black uppercase tracking-wider text-sky-200">Cumul · {match.legCount} manches</span>}
-    <Link href={match.officialFixture ? officialFixturePath(match.officialSource, match.officialId) : `/matchs/${match.id}`} className="block overflow-hidden rounded-xl border border-line/15 bg-[linear-gradient(145deg,rgba(18,31,50,.98),rgba(7,17,31,.98))] shadow-sm transition hover:border-sky-300/45">
+    <Link prefetch={false} href={match.officialFixture ? officialFixturePath(match.officialSource, match.officialId) : `/matchs/${match.id}`} className="block overflow-hidden rounded-xl border border-line/15 bg-[linear-gradient(145deg,rgba(18,31,50,.98),rgba(7,17,31,.98))] shadow-sm transition hover:border-sky-300/45">
       {team(home, match.home_score, "home", match.home_club_id)}
       <div className="border-t border-line/10">{team(away, match.away_score, "away", match.away_club_id)}</div>
     </Link>

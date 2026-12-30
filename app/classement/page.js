@@ -83,7 +83,7 @@ export default function ClassementPage() {
       {pageStatus === "loading" ? <div role="status" aria-label="Chargement du classement" className="h-56 animate-pulse rounded-2xl bg-surface" /> : pageStatus === "error" || pageStatus === "unpublished" ? null : pageStatus === "empty" ? <p className="text-muted">Aucune compétition publiée.</p> : isCup ? (
         <div>
           <CupRounds matches={seasonMatches} clubs={clubs} phases={phases} activePhase={cur} onPhaseChange={setPhase} L={L} />
-          {comp && <Link href={competitionPath(comp)} className="mt-4 inline-flex rounded-xl border border-accent/30 px-3 py-2 text-sm font-semibold text-accent hover:bg-accent/10">Voir la page complète de la coupe →</Link>}
+          {comp && <Link prefetch={false} href={competitionPath(comp)} className="mt-4 inline-flex rounded-xl border border-accent/30 px-3 py-2 text-sm font-semibold text-accent hover:bg-accent/10">Voir la page complète de la coupe →</Link>}
         </div>
       ) : (
         <>

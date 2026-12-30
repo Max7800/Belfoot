@@ -32,7 +32,7 @@ export default function SearchPage() {
       {busy && <p className="text-muted">Recherche…</p>}
       <div className="space-y-2">
         {results.map((r) => (
-          <Link key={r.type + r.id} href={r.url} className="block rounded-xl border border-line/10 bg-surface p-3 transition hover:border-accent/40">
+          <Link prefetch={false} key={r.type + r.id} href={r.url} className="block rounded-xl border border-line/10 bg-surface p-3 transition hover:border-accent/40">
             <div className="flex items-center gap-2">
               <span className="rounded bg-surface2 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">{r.typeLabel}</span>
               <span className="font-semibold">{r.title}</span>

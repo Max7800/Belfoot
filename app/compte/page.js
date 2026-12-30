@@ -53,7 +53,7 @@ export default function ComptePage() {
 
   const Stat = ({ n, label, href }) => {
     const inner = <div className="rounded-2xl border border-line/10 bg-surface p-4 text-center"><div className="text-2xl font-black">{n}</div><div className="text-[11px] uppercase tracking-wider text-muted">{label}</div></div>;
-    return href ? <Link href={href} className="transition hover:opacity-80">{inner}</Link> : inner;
+    return href ? <Link prefetch={false} href={href} className="transition hover:opacity-80">{inner}</Link> : inner;
   };
 
   return (

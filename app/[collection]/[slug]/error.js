@@ -7,7 +7,7 @@ export default function EntryError({ retry }) {
     <p className="mt-1 text-muted">Le contenu existe peut-être toujours : la lecture a échoué. Réessaie dans un instant.</p>
     <div className="mt-4 flex flex-wrap gap-3">
       <button type="button" onClick={() => retry()} className="rounded-lg bg-accent px-4 py-2 font-bold text-white">Réessayer</button>
-      <Link href="/actus" className="rounded-lg border border-line/20 px-4 py-2 font-bold">Toutes les actualités</Link>
+      <Link prefetch={false} href="/actus" className="rounded-lg border border-line/20 px-4 py-2 font-bold">Toutes les actualités</Link>
     </div>
   </div>;
 }

@@ -30,7 +30,7 @@ function ClubName({ id, name, clubs }) {
   if (!name) return <span className="italic">Sans club</span>;
   const club = id ? clubs[id] : null;
   const content = <><ClubLogo club={club} /><span className="truncate">{name}</span></>;
-  return club ? <Link href={`/clubs/${club.id}`} className="inline-flex min-w-0 items-center gap-1 hover:text-accent">{content}</Link> : <span className="inline-flex min-w-0 items-center gap-1">{content}</span>;
+  return club ? <Link prefetch={false} href={`/clubs/${club.id}`} className="inline-flex min-w-0 items-center gap-1 hover:text-accent">{content}</Link> : <span className="inline-flex min-w-0 items-center gap-1">{content}</span>;
 }
 
 function TransferLine({ item, clubs, photos, side = null }) {
@@ -40,7 +40,7 @@ function TransferLine({ item, clubs, photos, side = null }) {
     <div className="flex items-center gap-2.5 py-2">
       <PlayerAvatar photo={photos[item.player_id]} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-bold">{item.player_id ? <Link href={`/players/${item.player_id}`} className="hover:text-accent">{item.player_name}</Link> : item.player_name}</div>
+        <div className="truncate text-sm font-bold">{item.player_id ? <Link prefetch={false} href={`/players/${item.player_id}`} className="hover:text-accent">{item.player_name}</Link> : item.player_name}</div>
         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
           {other ? <><span className="flex-shrink-0">{other.prefix}</span><ClubName id={other.id} name={other.name} clubs={clubs} /></>
             : <><ClubName id={item.from_club_id} name={item.from} clubs={clubs} /><ArrowRight className="h-3 w-3 flex-shrink-0" /><ClubName id={item.to_club_id} name={item.to} clubs={clubs} /></>}
@@ -184,7 +184,7 @@ export default function CompetitionTransfers({ competition }) {
                   <section key={card.clubId} className="min-w-0 rounded-2xl border border-line/10 bg-surface/60 p-4">
                     <header className="mb-2 flex items-center gap-2.5">
                       <ClubLogo club={club} className="h-8 w-8" />
-                      <div className="min-w-0 flex-1">{club ? <Link href={`/clubs/${club.id}`} className="block truncate font-black hover:text-accent">{club.name}</Link> : <span className="font-black">Club</span>}<span className="text-xs text-muted"><b className="text-emerald-300">{card.arrivals.length}</b> arrivée{card.arrivals.length > 1 ? "s" : ""} · <b className="text-red-300">{card.departures.length}</b> départ{card.departures.length > 1 ? "s" : ""}</span></div>
+                      <div className="min-w-0 flex-1">{club ? <Link prefetch={false} href={`/clubs/${club.id}`} className="block truncate font-black hover:text-accent">{club.name}</Link> : <span className="font-black">Club</span>}<span className="text-xs text-muted"><b className="text-emerald-300">{card.arrivals.length}</b> arrivée{card.arrivals.length > 1 ? "s" : ""} · <b className="text-red-300">{card.departures.length}</b> départ{card.departures.length > 1 ? "s" : ""}</span></div>
                     </header>
                     <div className="grid gap-x-4 sm:grid-cols-2">
                       <div className="min-w-0"><div className="border-b border-line/10 pb-1 text-[10px] font-black uppercase tracking-wider text-emerald-300">Arrivées</div>{card.arrivals.length ? <div className="divide-y divide-line/10">{lines(card.arrivals).map((item) => <TransferLine key={item.id} item={item} clubs={clubs} photos={photos} side="in" />)}</div> : <p className="py-2 text-xs text-muted">Aucune</p>}</div>

@@ -127,7 +127,7 @@ describe("fiche joueur — câblage des liens de compétition", () => {
     let overlay = null;
     walk(ast, (node) => { if (elementName(node) === "Link" && attr(node, "aria-label") && /absolute inset-0/.test(attr(node, "className")?.value?.value || "")) overlay = node; });
     expect(overlay).not.toBeNull();
-    expect(source).toMatch(/<Link href=\{`\/matchs\/\$\{match\.id\}`\} aria-label=/);
+    expect(source).toMatch(/<Link prefetch=\{false\} href=\{`\/matchs\/\$\{match\.id\}`\} aria-label=/);
   });
 
   it("les données chargent le slug et la visibilité ; la vérification des URL est facultative", () => {

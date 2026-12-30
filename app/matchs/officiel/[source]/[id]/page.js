@@ -76,7 +76,7 @@ export default function OfficialFixturePage() {
   if (!official) return <div><p className="text-muted">{link.status === "error" ? "Programme officiel momentanément indisponible." : "Affiche officielle introuvable."}</p><Link className="mt-3 inline-block text-sm text-accent" href="/competitions">← Compétitions</Link></div>;
   const fixture = official.fixture;
   return <div className="mx-auto max-w-3xl space-y-5">
-    <Link href={official.competitionPath} className="text-sm font-bold text-muted hover:text-content">← {official.competitionName}</Link>
+    <Link prefetch={false} href={official.competitionPath} className="text-sm font-bold text-muted hover:text-content">← {official.competitionName}</Link>
     <section className="rounded-3xl border border-line/10 bg-gradient-to-br from-surface to-bg/60 p-5 text-center sm:p-8">
       <div className="text-xs font-bold uppercase tracking-wider text-accent">{official.competitionName} · {official.stageLabel}</div>
       <h1 className="mt-5 text-2xl font-black sm:text-4xl">{name(fixture.home.name)} <span className="text-muted">–</span> {name(fixture.away.name)}</h1>
@@ -84,7 +84,7 @@ export default function OfficialFixturePage() {
       <p className="mt-3 text-xs text-muted">Programme officiel · <a href={official.sourceUrl} target="_blank" rel="noreferrer" className="underline">source {official.sourceName}</a></p>
     </section>
     <div className="rounded-2xl border border-line/10 bg-surface p-4 text-sm text-muted">
-      {link.status === "loading" ? "Recherche de la fiche du match…" : link.status === "time_conflict" ? <span>La fiche Belfoot existe mais indique un autre horaire. L’horaire ci-dessus provient de la source officielle. <Link className="font-bold text-accent underline" href={`/matchs/${link.id}`}>Voir la fiche Belfoot</Link></span> : link.status === "ambiguous" ? "Plusieurs fiches correspondent : le raccordement automatique attend une identification certaine." : link.status === "error" ? "La vérification de la fiche Belfoot est momentanément indisponible." : "Les scores et les détails du match apparaîtront lorsque la fiche Belfoot sera disponible."}
+      {link.status === "loading" ? "Recherche de la fiche du match…" : link.status === "time_conflict" ? <span>La fiche Belfoot existe mais indique un autre horaire. L’horaire ci-dessus provient de la source officielle. <Link prefetch={false} className="font-bold text-accent underline" href={`/matchs/${link.id}`}>Voir la fiche Belfoot</Link></span> : link.status === "ambiguous" ? "Plusieurs fiches correspondent : le raccordement automatique attend une identification certaine." : link.status === "error" ? "La vérification de la fiche Belfoot est momentanément indisponible." : "Les scores et les détails du match apparaîtront lorsque la fiche Belfoot sera disponible."}
     </div>
   </div>;
 }

@@ -59,9 +59,9 @@ export default function NewsArchive({ entries, settings, rubricId, tag, page, un
       })}
     </div>
     {last > 1 && <nav aria-label="Pages d’actualités" className="mt-6 flex items-center justify-between gap-3 text-sm font-bold">
-      {current > 1 ? <Link href={pageLink(current - 1)} className="inline-flex items-center gap-1"><ArrowLeft aria-hidden size={15} /> Précédente</Link> : <span />}
+      {current > 1 ? <Link prefetch={false} href={pageLink(current - 1)} className="inline-flex items-center gap-1"><ArrowLeft aria-hidden size={15} /> Précédente</Link> : <span />}
       <span className="text-muted">{current} / {last}</span>
-      {current < last ? <Link href={pageLink(current + 1)} className="inline-flex items-center gap-1">Suivante <ArrowRight aria-hidden size={15} /></Link> : <span />}
+      {current < last ? <Link prefetch={false} href={pageLink(current + 1)} className="inline-flex items-center gap-1">Suivante <ArrowRight aria-hidden size={15} /></Link> : <span />}
     </nav>}
   </section>;
 }
