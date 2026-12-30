@@ -4,8 +4,6 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Passage à belfoot.com | Claude, 23/12 | `claude/domaine` | `next.config.js`, `config/site.js` | belfoot.com et www reliés au projet le 30/12 ; fusion après les mentions légales, les adresses Supabase Auth et l'accord de Max |
-| Éditeur du site saisi dans l'admin, image de partage | Claude, 23/12 | `claude/infos-legales` | `lib/legalIdentity.js`, `components/admin/LegalPanel.js`, pages légales, `app/opengraph-image.js`, `app/apple-icon.js` | PR ouverte, attend l'accord de Max |
 | Santé des données dans l'admin, compositions redemandées | Claude, 23/12 | `claude/sante-donnees` | migration `20261223090000_data_health.sql` à appliquer AVANT la fusion, `lib/dataHealth.js`, `SystemStatusPanel.js`, `rereadSheets.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 ## Santé des données (23 décembre)
@@ -34,11 +32,22 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Réponse : index qui contiennent les colonnes lues (`*_player_read`), nettoyage automatique dès 2 % de lignes changées, et un paquet trop lent coupé en deux au lieu d'être relancé à l'identique (`readChunks`). Une colonne ajoutée à ces lectures doit l'être aussi dans l'index, sinon la lecture redevient lourde.
 - Doublons (#362, #363) en ligne : 54 fiches réunies. Abdullahi (417801 / 388461) : deux joueurs que le fournisseur mélange à La Gantoise II, à traiter à la main.
 
+## Ouverture à Google (préparée le 30 décembre)
+- `siteConfig.seo.stage` et `lib/seoStages.js` : 0 fermé, 1 accueil et articles (28 adresses), 2 compétitions et grandes pages, 3 joueurs (1 178 fiches annoncées, pas 11 824), 4 clubs (296), matchs, forum. Une étape par mise en ligne, après mesure du calcul Vercel et des données envoyées par Supabase.
+- Étape 1 : pas avant le nouveau cycle Supabase (5 janvier), les mentions légales remplies et l'accord de Max. À l'étape 3, Google peut suivre les liens vers les autres fiches : mesurer d'abord.
+- Architecture hybride étudiée : garder Next.js sur Vercel et Supabase pour ce qui bouge. D'abord alléger nos tâches (9 lectures sur 10 viennent du serveur), puis servir les matchs terminés depuis le cache de Vercel au-delà de 120 Mo envoyés par jour, puis Cloudflare R2 si la base repasse 420 Mo. Next.js complet sur Workers gratuit : non (10 ms de calcul par requête, 3 Mo).
 ## Coupure Supabase (30 décembre)
 - Quotas gratuits dépassés sur le cycle du 5 décembre au 5 janvier : données envoyées 9,5/5 Go, journaux 2,2/1 Go, recherches dans les journaux 102/100 Go. Restriction possible dès le 31/12 (réponses 402). Ne plus interroger les journaux Supabase d'ici là. `cron.job_run_details` vidé avec l'accord de Max (base 473 → 352 Mo) ; il se remplit d'environ 1 Mo par jour.
 - Mode secours : `lib/rescueArticles.js` sert `data/secours/articles.json` (articles publiés seulement, dépôt PUBLIC : jamais de brouillon). Base fermée : copie ; base lente sur un article : erreur, l'ancienne page reste. Images copiées dans `public/secours` avant chaque compilation (`scripts/rescue-images.mjs`), jamais bloquant. Bandeau `components/MaintenanceNotice.js`, déclenché par la première réponse 402 du navigateur.
 - À chaque mise en ligne : régénérer `data/secours/articles.json` depuis la base.
 - Reprise des imports historiques repoussée au 15/01/2027 à 11 h 07.
+## Lectures Supabase allégées (30 décembre, soir)
+- `site_settings` pèse 400 Ko, dont 200 Ko de plan d'import. Un passage « détails » le téléchargeait cinq fois, et 72 passages ont lieu par jour. Crons et tâches lisent maintenant les clés utiles : `readSettingsKeys`, et `readImportPlan` partagé pendant une minute au plus (`lib/settingsKeys.js`). Un réglage ajouté à `competition-refresh` doit entrer dans `REFRESH_SETTINGS_KEYS` (contrôlé par `tests/settingsKeys.test.js`).
+- `patch_site_settings` (migration `20261230230000`, appliquée le 30/12 à 23 h avec l'accord de Max) : la base fusionne les clés changées, sans lecture ni réécriture complète. Si elle manque, `updateSiteSettings` garde l'ancienne méthode.
+- Laissés en lecture complète : `national-refresh` (24 par jour), les historiques (en pause) et les écrans d'administration.
+
+- Mentions légales remplies par Max le 30/12 (aucune adresse postale demandée à un particulier). Avant l'ouverture à Google : afficher son nom, ou fermer inscriptions et forum.
+
 ## Référencement et jour du domaine (23 décembre)
 
 - « En bref » (`InBrief`) : phrases et liens écrits par le serveur au bas des fiches, pour les moteurs et les assistants qui n'exécutent pas la page. Joueurs belges seulement (lecture gardée 12 h) ; les liens vers coéquipiers et joueurs d'un club viennent de l'annuaire partagé, sans lecture de plus.

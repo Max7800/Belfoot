@@ -16,6 +16,7 @@ import { requireCompetitionId } from "@/lib/jobScope";
 import { detectNewCampaign, planWithCampaign, rolloverEligibility, WAITING_RETRY_HOURS } from "@/lib/campaignRollover";
 import { auditSeasonReadiness } from "@/lib/seasonReadiness";
 import { updateSiteSettings } from "@/lib/siteSettings";
+import { readSettingsKeys } from "@/lib/settingsKeys";
 import { syncCompetition } from "../syncCompetition";
 
 const result = (status, detail, extra = {}) => ({ detail, meta: { status, ...extra } });
@@ -62,9 +63,7 @@ const campaignRolloverJob = {
     requireCompetitionId("football.campaign-rollover", competitionId);
     const { data: competition, error } = await db.from("competitions").select("*").eq("id", competitionId).maybeSingle();
     if (error) throw error;
-    const { data: settings, error: settingsError } = await db.from("site_settings").select("data").eq("id", 1).maybeSingle();
-    if (settingsError) throw settingsError;
-    const rawPlan = settings?.data?.football_import_plan || {};
+    const rawPlan = (await readSettingsKeys(db, ["football_import_plan"])).football_import_plan || {};
     const ineligible = rolloverEligibility(competition, rawPlan);
     if (ineligible) return result("ineligible", `${competition?.name || "Compétition"} : ${ineligible} — aucun appel API.`);
     const hidden = competition.public_visible === false;

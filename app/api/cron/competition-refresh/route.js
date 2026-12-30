@@ -5,6 +5,7 @@ import { JOB_CATALOG } from "@/lib/jobCatalog";
 import { DRAW_REFRESH_HOURS, REFRESH_TIME_BUDGET_MS, awaitingNextKnockoutRound, refreshTargets, refreshPriority, liveResultsFirst, statsDeferralStreak } from "@/lib/competitionRefresh";
 import { coachRefreshCandidate, rolloverEligibleCompetitions, rolloverCandidate, watchedCompetitionIds } from "@/lib/campaignRollover";
 import { updateSiteSettings } from "@/lib/siteSettings";
+import { readImportPlan, readSettingsKeys } from "@/lib/settingsKeys";
 import { drainFinalMatchBatch, finalMatchBatch, finalMatchPilotEnabled, recordFinalMatchPilot } from "@/lib/finalMatchQueue";
 import { readAll } from "@/lib/readAll";
 import { confirmedCompletedSquadCycle, EUROPEAN_MAIN_SWEEP_INTERVAL_MS, europeanCorrectedClubs, europeanResultSnapshot, optimizeEuropeanDetails } from "@/modules/football/europeDetailScope";
@@ -96,6 +97,14 @@ const DEFAULTS = {
   reserved_stats_calls: 120,
 };
 
+// Réglages lus par ce passage ; le plan d'import a sa propre lecture partagée. Une clé
+// oubliée ici serait vue comme absente : tests/settingsKeys.test.js compare avec le code.
+const REFRESH_SETTINGS_KEYS = [
+  "football_competition_refresh", "football_competition_refresh_state", "football_competition_stats_state", "football_competition_stats_last",
+  "football_campaign_rollover_state", "football_coach_refresh_state", "football_match_details_state", "football_match_details_last",
+  "football_abroad_follow_last", "football_final_match_queue_enabled", "football_final_match_queue_pilot_until",
+];
+
 function authorized(request) {
   const direct = request.headers.get("x-jobs-secret");
   const bearer = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -124,9 +133,8 @@ export async function GET(request) {
   const detailsOnly = new URL(request.url).searchParams.get("pass") === "details";
 
   try {
-    const { data: settings, error: settingsError } = await db.from("site_settings").select("data").eq("id", 1).maybeSingle();
-    if (settingsError) throw settingsError;
-    const strategy = { ...DEFAULTS, ...(settings?.data?.football_competition_refresh || {}) };
+    const [refreshSettings, importPlan] = await Promise.all([readSettingsKeys(db, REFRESH_SETTINGS_KEYS), readImportPlan(db)]);
+    const strategy = { ...DEFAULTS, ...(refreshSettings.football_competition_refresh || {}) };
     const windowBefore = clamp(strategy.window_before_hours, 6, 168, DEFAULTS.window_before_hours);
     const windowAfter = clamp(strategy.window_after_hours, 1, 24, DEFAULTS.window_after_hours);
     const refreshWindow = clamp(strategy.refresh_window_hours, 1, 24, DEFAULTS.refresh_window_hours);
@@ -159,11 +167,11 @@ export async function GET(request) {
     const allowed = [];
     for (const target of targets) {
       const ctx = { competitionId: target.competition.id, season: target.season.label };
-      try { await assertImportTargetAllowed(db, "football.sync", ctx, JOB_CATALOG["football.sync"], { planSnapshot: settings?.data?.football_import_plan }); }
+      try { await assertImportTargetAllowed(db, "football.sync", ctx, JOB_CATALOG["football.sync"], { planSnapshot: importPlan }); }
       catch (error) { skipped.push({ competition: target.competition.name, reason: String(error?.message || error).slice(0, 200) }); continue; }
       let statsAllowed = target.statsEligible;
       if (statsAllowed) {
-        try { await assertImportTargetAllowed(db, "football.squads", ctx, JOB_CATALOG["football.squads"], { planSnapshot: settings?.data?.football_import_plan }); }
+        try { await assertImportTargetAllowed(db, "football.squads", ctx, JOB_CATALOG["football.squads"], { planSnapshot: importPlan }); }
         catch { statsAllowed = false; }
       }
       allowed.push({ ...target, statsAllowed });
@@ -171,7 +179,7 @@ export async function GET(request) {
     const comps = allowed.map((target) => target.competition);
     // La surveillance des nouvelles campagnes est indépendante du droit de
     // rafraîchir la saison affichée, qui peut être désactivée dans le plan.
-    const rolloverPlan = settings?.data?.football_import_plan || {};
+    const rolloverPlan = importPlan || {};
     const visibleRollover = rolloverEligibleCompetitions(visible || [], rolloverPlan);
     if (!comps.length && !visibleRollover.length && !watchedCompetitionIds(rolloverPlan).length) return Response.json({ ok: true, skipped: true, reason: "Aucune compétition éligible", estimatedCalls: 0, excluded: skipped });
     const seasonOf = Object.fromEntries(allowed.map((target) => [target.competition.id, target.season]));
@@ -179,11 +187,11 @@ export async function GET(request) {
 
     const compIds = comps.map((competition) => competition.id);
     const compName = Object.fromEntries(comps.map((competition) => [competition.id, competition.name]));
-    const refreshState = { ...(settings?.data?.football_competition_refresh_state || {}) };
-    const statsState = { ...(settings?.data?.football_competition_stats_state || {}) };
-    const rolloverState = { ...(settings?.data?.football_campaign_rollover_state || {}) };
-    const coachState = { ...(settings?.data?.football_coach_refresh_state || {}) };
-    const detailState = { ...(settings?.data?.football_match_details_state || {}) };
+    const refreshState = { ...(refreshSettings.football_competition_refresh_state || {}) };
+    const statsState = { ...(refreshSettings.football_competition_stats_state || {}) };
+    const rolloverState = { ...(refreshSettings.football_campaign_rollover_state || {}) };
+    const coachState = { ...(refreshSettings.football_coach_refresh_state || {}) };
+    const detailState = { ...(refreshSettings.football_match_details_state || {}) };
 
     // ── Fenêtre « jour de match » (passage 1) ────────────────────────────────
     const from = new Date(now.getTime() - windowAfter * 3600000).toISOString();
@@ -398,8 +406,8 @@ export async function GET(request) {
     };
     // Un report donne priorité au suivi au passage suivant, y compris pendant
     // un direct, après les résultats des compétitions effectivement en direct.
-    const wasTimeSkipped = settings?.data?.football_abroad_follow_last?.skipped === "temps du passage épuisé";
-    const previousStats = settings?.data?.football_competition_stats_last;
+    const wasTimeSkipped = refreshSettings.football_abroad_follow_last?.skipped === "temps du passage épuisé";
+    const previousStats = refreshSettings.football_competition_stats_last;
     const priority = refreshPriority({ detailsOnly, abroadTimeSkipped: wasTimeSkipped, hasLive: liveIds.size > 0, statsDue: pickedStats.length > 0, previousStats });
     let priorityWorkStarted = false;
     const runPriorityWork = async () => {
@@ -452,8 +460,8 @@ export async function GET(request) {
     // en mode normal/dry-run, pas de nouveau cron, et activation explicite.
     const projectionStartedAt = Date.now();
     const projection = detailsOnly ? await drainFinalMatchBatch(db, {
-      batch: finalMatchBatch(settings?.data),
-      enabled: finalMatchPilotEnabled(settings?.data),
+      batch: finalMatchBatch(refreshSettings),
+      enabled: finalMatchPilotEnabled(refreshSettings),
       deadline: startedAt + DEDICATED_DETAIL_START_BEFORE_MS,
     }) : null;
     const projectionElapsedMs = Date.now() - projectionStartedAt;
@@ -463,7 +471,7 @@ export async function GET(request) {
     const detailTimings = [];
     const detailsStartMs = Date.now() - startedAt;
     const detailCandidates = [];
-    const dedicatedRecent = Date.now() - (Date.parse(settings?.data?.football_match_details_last?.at || "") || 0) < DEDICATED_DETAIL_FRESH_MS;
+    const dedicatedRecent = Date.now() - (Date.parse(refreshSettings.football_match_details_last?.at || "") || 0) < DEDICATED_DETAIL_FRESH_MS;
     const detailSteps = detailsOnly ? DEDICATED_DETAIL_STEPS : dedicatedRecent ? 0 : DETAIL_STEPS;
     const detailStartBefore = (step) => (detailsOnly ? DEDICATED_DETAIL_START_BEFORE_MS : step === 0 ? DETAIL_FIRST_START_BEFORE_MS : DETAIL_START_BEFORE_MS);
     for (const competition of comps) {
@@ -520,11 +528,11 @@ export async function GET(request) {
       const baseLast = { at: new Date().toISOString(), elapsedMs: Date.now() - startedAt, steps: details.length, failed: details.filter((item) => !item.ok).length, startMs: detailsStartMs, timings: detailTimings, ...(projection ? { projection } : {}) };
       const saved = await updateSiteSettings(db, current => {
         const projectionPilot = recordFinalMatchPilot(current, {
-          until: settings?.data?.football_final_match_queue_pilot_until,
+          until: refreshSettings.football_final_match_queue_pilot_until,
           checkedAt: projectionCheckedAt, projection, elapsedMs: projectionElapsedMs,
         });
         return { football_match_details_last: { ...baseLast, ...(projectionPilot ? { projectionPilot } : {}) } };
-      });
+      }, { keys: ["football_match_details_last", "football_final_match_queue_pilot_until"] });
       const last = saved?.football_match_details_last || baseLast;
       return Response.json({ ok: details.length === 0 || details.some((item) => item.ok), pass: "details", ...last, details }, { status: details.length === 0 || details.some((item) => item.ok) ? 200 : 500 });
     }

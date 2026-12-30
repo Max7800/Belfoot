@@ -1,5 +1,6 @@
 import { runJob } from "@/lib/jobs";
 import { getAdmin } from "@/lib/supabaseAdmin";
+import { readSettingsKeys } from "@/lib/settingsKeys";
 
 export const dynamic = "force-dynamic";
 // Vercel Hobby autorise au maximum 60 secondes par Function. Le plafond de
@@ -37,12 +38,13 @@ export async function GET(request) {
   const dryRun = new URL(request.url).searchParams.get("dryRun") === "1";
 
   try {
-    const [{ data: settings }, { data: competitions, error: competitionError }] = await Promise.all([
-      db.from("site_settings").select("data").eq("id", 1).maybeSingle(),
+    const [settings, { data: competitions, error: competitionError }] = await Promise.all([
+      // Réglage illisible : le direct continue avec ses valeurs par défaut.
+      readSettingsKeys(db, ["football_live_strategy"]).catch(() => null),
       db.from("competitions").select("id,name,provider,ext").eq("live_enabled", true).not("provider", "is", null),
     ]);
     if (competitionError) throw competitionError;
-    const strategy = { ...DEFAULT_STRATEGY, ...(settings?.data?.football_live_strategy || {}) };
+    const strategy = { ...DEFAULT_STRATEGY, ...(settings?.football_live_strategy || {}) };
     const beforeMinutes = clamp(strategy.window_before_minutes, 5, 120, DEFAULT_STRATEGY.window_before_minutes);
     const afterMinutes = clamp(strategy.window_after_minutes, 90, 300, DEFAULT_STRATEGY.window_after_minutes);
     const maxMatches = clamp(strategy.max_concurrent_matches, 1, 20, DEFAULT_STRATEGY.max_concurrent_matches);

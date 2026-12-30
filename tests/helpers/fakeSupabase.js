@@ -100,6 +100,8 @@ export function createFakeSupabase(seed = {}, { maxRows = 1000, rpc = {}, unique
     const builder = {
       select(columns, options = {}) {
         if (state.op !== "select") state.returning = true;
+        // Réglages demandés clé par clé : « cle:data->cle,… », null si absente.
+        else if (name === "site_settings" && /^\w+:data->\w+(,\w+:data->\w+)*$/.test(columns || "")) state.columns = columns.split(",").map((part) => part.split(":"));
         if (options.head && options.count) state.countOnly = true;
         // Comme PostgREST : `count` accompagne aussi une lecture normale (total avant pagination).
         else if (options.count) state.withCount = true;
@@ -227,7 +229,7 @@ export function createFakeSupabase(seed = {}, { maxRows = 1000, rpc = {}, unique
           return insertRows([payload])[0];
         });
       }
-      const data = rows.map((row) => ({ ...row }));
+      const data = rows.map((row) => state.columns ? Object.fromEntries(state.columns.map(([alias, path]) => [alias, readColumn(row, path)])) : { ...row });
       if (state.mode === "single") return data.length === 1 ? { data: data[0], error: null } : { data: null, error: { message: `single: ${data.length} ligne(s)` } };
       if (state.mode === "maybeSingle") return data.length <= 1 ? { data: data[0] || null, error: null } : { data: null, error: { message: "maybeSingle: plusieurs lignes" } };
       if (state.op === "select" && state.withCount) return { data, count: table(name).filter(matches).length, error: null };
@@ -244,6 +246,14 @@ export function createFakeSupabase(seed = {}, { maxRows = 1000, rpc = {}, unique
     async rpc(name, args) {
       rpcCalls.push({ name, args });
       if (rpc[name]) return rpc[name](args);
+      // Comme la migration 20261230230000 : fusion des clés, révision avancée.
+      if (name === "patch_site_settings") {
+        const row = table("site_settings").find((item) => item.id === 1);
+        const rev = Number(row?.data?._rev) || 0;
+        if (!row || (args.p_rev !== null && args.p_rev !== rev)) return { data: null, error: null };
+        row.data = { ...row.data, ...JSON.parse(JSON.stringify(args.p_patch)), _rev: rev + 1 };
+        return { data: rev + 1, error: null };
+      }
       if (name === "claim_player_history_work") {
         let row = table("player_history_work").find((item) => item.player_id === args.p_player && item.season === args.p_season);
         const unavailable = (row?.state === "done" && !args.p_force) || (row?.lease_expires_at && Date.parse(row.lease_expires_at) > Date.now());
