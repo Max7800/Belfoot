@@ -32,24 +32,24 @@ describe("adresse du site : une seule source, aucun domaine en dur", () => {
   });
 });
 
-describe("indexation fermée tant que le site n'a pas son domaine", () => {
-  it("réglage par défaut : fermé", () => {
-    expect(siteConfig.seo.indexable).toBe(false);
+describe("ouverture à Google par étapes", () => {
+  it("réglage actuel : fermé", () => {
+    expect(siteConfig.seo.stage).toBe(0);
   });
   it("robots.txt : exploration permise (pour lire « noindex »), aucun sitemap annoncé ; ouvert : sitemap et hôte", () => {
     expect(robots()).toEqual({ rules: { userAgent: "*", allow: ["/", "/api/article-share/", "/api/public/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] } });
-    siteConfig.seo.indexable = true;
+    siteConfig.seo.stage = 4;
     try {
       const open = robots();
       expect(open.rules).toEqual({ userAgent: "*", allow: ["/", "/api/article-share/", "/api/public/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] });
       expect(open.sitemap).toMatch(/\/sitemap\.xml$/);
       expect(open.host).toMatch(/^https?:\/\//);
-    } finally { siteConfig.seo.indexable = false; }
+    } finally { siteConfig.seo.stage = 0; }
   });
   it("layout racine : noindex selon le réglage, adresse de base depuis lib/siteUrl.js", () => {
     const layout = read("app/layout.js");
     expect(layout).toContain("metadataBase: new URL(siteOrigin()),");
-    expect(layout).toContain("...(siteConfig.seo?.indexable ? {} : { robots: { index: false, follow: false } }),");
+    expect(layout).toContain("...(isIndexable() ? {} : { robots: { index: false, follow: false } }),");
   });
 });
 
