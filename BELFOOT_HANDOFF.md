@@ -4,8 +4,6 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
-| Passage à belfoot.com | Claude, 23/12 | `claude/domaine` | `next.config.js`, `config/site.js` | belfoot.com et www reliés au projet le 30/12 ; fusion après les mentions légales, les adresses Supabase Auth et l'accord de Max |
-| Éditeur du site saisi dans l'admin, image de partage | Claude, 23/12 | `claude/infos-legales` | `lib/legalIdentity.js`, `components/admin/LegalPanel.js`, pages légales, `app/opengraph-image.js`, `app/apple-icon.js` | PR ouverte, attend l'accord de Max |
 | Santé des données dans l'admin, compositions redemandées | Claude, 23/12 | `claude/sante-donnees` | migration `20261223090000_data_health.sql` à appliquer AVANT la fusion, `lib/dataHealth.js`, `SystemStatusPanel.js`, `rereadSheets.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
 ## Santé des données (23 décembre)
@@ -45,8 +43,10 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Reprise des imports historiques repoussée au 15/01/2027 à 11 h 07.
 ## Lectures Supabase allégées (30 décembre, soir)
 - `site_settings` pèse 400 Ko, dont 200 Ko de plan d'import. Un passage « détails » le téléchargeait cinq fois, et 72 passages ont lieu par jour. Crons et tâches lisent maintenant les clés utiles : `readSettingsKeys`, et `readImportPlan` partagé pendant une minute au plus (`lib/settingsKeys.js`). Un réglage ajouté à `competition-refresh` doit entrer dans `REFRESH_SETTINGS_KEYS` (contrôlé par `tests/settingsKeys.test.js`).
-- `patch_site_settings` (migration `20261230230000`, À APPLIQUER avec l'accord de Max) : la base fusionne les clés changées, sans lecture ni réécriture complète. Tant qu'elle n'est pas installée, `updateSiteSettings` garde l'ancienne méthode, l'ordre n'a donc pas d'importance.
+- `patch_site_settings` (migration `20261230230000`, appliquée le 30/12 à 23 h avec l'accord de Max) : la base fusionne les clés changées, sans lecture ni réécriture complète. Si elle manque, `updateSiteSettings` garde l'ancienne méthode.
 - Laissés en lecture complète : `national-refresh` (24 par jour), les historiques (en pause) et les écrans d'administration.
+
+- Mentions légales remplies par Max le 30/12 (aucune adresse postale demandée à un particulier). Avant l'ouverture à Google : afficher son nom, ou fermer inscriptions et forum.
 
 ## Référencement et jour du domaine (23 décembre)
 
