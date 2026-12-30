@@ -12,6 +12,7 @@ import { readEditorialSettings } from "@/lib/editorialSettings";
 import { supabase } from "@/lib/supabaseClient";
 import { readAll } from "@/lib/readAll";
 import { slugify } from "@/lib/slugify";
+import { rescueNews } from "@/lib/rescueArticles";
 
 export const dynamic = "force-dynamic";
 const loadEditorialSettings = cache(() => readEditorialSettings().catch(() => editorialSettings()));
@@ -53,6 +54,7 @@ export default async function CollectionList({ params, searchParams }) {
         .catch(() => ({ error: true })),
       loadEditorialSettings(),
     ]);
+    if (result.error) { result.data = await rescueNews(); result.error = null; }
     if (filters.rubricId && !settings.rubrics.some(({ id }) => id === filters.rubricId)) notFound();
     return <NewsArchive entries={result.error ? [] : result.data || []} settings={settings} unavailable={Boolean(result.error)} {...filters} />;
   }

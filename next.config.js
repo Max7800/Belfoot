@@ -62,6 +62,12 @@ const nextConfig = {
       ...CACHED_PAGES,
     ];
   },
+  // Ancienne adresse vers le domaine. Pas l'API : les tâches planifiées de Supabase
+  // appellent encore l'ancienne adresse et ne suivent pas une redirection. 301 et non 308 :
+  // compris de tous les robots d'aperçu (liens déjà partagés sur X, Facebook, WhatsApp).
+  async redirects() {
+    return [{ source: "/:path((?!api/).*)", has: [{ type: "host", value: "belfoot.vercel.app" }], destination: "https://belfoot.com/:path", statusCode: 301 }];
+  },
   async rewrites() {
     return [{ source: "/sitemap-:section([a-z]+).xml", destination: "/sitemaps/:section.xml" }];
   },

@@ -4,6 +4,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 
 | Chantier | Qui | Branche | Fichiers | État |
 | --- | --- | --- | --- | --- |
+| Passage à belfoot.com | Claude, 23/12 | `claude/domaine` | `next.config.js`, `config/site.js` | belfoot.com et www reliés au projet le 30/12 ; fusion après les mentions légales, les adresses Supabase Auth et l'accord de Max |
 | Éditeur du site saisi dans l'admin, image de partage | Claude, 23/12 | `claude/infos-legales` | `lib/legalIdentity.js`, `components/admin/LegalPanel.js`, pages légales, `app/opengraph-image.js`, `app/apple-icon.js` | PR ouverte, attend l'accord de Max |
 | Santé des données dans l'admin, compositions redemandées | Claude, 23/12 | `claude/sante-donnees` | migration `20261223090000_data_health.sql` à appliquer AVANT la fusion, `lib/dataHealth.js`, `SystemStatusPanel.js`, `rereadSheets.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
@@ -33,12 +34,19 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Réponse : index qui contiennent les colonnes lues (`*_player_read`), nettoyage automatique dès 2 % de lignes changées, et un paquet trop lent coupé en deux au lieu d'être relancé à l'identique (`readChunks`). Une colonne ajoutée à ces lectures doit l'être aussi dans l'index, sinon la lecture redevient lourde.
 - Doublons (#362, #363) en ligne : 54 fiches réunies. Abdullahi (417801 / 388461) : deux joueurs que le fournisseur mélange à La Gantoise II, à traiter à la main.
 
+## Coupure Supabase (30 décembre)
+- Quotas gratuits dépassés sur le cycle du 5 décembre au 5 janvier : données envoyées 9,5/5 Go, journaux 2,2/1 Go, recherches dans les journaux 102/100 Go. Restriction possible dès le 31/12 (réponses 402). Ne plus interroger les journaux Supabase d'ici là. `cron.job_run_details` vidé avec l'accord de Max (base 473 → 352 Mo) ; il se remplit d'environ 1 Mo par jour.
+- Mode secours : `lib/rescueArticles.js` sert `data/secours/articles.json` (articles publiés seulement, dépôt PUBLIC : jamais de brouillon). Base fermée : copie ; base lente sur un article : erreur, l'ancienne page reste. Images copiées dans `public/secours` avant chaque compilation (`scripts/rescue-images.mjs`), jamais bloquant. Bandeau `components/MaintenanceNotice.js`, déclenché par la première réponse 402 du navigateur.
+- À chaque mise en ligne : régénérer `data/secours/articles.json` depuis la base.
+- Reprise des imports historiques repoussée au 15/01/2027 à 11 h 07.
 ## Référencement et jour du domaine (23 décembre)
 
 - « En bref » (`InBrief`) : phrases et liens écrits par le serveur au bas des fiches, pour les moteurs et les assistants qui n'exécutent pas la page. Joueurs belges seulement (lecture gardée 12 h) ; les liens vers coéquipiers et joueurs d'un club viennent de l'annuaire partagé, sans lecture de plus.
 - Fil d'Ariane sur toutes les rubriques. `OnlyAt` évite un double fil sur les pages en dessous ; `visible={false}` quand la page montre déjà son chemin.
 - `/llms.txt` décrit le site et le sens des chiffres. Les robots d'assistants sont admis par la règle générale de `robots.js`.
-- Jour du domaine, dans l'ordre : 1. brancher le domaine dans Vercel et le mettre en principal (l'adresse .vercel.app doit rediriger) ; 2. `config/site.js` : `seo.indexable: true` et `domain` ; 3. redéployer, vérifier canonique, sitemap et robots ; 4. Supabase Auth : adresse du site et adresses de retour ; 5. Google, Discord et Twitch : adresses autorisées ; 6. secret `belfoot_site_url` du coffre Supabase (les tâches planifiées appellent cette adresse) ; 7. Search Console et Bing Webmaster : validation, envoi du sitemap.
+- Jour du domaine (belfoot.com, choisi par Max), dans l'ordre : 1. domaine acheté et relié au projet Vercel `belfoot`, `www` redirigé vers `belfoot.com` ; 2. Supabase Auth : adresse du site `https://belfoot.com` et adresse de retour `https://belfoot.com/**` (garder l'ancienne) ; 3. éditeur saisi dans l'admin, Mentions légales ; 4. fusionner `claude/domaine` : indexation ouverte et ancienne adresse redirigée ; 5. contrôler canonique, sitemap, robots, connexion et un passage de chaque cron ; 6. Search Console et Bing Webmaster.
+- Google, Discord et Twitch : rien à changer, leur adresse de retour est celle de Supabase. Les visiteurs connectés sur l'ancienne adresse se reconnectent une fois.
+- Les sept tâches planifiées appellent `belfoot_site_url`, l'ancienne adresse, et ne suivent pas une redirection : ne jamais rediriger `belfoot.vercel.app` depuis le tableau de bord Vercel tant que ce secret n'a pas changé. La redirection de `next.config.js` laisse `/api` de côté.
 
 ## Limite de déploiements Vercel (22 décembre, 20 h 28)
 
