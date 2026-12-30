@@ -5,6 +5,7 @@ import { readEditorialSettings } from "@/lib/editorialSettings";
 import StructuredData from "@/components/StructuredData";
 import siteConfig from "@/config/site";
 import { absoluteUrl } from "@/lib/siteUrl";
+import { rescueNews } from "@/lib/rescueArticles";
 
 export const revalidate = 300;
 export const metadata = {
@@ -20,13 +21,13 @@ async function readHomeNews(settingsPromise) {
   const recent = publicNews().order("published_at", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false }).order("id").limit(80).abortSignal(AbortSignal.timeout(6000));
   const [{ data, error }, settings] = await Promise.all([recent, settingsPromise]);
-  if (error) return { news: [], dossier: null, error: true, settings };
 
-  const rows = data || [];
+  // Lecture impossible : les articles de la copie valent mieux qu'un encart vide.
+  const rows = error ? (await rescueNews()).map(({ body, seo, images, data: extra, ...entry }) => ({ ...entry, rubric: extra?.rubric, contentType: extra?.contentType })) : data || [];
   const recentIds = new Set(rows.map(({ id }) => id));
   const missingIds = [...new Set([settings.featuredId, settings.dossierId])].filter((id) => id && !recentIds.has(id));
   let selectedRows = [];
-  if (missingIds.length) {
+  if (missingIds.length && !error) {
     const { data: selected } = await publicNews().in("id", missingIds).abortSignal(AbortSignal.timeout(6000));
     selectedRows = selected || [];
   }

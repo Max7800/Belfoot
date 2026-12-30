@@ -4,6 +4,7 @@ import { siteOrigin } from "@/lib/siteUrl";
 import ThemeModeProvider from "@/components/ThemeModeProvider";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import MaintenanceNotice from "@/components/MaintenanceNotice";
 
 function hexToChannels(hex) {
   const h = (hex || "#1CA3DD").replace("#", "");
@@ -29,6 +30,7 @@ export default function RootLayout({ children }) {
       <body>
         <ThemeModeProvider>
           <Navbar />
+          <MaintenanceNotice />
           <main className="mx-auto min-h-[70vh] w-full max-w-6xl px-4 py-8">{children}</main>
           <Footer />
         </ThemeModeProvider>

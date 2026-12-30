@@ -7,7 +7,8 @@ export const siteConfig = {
   // Adresse du site : lib/siteUrl.js (fournie par Vercel, aucun domaine en dur).
   domain: "belfoot.com",
   // Indexation par les moteurs de recherche. false : pages « noindex », pas de sitemap annoncé.
-  seo: { indexable: true },
+  // À ouvrir quand les mentions légales sont remplies et le quota Supabase reparti.
+  seo: { indexable: false },
   description: "L’actualité du football belge : Pro League, Challenger Pro League, Croky Cup, Diables Rouges, espoirs et Belges à l’étranger, avec scores, classements et statistiques.",
   locale: "fr",
 

@@ -34,6 +34,11 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Réponse : index qui contiennent les colonnes lues (`*_player_read`), nettoyage automatique dès 2 % de lignes changées, et un paquet trop lent coupé en deux au lieu d'être relancé à l'identique (`readChunks`). Une colonne ajoutée à ces lectures doit l'être aussi dans l'index, sinon la lecture redevient lourde.
 - Doublons (#362, #363) en ligne : 54 fiches réunies. Abdullahi (417801 / 388461) : deux joueurs que le fournisseur mélange à La Gantoise II, à traiter à la main.
 
+## Coupure Supabase (30 décembre)
+- Quotas gratuits dépassés sur le cycle du 5 décembre au 5 janvier : données envoyées 9,5/5 Go, journaux 2,2/1 Go, recherches dans les journaux 102/100 Go. Restriction possible dès le 31/12 (réponses 402). Ne plus interroger les journaux Supabase d'ici là. `cron.job_run_details` vidé avec l'accord de Max (base 473 → 352 Mo) ; il se remplit d'environ 1 Mo par jour.
+- Mode secours : `lib/rescueArticles.js` sert `data/secours/articles.json` (articles publiés seulement, dépôt PUBLIC : jamais de brouillon). Base fermée : copie ; base lente sur un article : erreur, l'ancienne page reste. Images copiées dans `public/secours` avant chaque compilation (`scripts/rescue-images.mjs`), jamais bloquant. Bandeau `components/MaintenanceNotice.js`, déclenché par la première réponse 402 du navigateur.
+- À chaque mise en ligne : régénérer `data/secours/articles.json` depuis la base.
+- Reprise des imports historiques repoussée au 15/01/2027 à 11 h 07.
 ## Référencement et jour du domaine (23 décembre)
 
 - « En bref » (`InBrief`) : phrases et liens écrits par le serveur au bas des fiches, pour les moteurs et les assistants qui n'exécutent pas la page. Joueurs belges seulement (lecture gardée 12 h) ; les liens vers coéquipiers et joueurs d'un club viennent de l'annuaire partagé, sans lecture de plus.
