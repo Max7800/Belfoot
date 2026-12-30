@@ -39,6 +39,11 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Mode secours : `lib/rescueArticles.js` sert `data/secours/articles.json` (articles publiés seulement, dépôt PUBLIC : jamais de brouillon). Base fermée : copie ; base lente sur un article : erreur, l'ancienne page reste. Images copiées dans `public/secours` avant chaque compilation (`scripts/rescue-images.mjs`), jamais bloquant. Bandeau `components/MaintenanceNotice.js`, déclenché par la première réponse 402 du navigateur.
 - À chaque mise en ligne : régénérer `data/secours/articles.json` depuis la base.
 - Reprise des imports historiques repoussée au 15/01/2027 à 11 h 07.
+## Lectures Supabase allégées (30 décembre, soir)
+- `site_settings` pèse 400 Ko, dont 200 Ko de plan d'import. Un passage « détails » le téléchargeait cinq fois, et 72 passages ont lieu par jour. Crons et tâches lisent maintenant les clés utiles : `readSettingsKeys`, et `readImportPlan` partagé pendant une minute au plus (`lib/settingsKeys.js`). Un réglage ajouté à `competition-refresh` doit entrer dans `REFRESH_SETTINGS_KEYS` (contrôlé par `tests/settingsKeys.test.js`).
+- `patch_site_settings` (migration `20261230230000`, À APPLIQUER avec l'accord de Max) : la base fusionne les clés changées, sans lecture ni réécriture complète. Tant qu'elle n'est pas installée, `updateSiteSettings` garde l'ancienne méthode, l'ordre n'a donc pas d'importance.
+- Laissés en lecture complète : `national-refresh` (24 par jour), les historiques (en pause) et les écrans d'administration.
+
 ## Référencement et jour du domaine (23 décembre)
 
 - « En bref » (`InBrief`) : phrases et liens écrits par le serveur au bas des fiches, pour les moteurs et les assistants qui n'exécutent pas la page. Joueurs belges seulement (lecture gardée 12 h) ; les liens vers coéquipiers et joueurs d'un club viennent de l'annuaire partagé, sans lecture de plus.

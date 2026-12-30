@@ -27,6 +27,7 @@ import { syncBelgianSeasonStats } from "./belgianSeasonStats";
 import { VERIFIED_RESERVES, VERIFIED_BACKFILL_PER_CALENDAR, verifiedHistoricalFixtures } from "./abroadCalendarAudit";
 import { readAll } from "@/lib/readAll";
 import { updateSiteSettings } from "@/lib/siteSettings";
+import { readSettingsKeys } from "@/lib/settingsKeys";
 import { isLeaseLost } from "@/lib/runLease";
 
 export const FIXTURES_EVERY_HOURS = 20;
@@ -238,9 +239,8 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   const provider = getProvider("apifootball");
   const now = ctx.now || new Date();
   const deadline = Number(ctx.deadline) || Infinity;
-  const { data: settings, error: settingsError } = await db.from("site_settings").select("data").eq("id", 1).maybeSingle();
-  if (settingsError) throw settingsError;
-  const state = { leagues: {}, ...(settings?.data?.football_abroad_follow_state || {}) };
+  const settings = await readSettingsKeys(db, ["football_abroad_follow_state", "football_history_pause_until", "football_jpl_history_enabled"]);
+  const state = { leagues: {}, ...(settings.football_abroad_follow_state || {}) };
   const notes = [];
   const recoveries = { ...(state.recoveries || {}) };
 
@@ -474,14 +474,14 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   // 4. Nouveaux Belges du balayage complétés tout seuls (30/10/2026) : parcours en
   // club, puis saisons passées, un joueur par passage et seulement avec les appels
   // restants du passage (le programme et les feuilles de match passent d'abord).
-  const historyPaused = Date.parse(settings?.data?.football_history_pause_until || "") > nowMs;
+  const historyPaused = Date.parse(settings.football_history_pause_until || "") > nowMs;
   const historyCalls = () => Math.min(callsLeft(), HISTORY_CALLS_CEILING - (Number(ctx.requestTracker?.count) || 0));
   if (!historyPaused && provider?.fetchPlayerCareer && historyCalls() >= 2 && Date.now() < deadline) {
     try {
       const career = await syncPlayerCareers(db, { provider: "apifootball", name: "Belges à l'étranger" }, { ...ctx, abroadBelgians: true, onlyMissing: true, batchSize: 1, includeCareerStats: false });
       if (typeof career === "object" && career.progress?.current > 0) notes.push("parcours d'un nouveau Belge");
       else if (historyCalls() >= 1 && Date.now() < deadline) {
-        const seasons = await syncBelgianSeasonStats(db, { ...ctx, expandHistory: settings?.data?.football_jpl_history_enabled === true, now, batchSize: 1, requestLimit: historyCalls(), deadline });
+        const seasons = await syncBelgianSeasonStats(db, { ...ctx, expandHistory: settings.football_jpl_history_enabled === true, now, batchSize: 1, requestLimit: historyCalls(), deadline });
         if (seasons.calls > 0) notes.push(`saisons passées : ${seasons.detail.split(" · ")[0]}`);
       }
     } catch (error) {
