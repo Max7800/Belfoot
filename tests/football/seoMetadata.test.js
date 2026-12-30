@@ -200,7 +200,7 @@ describe("articles, partage et données structurées", () => {
     expect(mayCrawl("/api/admin")).toBe(false);
     expect(mayCrawl("/api/article-share-private")).toBe(false);
     expect(mayCrawl("/admin")).toBe(false);
-    expect(structured).toMatchObject({ "@type": "NewsArticle", mainEntityOfPage: url, headline: entry.title, datePublished: "2026-12-17T17:37:00.000Z", dateModified: "2026-12-17T17:42:00.000Z", author: { "@type": "Organization", name: "Belfoot" }, publisher: { name: "Belfoot" } });
+    expect(structured).toMatchObject({ "@type": "NewsArticle", mainEntityOfPage: url, headline: entry.title, datePublished: "2026-12-17T17:37:00.000Z", dateModified: "2026-12-17T17:42:00.000Z", publisher: { name: "Belfoot" } });
     expect(structured).not.toHaveProperty("author");
   });
 

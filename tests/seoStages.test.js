@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+vi.mock("@/lib/statuses", () => ({ BELFOOT_STATUS_OPTIONS: [] }));
+vi.mock("@/lib/supabaseClient", () => ({ supabase: null }));
 import { closedPaths, isIndexable, LAST_STAGE, openSections, seoStage } from "@/lib/seoStages";
 import { readSitemapSection, SITEMAP_SECTIONS, sitemapIndexXml } from "@/lib/sitemaps";
 
