@@ -1,5 +1,6 @@
 import "./globals.css";
 import siteConfig from "@/config/site";
+import { isIndexable } from "@/lib/seoStages";
 import { siteOrigin } from "@/lib/siteUrl";
 import ThemeModeProvider from "@/components/ThemeModeProvider";
 import Navbar from "@/components/Navbar";
@@ -14,14 +15,14 @@ function hexToChannels(hex) {
 }
 
 // Métadonnées communes : adresse depuis lib/siteUrl.js, indexation selon
-// siteConfig.seo.indexable (fermée tant que le site n'a pas son domaine).
+// l'étape d'ouverture (lib/seoStages.js).
 export const metadata = {
   metadataBase: new URL(siteOrigin()),
   title: { default: siteConfig.name, template: `%s · ${siteConfig.name}` },
   description: siteConfig.description,
   openGraph: { siteName: siteConfig.name, locale: "fr_BE", type: "website" },
   twitter: { card: "summary_large_image" },
-  ...(siteConfig.seo?.indexable ? {} : { robots: { index: false, follow: false } }),
+  ...(isIndexable() ? {} : { robots: { index: false, follow: false } }),
 };
 
 export default function RootLayout({ children }) {
