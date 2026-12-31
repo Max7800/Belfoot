@@ -17,6 +17,8 @@ beforeAll(async () => {
     create table player_team_seasons(player_id uuid,club_id uuid,season_start_year integer,active boolean default true,is_primary boolean default true);
     create table matches(id uuid primary key,external_id text default '1',competition_id uuid,home_club_id uuid,away_club_id uuid,kickoff timestamptz,status text default 'finished',lineups_synced_at timestamptz,player_stats_synced_at timestamptz,ext jsonb default '{}');
     create table match_lineups(match_id uuid);
+    alter table competitions add column competition_type text default 'league'; alter table players add column tracked boolean default true;
+    create table player_season_stats(id uuid primary key,player_id uuid,competition_id uuid,season text,source text default 'apifootball',appearances integer,lineups integer,minutes integer,goals integer,assists integer,rating numeric,locked boolean default false);
     insert into competitions(id,name,ext,public_visible) values('${id(1)}','Championnat','${cover(true)}',true),('${id(2)}','Coupe','${cover(false)}',true),('${id(3)}','Masquée','${cover(true)}',false);
     insert into clubs(id,name) values('${id(11)}','Nord'),('${id(12)}','Sud'),('${id(13)}','Nord II'); insert into clubs(id,name,ext) values('${id(14)}','Ailleurs','{}');
     insert into matches(id,competition_id,home_club_id,away_club_id,kickoff,status,lineups_synced_at,player_stats_synced_at) values
@@ -31,15 +33,34 @@ beforeAll(async () => {
     insert into players(id,name,birth_date,club_id) values('${id(31)}','A. Deux',null,'${id(12)}'),('${id(32)}','B. Réserve','2006-01-01','${id(11)}'),('${id(33)}','C. Pareil','2005-05-05','${id(11)}'),('${id(34)}','Claude Pareil','2005-05-05','${id(11)}'),('${id(35)}','D. Perdu','2004-04-04',null),('${id(36)}','E. Inconnu','2003-03-03','${id(14)}');
     insert into player_team_seasons(player_id,club_id,season_start_year) values('${id(31)}','${id(11)}',${year}),('${id(31)}','${id(12)}',${year}),('${id(32)}','${id(11)}',${year}),('${id(32)}','${id(13)}',${year});`);
   await db.exec("begin;" + await readFile(new URL("../../supabase/migrations/20261223090000_data_health.sql", import.meta.url), "utf8") + "commit;");
+  // L'ancienne saison est la copie ; gardien à matchs complets : vraie répétition si la note
+  // diffère ; ligne verrouillée : contrôlée à la main ; coupe : traitée ailleurs.
+  await db.exec(`insert into player_season_stats(id,player_id,competition_id,season,appearances,lineups,minutes,goals,assists,rating,locked) values
+    ('${id(51)}','${id(31)}','${id(1)}','2023',35,29,2097,4,4,7.1,false),('${id(52)}','${id(31)}','${id(1)}','2024',35,29,2097,4,4,7.1,false),
+    ('${id(53)}','${id(32)}','${id(1)}','2023-2024',38,38,3420,0,0,7.18,false),('${id(54)}','${id(32)}','${id(1)}','2024',38,38,3420,0,0,7.09,false),
+    ('${id(55)}','${id(33)}','${id(1)}','2023',20,20,1500,1,0,6.5,true),('${id(56)}','${id(33)}','${id(1)}','2024',20,20,1500,1,0,6.5,false),
+    ('${id(57)}','${id(34)}','${id(1)}','2023',2,2,150,0,0,6.5,false),('${id(58)}','${id(34)}','${id(1)}','2024',2,2,150,0,0,6.5,false),
+    ('${id(59)}','${id(31)}','${id(2)}','2023',3,1,90,0,0,6.1,false)`);
+  await db.exec("begin;" + await readFile(new URL("../../supabase/migrations/20261231010000_copied_seasons.sql", import.meta.url), "utf8") + "commit;");
   report = Object.fromEntries(dataHealthReport((await db.query("select * from data_health()")).rows).map((check) => [check.key, check]));
 });
 afterAll(async () => { await db?.close(); });
 
 it("chaque anomalie visible est comptée, une compétition masquée jamais", () => {
-  expect(Object.fromEntries(Object.entries(report).map(([key, { total }]) => [key, total]))).toEqual({ live_stuck: 1, overdue: 1, no_stats: 1, two_clubs: 1, twins: 1, no_lineups: 1, club_country: 1, no_club: 1 });
+  expect(Object.fromEntries(Object.entries(report).map(([key, { total }]) => [key, total]))).toEqual({ live_stuck: 1, overdue: 1, no_stats: 1, two_clubs: 1, twins: 1, no_lineups: 1, club_country: 1, no_club: 1, copied_season: 1 });
   expect(report.two_clubs.examples).toEqual(["A. Deux : Nord et Sud"]);
   expect(report.twins.examples).toEqual(["C. Pareil et Claude Pareil"]);
   expect(report.no_stats.examples[0]).toMatch(/^Sud – Nord, Championnat, \d\d\/\d\d$/);
+});
+it("saison copiée : l'ancienne seule, une fois redemandée elle sort de la file, sauvegarde faite", async () => {
+  expect(report.copied_season.examples).toEqual(["A. Deux : Championnat 2023-2024"]);
+  const rows = async (unchecked) => (await db.query("select stat_id,season,copied_from from copied_season_rows(500,$1)", [unchecked])).rows;
+  expect(await rows(true)).toEqual([{ stat_id: id(51), season: 2023, copied_from: 2024 }]);
+  await db.exec(`insert into season_rechecks(player_id,season,corrected) values('${id(31)}',2023,false)`);
+  expect(await rows(true)).toEqual([]);
+  expect(await rows(false)).toHaveLength(1);
+  expect((await db.query("select id from belfoot_backup.copied_seasons_20261231 order by id")).rows.map((row) => row.id)).toEqual([id(51), id(59)]);
+  expect((await db.query("select has_function_privilege('anon','copied_season_rows(integer,boolean)','execute') a, has_table_privilege('anon','season_rechecks','select') b")).rows[0]).toEqual({ a: false, b: false });
 });
 it("composition vide relue ; match du jour, composition connue : non", async () => {
   expect((await db.query("select match_id from matches_without_lineups(100)")).rows.map((row) => row.match_id)).toEqual([id(25)]);
