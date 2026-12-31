@@ -41,6 +41,12 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Mode secours : `lib/rescueArticles.js` sert `data/secours/articles.json` (articles publiés seulement, dépôt PUBLIC : jamais de brouillon). Base fermée : copie ; base lente sur un article : erreur, l'ancienne page reste. Images copiées dans `public/secours` avant chaque compilation (`scripts/rescue-images.mjs`), jamais bloquant. Bandeau `components/MaintenanceNotice.js`, déclenché par la première réponse 402 du navigateur.
 - À chaque mise en ligne : régénérer `data/secours/articles.json` depuis la base.
 - Reprise des imports historiques repoussée au 15/01/2027 à 11 h 07.
+## Saisons passées copiées par le fournisseur (31 décembre)
+- API-Football renvoie parfois la saison suivante à la place d'une ancienne : 122 joueurs suivis, presque tous en Pro League (2023 = 2024) et en Challenger (2022 = 2023). Vérifié ailleurs sur sept joueurs : la plus ancienne est toujours la copie. `copiedSeasons` (`lib/playerSeasons.js`) la sort des totaux et la fiche dit « À vérifier » ; `copied_season_rows` applique la même règle en SQL (à garder identiques).
+- `recheckCopiedSeasons.js`, dans le suivi existant : une saison redemandée par passage, une seule fois (`season_rechecks`), réécrite seulement si les chiffres ont changé. Sauvegarde : `belfoot_backup.copied_seasons_20261231`. Une ligne corrigée à la main se verrouille (`locked`) et n'est plus marquée.
+- Migration `20261231010000_copied_seasons.sql` appliquée le 31/12 à 8 h 47 avec l'accord de Max (sans elle le suivi continue et note « saison copiée non relue »).
+- Une saison à l'étranger est dans `players.ext.league_stats` ou les feuilles de match, pas dans `player_season_stats` : un contrôle qui ne lit que cette table croit la saison absente (Y. Verschaeren, Serie B).
+
 ## Lectures Supabase allégées (30 décembre, soir)
 - `site_settings` pèse 400 Ko, dont 200 Ko de plan d'import. Un passage « détails » le téléchargeait cinq fois, et 72 passages ont lieu par jour. Crons et tâches lisent maintenant les clés utiles : `readSettingsKeys`, et `readImportPlan` partagé pendant une minute au plus (`lib/settingsKeys.js`). Un réglage ajouté à `competition-refresh` doit entrer dans `REFRESH_SETTINGS_KEYS` (contrôlé par `tests/settingsKeys.test.js`).
 - `patch_site_settings` (migration `20261230230000`, appliquée le 30/12 à 23 h avec l'accord de Max) : la base fusionne les clés changées, sans lecture ni réécriture complète. Si elle manque, `updateSiteSettings` garde l'ancienne méthode.

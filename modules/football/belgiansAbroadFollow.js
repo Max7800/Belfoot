@@ -28,6 +28,7 @@ import { VERIFIED_RESERVES, VERIFIED_BACKFILL_PER_CALENDAR, verifiedHistoricalFi
 import { readAll } from "@/lib/readAll";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readSettingsKeys } from "@/lib/settingsKeys";
+import { recheckCopiedSeasons } from "./recheckCopiedSeasons";
 import { isLeaseLost } from "@/lib/runLease";
 
 export const FIXTURES_EVERY_HOURS = 20;
@@ -469,6 +470,13 @@ export async function followBelgiansAbroad(db, ctx = {}) {
       if (isLeaseLost(error)) throw error;
       notes.push("doublons non vérifiés");
     }
+  }
+
+  // Saisons passées envoyées deux fois par le fournisseur : redemandées une fois, une par passage.
+  if (provider?.fetchPlayerCareerSeason && callsLeft() >= 1 && nowMs - (Date.parse(state.copiedSeasonsAt || "") || 0) >= DAY && Date.now() < deadline - DETAIL_BACKLOG_MARGIN_MS) {
+    const result = await recheckCopiedSeasons(db, provider, { ...ctx, providerTimeoutMs: 8000, providerAttempts: 1 }, { now });
+    notes.push(...result.notes);
+    if (result.done) state.copiedSeasonsAt = now.toISOString();
   }
 
   // 4. Nouveaux Belges du balayage complétés tout seuls (30/10/2026) : parcours en

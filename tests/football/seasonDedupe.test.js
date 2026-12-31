@@ -81,3 +81,28 @@ describe("détail d'une saison à l'écran", () => {
     expect(page).toContain("const display = seasonDisplay(season.rows, clubs);");
   });
 });
+
+describe("saison suivante renvoyée à la place de l'ancienne (Y. Verschaeren)", () => {
+  const rows = [
+    stat("v24", "pro", "rsca", "2024", 35, 2097, 4, 4, { rating: 7.108823 }), stat("v23", "pro", "rsca", "2023", 35, 2097, 4, 4, { rating: 7.108823 }),
+    stat("v23u", "uel", "rsca", "2023", 6, 473, 0, 0), stat("v25", "pro", "rsca", "2025", 28, 1409, 1, 3),
+  ];
+  it("l'ancienne est marquée et sort des totaux, la plus récente compte", () => {
+    const kept = dedupeSeasonStats(rows, competitions);
+    expect(Object.fromEntries(kept.map((row) => [row.id, row.copiedFrom || null]))).toEqual({ v24: null, v23: "2024-2025", v23u: null, v25: null });
+    const seasons = groupStatsBySeason(kept, competitions);
+    expect(seasons.map((season) => [season.year, season.totals.appearances, Boolean(season.unverified)])).toEqual([[2025, 28, false], [2024, 35, false], [2023, 6, true]]);
+  });
+  it("une saison entièrement à vérifier reste visible", () => {
+    const seasons = groupStatsBySeason(dedupeSeasonStats(rows.filter((row) => row.id !== "v23u"), competitions), competitions);
+    expect(seasons.find((season) => season.year === 2023)).toMatchObject({ unverified: true, totals: { appearances: 0 } });
+  });
+  it("gardien à matchs complets : copie seulement si la note est la même ; ligne contrôlée à la main, feuilles et petits chiffres jamais marqués", () => {
+    const pair = (extraOld, extraNew, apps = 38, minutes = 3420) => dedupeSeasonStats([stat("o", "sa", "roma", "2024", apps, minutes, 0, 0, extraOld), stat("n", "sa", "roma", "2025", apps, minutes, 0, 0, extraNew)], competitions).map((row) => row.copiedFrom || null);
+    expect(pair({ rating: 7.189473 }, { rating: 7.094736 })).toEqual([null, null]);
+    expect(pair({ rating: 7.189473 }, { rating: 7.189473 })).toEqual(["2025-2026", null]);
+    expect(pair({ locked: true }, {}, 20, 1500)).toEqual([null, null]);
+    expect(pair({}, { source: "match-sheets" }, 20, 1500)).toEqual([null, null]);
+    expect(pair({}, {}, 2, 150)).toEqual([null, null]);
+  });
+});
