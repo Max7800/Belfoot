@@ -106,3 +106,15 @@ describe("saison suivante renvoyée à la place de l'ancienne (Y. Verschaeren)",
     expect(pair({}, {}, 2, 150)).toEqual([null, null]);
   });
 });
+
+describe("copie venue d'un autre championnat (M. Vandevoordt)", () => {
+  const comps = { pl: { id: "pl", name: "Pro League", competition_type: "league" }, bl: { id: "bl", name: "Bundesliga", competition_type: "league" }, nl: { id: "nl", name: "UEFA Nations League", competition_type: "league" } };
+  const pair = (old, later, year = "2024", apps = 34, minutes = 428) => dedupeSeasonStats([stat("o", old, "genk", "2023", apps, minutes, 0, 0), stat("n", later, "rbl", year, apps, minutes, 0, 0)], comps).map((row) => row.copiedFrom || null);
+  it("l'ancienne saison est marquée ; ni sélection, ni même saison, ni petits chiffres", () => {
+    expect(pair("pl", "bl")).toEqual(["2024-2025", null]);
+    expect(pair("pl", "nl")).toEqual([null, null]);
+    expect(pair("pl", "bl", "2023")).toEqual([null, null]);
+    expect(pair("pl", "bl", "2024", 4, 200)).toEqual([null, null]);
+    expect(pair("pl", "bl", "2024", 34, 3060)).toEqual([null, null]);
+  });
+});

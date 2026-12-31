@@ -28,7 +28,7 @@ import { VERIFIED_RESERVES, VERIFIED_BACKFILL_PER_CALENDAR, verifiedHistoricalFi
 import { readAll } from "@/lib/readAll";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readSettingsKeys } from "@/lib/settingsKeys";
-import { nextCopiedSeason, recalcLeagueSeason } from "./recalcCopiedSeasons";
+import { nextCopiedSeason, RECALC_RULES, recalcLeagueSeason } from "./recalcCopiedSeasons";
 import { isLeaseLost } from "@/lib/runLease";
 
 export const FIXTURES_EVERY_HOURS = 20;
@@ -250,7 +250,7 @@ export async function followBelgiansAbroad(db, ctx = {}) {
 
   // Saisons passées envoyées deux fois par le fournisseur : une saison de championnat
   // recalculée depuis ses feuilles occupe tout le passage (17 appels) ; le suivi reprend au
-  // suivant. Trois saisons au total, puis une vérification par jour sans appel.
+  // suivant. Quelques saisons au total, puis une vérification par jour sans appel.
   if (provider?.fetchSeasonSheets && (Number(ctx.requestLimit) || 0) >= RECALC_CALLS && Date.now() < deadline - RECALC_MARGIN_MS
     && now.getTime() - (Date.parse(state.copiedSeasonsAt || "") || 0) >= DAY) {
     let next = null;
@@ -258,18 +258,19 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     catch (error) { if (isLeaseLost(error)) throw error; notes.push(`saisons copiées non lues (${String(error?.message || error).slice(0, 80)})`); }
     if (next) {
       const label = `${next.competition.name} ${next.season}-${Number(next.season) + 1}`;
-      const tries = (Number(state.copiedSeasons?.[next.key]?.tries) || 0) + 1;
+      const previous = state.copiedSeasons?.[next.key];
+      const tries = (previous?.rules === RECALC_RULES ? Number(previous.tries) || 0 : 0) + 1;
       let entry, note;
       try {
         const result = await recalcLeagueSeason(db, provider, next, { ...ctx, providerTimeoutMs: 20000, providerAttempts: 1 }, now);
         entry = { ...result, finished: true };
-        note = result.refused ? `${label} : non recalculée, contrôle ${result.control}` : `${label} : ${result.corrected} bilan(s) recalculé(s), ${result.kept} à vérifier, contrôle ${result.control}`;
+        note = result.refused ? `${label} : non recalculée, contrôle ${result.control}, buts ${result.goals} %` : `${label} : ${result.corrected} bilan(s) recalculé(s), ${result.kept} à vérifier, contrôle ${result.control}, buts ${result.goals} %`;
       } catch (error) {
         if (isLeaseLost(error)) throw error;
         entry = { error: String(error?.message || error).slice(0, 160) };
         note = `${label} : recalcul en échec (${entry.error})`;
       }
-      state.copiedSeasons = { ...(state.copiedSeasons || {}), [next.key]: { at: now.toISOString(), label, tries, ...entry } };
+      state.copiedSeasons = { ...(state.copiedSeasons || {}), [next.key]: { at: now.toISOString(), label, tries, rules: RECALC_RULES, ...entry } };
       await updateSiteSettings(db, { football_abroad_follow_state: state });
       return { detail: note, complete: true, meta: { recalculated: next.key } };
     }

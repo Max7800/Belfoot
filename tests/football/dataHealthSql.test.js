@@ -42,23 +42,30 @@ beforeAll(async () => {
     ('${id(57)}','${id(34)}','${id(1)}','2023',2,2,150,0,0,6.5,false),('${id(58)}','${id(34)}','${id(1)}','2024',2,2,150,0,0,6.5,false),
     ('${id(59)}','${id(31)}','${id(2)}','2023',3,1,90,0,0,6.1,false)`);
   await db.exec("begin;" + await readFile(new URL("../../supabase/migrations/20261231010000_copied_seasons.sql", import.meta.url), "utf8") + "commit;");
+  // Autre championnat la saison suivante : même règle que la fiche.
+  await db.exec(`insert into competitions(id,name,competition_type) values ('${id(91)}','Autre championnat','league'),('${id(92)}','UEFA Nations League','league');
+    insert into player_season_stats(id,player_id,competition_id,season,appearances,lineups,minutes,goals,assists,rating,locked) values
+    ('${id(61)}','${id(34)}','${id(1)}','2021',34,5,428,0,0,6.9,false),('${id(62)}','${id(34)}','${id(91)}','2022',34,5,428,0,0,6.9,false),
+    ('${id(63)}','${id(33)}','${id(1)}','2021',12,5,428,0,0,6.9,false),('${id(64)}','${id(33)}','${id(92)}','2022',12,5,428,0,0,6.9,false)`);
+  expect((await db.query("select stat_id from copied_season_rows(500)")).rows).toHaveLength(1);
+  await db.exec("begin;" + await readFile(new URL("../../supabase/migrations/20261231130000_copied_seasons_other_league.sql", import.meta.url), "utf8") + "commit;");
   report = Object.fromEntries(dataHealthReport((await db.query("select * from data_health()")).rows).map((check) => [check.key, check]));
 });
 afterAll(async () => { await db?.close(); });
 
 it("chaque anomalie visible est comptée, une compétition masquée jamais", () => {
-  expect(Object.fromEntries(Object.entries(report).map(([key, { total }]) => [key, total]))).toEqual({ live_stuck: 1, overdue: 1, no_stats: 1, two_clubs: 1, twins: 1, no_lineups: 1, club_country: 1, no_club: 1, copied_season: 1 });
+  expect(Object.fromEntries(Object.entries(report).map(([key, { total }]) => [key, total]))).toEqual({ live_stuck: 1, overdue: 1, no_stats: 1, two_clubs: 1, twins: 1, no_lineups: 1, club_country: 1, no_club: 1, copied_season: 2 });
   expect(report.two_clubs.examples).toEqual(["A. Deux : Nord et Sud"]);
   expect(report.twins.examples).toEqual(["C. Pareil et Claude Pareil"]);
   expect(report.no_stats.examples[0]).toMatch(/^Sud – Nord, Championnat, \d\d\/\d\d$/);
 });
 it("saison copiée : l'ancienne seule, une fois redemandée elle sort de la file, sauvegarde faite", async () => {
-  expect(report.copied_season.examples).toEqual(["A. Deux : Championnat 2023-2024"]);
+  expect(report.copied_season.examples).toEqual(["A. Deux : Championnat 2023-2024", "Claude Pareil : Championnat 2021-2022"]);
   const rows = async (unchecked) => (await db.query("select stat_id,season,copied_from from copied_season_rows(500,$1)", [unchecked])).rows;
-  expect(await rows(true)).toEqual([{ stat_id: id(51), season: 2023, copied_from: 2024 }]);
+  expect(await rows(true)).toEqual([{ stat_id: id(51), season: 2023, copied_from: 2024 }, { stat_id: id(61), season: 2021, copied_from: 2022 }]);
   await db.exec(`insert into season_rechecks(player_id,season,corrected) values('${id(31)}',2023,false)`);
-  expect(await rows(true)).toEqual([]);
-  expect(await rows(false)).toHaveLength(1);
+  expect(await rows(true)).toHaveLength(1);
+  expect(await rows(false)).toHaveLength(2);
   expect((await db.query("select id from belfoot_backup.copied_seasons_20261231 order by id")).rows.map((row) => row.id)).toEqual([id(51), id(59)]);
   expect((await db.query("select has_function_privilege('anon','copied_season_rows(integer,boolean)','execute') a, has_table_privilege('anon','season_rechecks','select') b")).rows[0]).toEqual({ a: false, b: false });
 });
