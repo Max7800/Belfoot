@@ -28,7 +28,7 @@ import { VERIFIED_RESERVES, VERIFIED_BACKFILL_PER_CALENDAR, verifiedHistoricalFi
 import { readAll } from "@/lib/readAll";
 import { updateSiteSettings } from "@/lib/siteSettings";
 import { readSettingsKeys } from "@/lib/settingsKeys";
-import { recheckCopiedSeasons } from "./recheckCopiedSeasons";
+import { nextCopiedSeason, recalcLeagueSeason } from "./recalcCopiedSeasons";
 import { isLeaseLost } from "@/lib/runLease";
 
 export const FIXTURES_EVERY_HOURS = 20;
@@ -40,6 +40,9 @@ export const DETAIL_MATCHES_PER_RUN = 2;
 export const DETAIL_BACKLOG_PER_RUN = 4;
 const DETAIL_BACKLOG_MARGIN_MS = 12000;
 const DETAIL_GRACE_MS = 6000;
+// Recalcul d'une saison copiée : 17 appels par quatre, puis une centaine d'écritures.
+const RECALC_CALLS = 20;
+const RECALC_MARGIN_MS = 28000;
 // Budget des passages ordinaires : les historiques ne profitent pas du surplus
 // accordé aux feuilles en attente.
 const HISTORY_CALLS_CEILING = 12;
@@ -244,6 +247,34 @@ export async function followBelgiansAbroad(db, ctx = {}) {
   const state = { leagues: {}, ...(settings.football_abroad_follow_state || {}) };
   const notes = [];
   const recoveries = { ...(state.recoveries || {}) };
+
+  // Saisons passées envoyées deux fois par le fournisseur : une saison de championnat
+  // recalculée depuis ses feuilles occupe tout le passage (17 appels) ; le suivi reprend au
+  // suivant. Trois saisons au total, puis une vérification par jour sans appel.
+  if (provider?.fetchSeasonSheets && (Number(ctx.requestLimit) || 0) >= RECALC_CALLS && Date.now() < deadline - RECALC_MARGIN_MS
+    && now.getTime() - (Date.parse(state.copiedSeasonsAt || "") || 0) >= DAY) {
+    let next = null;
+    try { next = await nextCopiedSeason(db, state.copiedSeasons); }
+    catch (error) { if (isLeaseLost(error)) throw error; notes.push(`saisons copiées non lues (${String(error?.message || error).slice(0, 80)})`); }
+    if (next) {
+      const label = `${next.competition.name} ${next.season}-${Number(next.season) + 1}`;
+      const tries = (Number(state.copiedSeasons?.[next.key]?.tries) || 0) + 1;
+      let entry, note;
+      try {
+        const result = await recalcLeagueSeason(db, provider, next, { ...ctx, providerTimeoutMs: 20000, providerAttempts: 1 }, now);
+        entry = { ...result, finished: true };
+        note = result.refused ? `${label} : non recalculée, contrôle ${result.control}` : `${label} : ${result.corrected} bilan(s) recalculé(s), ${result.kept} à vérifier, contrôle ${result.control}`;
+      } catch (error) {
+        if (isLeaseLost(error)) throw error;
+        entry = { error: String(error?.message || error).slice(0, 160) };
+        note = `${label} : recalcul en échec (${entry.error})`;
+      }
+      state.copiedSeasons = { ...(state.copiedSeasons || {}), [next.key]: { at: now.toISOString(), label, tries, ...entry } };
+      await updateSiteSettings(db, { football_abroad_follow_state: state });
+      return { detail: note, complete: true, meta: { recalculated: next.key } };
+    }
+    if (!notes.length) state.copiedSeasonsAt = now.toISOString();
+  }
 
   // Belges trouvés par le balayage et leurs clubs.
   const { data: players, error: playersError } = await readAll(() => db.from("players").select("id,club_id,ext").eq("tracked", true).eq("active", true).not("ext->league_stats", "is", null));
@@ -470,13 +501,6 @@ export async function followBelgiansAbroad(db, ctx = {}) {
       if (isLeaseLost(error)) throw error;
       notes.push("doublons non vérifiés");
     }
-  }
-
-  // Saisons passées envoyées deux fois par le fournisseur : redemandées une fois, une par passage.
-  if (provider?.fetchPlayerCareerSeason && callsLeft() >= 1 && nowMs - (Date.parse(state.copiedSeasonsAt || "") || 0) >= DAY && Date.now() < deadline - DETAIL_BACKLOG_MARGIN_MS) {
-    const result = await recheckCopiedSeasons(db, provider, { ...ctx, providerTimeoutMs: 8000, providerAttempts: 1 }, { now });
-    notes.push(...result.notes);
-    if (result.done) state.copiedSeasonsAt = now.toISOString();
   }
 
   // 4. Nouveaux Belges du balayage complétés tout seuls (30/10/2026) : parcours en
