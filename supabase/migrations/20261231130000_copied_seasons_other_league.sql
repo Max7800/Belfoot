@@ -8,10 +8,10 @@ returns table(stat_id uuid,player_id uuid,season integer,copied_from integer,com
 language sql stable security invoker set search_path='' set statement_timeout='8s' as $$
   with figures as materialized (
     select s.id,s.player_id,s.competition_id,substring(s.season from '\d{4}')::integer as y,s.locked,s.appearances,coalesce(s.lineups,0) as lineups,s.minutes,coalesce(s.goals,0) as goals,coalesce(s.assists,0) as assists,s.rating,c.name as competition,
-      c.name !~* '(qualif|nations|olymp|euro|world|mondial|champions|conf[eé]rence|gold)' as club_league
+      c.name !~* '(qualif|nations|olymp|euro|world|mondial|champions|conf[eé]rence|gold|uefa|jeunesse|youth|tournoi|tournament)' as club_league
     from public.player_season_stats s
       join public.players p on p.id=s.player_id and p.tracked is true and p.active is true
-      join public.competitions c on c.id=s.competition_id and lower(c.competition_type)='league' and c.name !~* '(cup|coupe|beker|pokal|copa|coppa|taça|friendl|amical)'
+      join public.competitions c on c.id=s.competition_id and lower(c.competition_type)='league' and c.name !~* '(cup|coupe|beker|pokal|copa|coppa|taça|friendl|amica)'
     where s.source='apifootball' and s.appearances>=3 and s.minutes>0
   )
   select a.id,a.player_id,a.y,min(b.y),a.competition

@@ -43,7 +43,7 @@ beforeAll(async () => {
     ('${id(59)}','${id(31)}','${id(2)}','2023',3,1,90,0,0,6.1,false)`);
   await db.exec("begin;" + await readFile(new URL("../../supabase/migrations/20261231010000_copied_seasons.sql", import.meta.url), "utf8") + "commit;");
   // Autre championnat la saison suivante : même règle que la fiche.
-  await db.exec(`insert into competitions(id,name,competition_type) values ('${id(91)}','Autre championnat','league'),('${id(92)}','UEFA Nations League','league');
+  await db.exec(`insert into competitions(id,name,competition_type) values ('${id(91)}','Autre championnat','league'),('${id(92)}','Matchs amicaux de clubs','league');
     insert into player_season_stats(id,player_id,competition_id,season,appearances,lineups,minutes,goals,assists,rating,locked) values
     ('${id(61)}','${id(34)}','${id(1)}','2021',34,5,428,0,0,6.9,false),('${id(62)}','${id(34)}','${id(91)}','2022',34,5,428,0,0,6.9,false),
     ('${id(63)}','${id(33)}','${id(1)}','2021',12,5,428,0,0,6.9,false),('${id(64)}','${id(33)}','${id(92)}','2022',12,5,428,0,0,6.9,false)`);
