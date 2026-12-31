@@ -44,7 +44,7 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 ## Saisons passées copiées par le fournisseur (31 décembre)
 - API-Football renvoie parfois la saison suivante à la place d'une ancienne : 122 joueurs suivis, presque tous en Pro League (2023 = 2024) et en Challenger (2022 = 2023). Vérifié ailleurs sur sept joueurs : la plus ancienne est toujours la copie. `copiedSeasons` (`lib/playerSeasons.js`) la sort des totaux et la fiche dit « À vérifier » ; `copied_season_rows` applique la même règle en SQL (à garder identiques).
 - `recheckCopiedSeasons.js`, dans le suivi existant : une saison redemandée par passage, une seule fois (`season_rechecks`), réécrite seulement si les chiffres ont changé. Sauvegarde : `belfoot_backup.copied_seasons_20261231`. Une ligne corrigée à la main se verrouille (`locked`) et n'est plus marquée.
-- Migration `20261231010000_copied_seasons.sql` à appliquer AVANT la fusion, avec l'accord de Max (sans elle le suivi continue et note « saison copiée non relue »).
+- Migration `20261231010000_copied_seasons.sql` appliquée le 31/12 à 8 h 47 avec l'accord de Max (sans elle le suivi continue et note « saison copiée non relue »).
 - Une saison à l'étranger est dans `players.ext.league_stats` ou les feuilles de match, pas dans `player_season_stats` : un contrôle qui ne lit que cette table croit la saison absente (Y. Verschaeren, Serie B).
 
 ## Lectures Supabase allégées (30 décembre, soir)
