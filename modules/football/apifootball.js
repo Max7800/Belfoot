@@ -131,6 +131,51 @@ function playerLines(teams) {
   return output;
 }
 
+// Une équipe sans feuille chiffrée (quelques matchs par saison) : ses lignes viennent de la
+// composition et des événements officiels du match. Minutes = heures d'entrée et de sortie.
+// Renvoie null dès qu'un joueur n'est pas identifié : on ne complète jamais au jugé.
+function linesFromEvents(row, teamId) {
+  const lineup = (row.lineups || []).find((item) => item.team?.id === teamId);
+  const starters = (lineup?.startXI || []).map((entry) => entry.player?.id).filter(Boolean);
+  if (starters.length !== 11) return null;
+  const lines = new Map(starters.map((id) => [id, { starter: true, from: 0, to: null, goals: 0, assists: 0, yellow: 0, red: 0 }]));
+  const events = (row.events || []).filter((event) => event.team?.id === teamId).sort((a, b) => (a.time?.elapsed || 0) - (b.time?.elapsed || 0));
+  const onPitch = (id) => lines.has(id) && lines.get(id).to === null;
+  for (const event of events.filter((item) => item.type === "subst")) {
+    const pair = [event.player?.id, event.assist?.id], minute = Math.min(90, Number(event.time?.elapsed) || 0);
+    const out = pair.find(onPitch), entered = pair.find((id) => id !== out);
+    if (!out || !entered || !minute || lines.has(entered)) return null;
+    lines.get(out).to = minute;
+    lines.set(entered, { starter: false, from: Math.min(minute, 89), to: null, goals: 0, assists: 0, yellow: 0, red: 0 });
+  }
+  for (const event of events) {
+    const line = lines.get(event.player?.id);
+    if (event.type === "Goal" && ["Normal Goal", "Penalty"].includes(event.detail) && event.comments !== "Penalty Shootout") {
+      if (!line) return null;
+      line.goals++;
+      if (lines.has(event.assist?.id)) lines.get(event.assist.id).assists++;
+    }
+    if (event.type === "Card" && line) {
+      if (event.detail === "Yellow Card") line.yellow++;
+      else { line.red++; if (line.to === null) line.to = Math.min(90, Math.max(line.from + 1, Number(event.time?.elapsed) || 90)); }
+    }
+  }
+  return [...lines].map(([id, { from, to, ...line }]) => ({ team_ext: String(teamId), player_ext: String(id), ...line, minutes: Math.max(1, (to ?? 90) - from), rating: null }));
+}
+
+// Les deux équipes d'un match. `derived` : équipe reconstituée ; `null` : illisible.
+function seasonSheet(row) {
+  const entered = new Set((row.events || []).filter((event) => event.type === "subst").flatMap((event) => [event.player?.id, event.assist?.id]).filter(Boolean).map(String));
+  const lines = playerLines(row.players || []).map(({ ext: _raw, ...line }) => ({ ...line, entered: Number(line.minutes) > 0 || (line.substitute && entered.has(line.player_ext)) }));
+  const side = (team, goals) => {
+    const id = String(team.id), given = lines.filter((line) => line.team_ext === id);
+    const full = given.filter((line) => line.starter && Number(line.minutes) > 0).length === 11;
+    const players = full ? given : linesFromEvents(row, team.id)?.map((line) => ({ ...line, entered: true })) || null;
+    return { club: id, goals: Number(goals) || 0, derived: !full && Boolean(players), players };
+  };
+  return [side(row.teams.home, row.goals?.home), side(row.teams.away, row.goals?.away)];
+}
+
 const mapTransfers = (rows) => {
   return rows.flatMap((row) => (row.transfers || []).map((transfer) => ({
     player_external_id: String(row.player?.id || ""),
@@ -219,7 +264,7 @@ const provider = {
   },
   // Toutes les feuilles d'une saison terminée, 20 matchs par appel (une saison de Pro League :
   // 17 appels). Sert à recalculer un bilan que `/players?season=` donne faux ; rien n'est
-  // stocké match par match. `players` vaut null quand la source n'a pas de feuille.
+  // stocké match par match. Un match joué absent des réponses garde deux équipes illisibles.
   async fetchSeasonSheets(leagueExternalId, season, ctx = {}) {
     const played = (await api(`/fixtures?league=${leagueExternalId}&season=${seasonYear(season)}`, ctx)).filter((row) => ["FT", "AET", "PEN"].includes(row.fixture?.status?.short));
     const lots = [];
@@ -227,9 +272,9 @@ const provider = {
     const sheets = new Map();
     for (let index = 0; index < lots.length; index += 4) {
       const answers = await Promise.all(lots.slice(index, index + 4).map((ids) => api(`/fixtures?ids=${ids.join("-")}`, ctx)));
-      for (const row of answers.flat()) sheets.set(row.fixture.id, playerLines(row.players || []));
+      for (const row of answers.flat()) sheets.set(row.fixture.id, seasonSheet(row));
     }
-    return played.map((row) => ({ id: String(row.fixture.id), home_ext: String(row.teams.home.id), away_ext: String(row.teams.away.id), players: sheets.get(row.fixture.id)?.length ? sheets.get(row.fixture.id).map(({ ext: _raw, ...line }) => line) : null }));
+    return played.map((row) => ({ id: String(row.fixture.id), teams: sheets.get(row.fixture.id) || seasonSheet({ teams: row.teams, goals: row.goals }) }));
   },
   async fetchStandings(competition, ctx = {}) {
     const y = seasonYear(ctx.season || competition.ext?.season);
