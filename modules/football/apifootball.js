@@ -100,6 +100,37 @@ async function apiFull(path, ctx = {}) {
 }
 const api = async (path, ctx) => (await apiFull(path, ctx)).response || [];
 
+// Feuille de match : une ligne par joueur, identique pour la lecture d'un match ou par lots.
+function playerLines(teams) {
+  const output = [];
+  for (const team of teams) {
+    const teamExt = team.team?.id ? String(team.team.id) : null;
+    for (const row of team.players || []) {
+      const stat = row.statistics?.[0] || {};
+      output.push({
+        team_ext: teamExt,
+        player_ext: row.player?.id ? String(row.player.id) : null,
+        player_name: row.player?.name || null,
+        number: stat.games?.number ?? null,
+        position: stat.games?.position || null,
+        starter: stat.games?.substitute === false,
+        substitute: stat.games?.substitute === true,
+        captain: !!stat.games?.captain,
+        minutes: stat.games?.minutes ?? null,
+        rating: stat.games?.rating ? Number(stat.games.rating) : null,
+        goals: stat.goals?.total || 0,
+        assists: stat.goals?.assists || 0,
+        saves: stat.goals?.saves || 0,
+        goals_conceded: stat.goals?.conceded ?? null,
+        yellow: stat.cards?.yellow || 0,
+        red: stat.cards?.red || 0,
+        ext: row,
+      });
+    }
+  }
+  return output;
+}
+
 const mapTransfers = (rows) => {
   return rows.flatMap((row) => (row.transfers || []).map((transfer) => ({
     player_external_id: String(row.player?.id || ""),
@@ -185,6 +216,20 @@ const provider = {
     const ids = [...new Set((externalIds || []).map(String).filter(Boolean))].slice(0, 20);
     if (!ids.length) return [];
     return (await api(`/fixtures?ids=${ids.join("-")}`, ctx)).map(mapFixture);
+  },
+  // Toutes les feuilles d'une saison terminée, 20 matchs par appel (une saison de Pro League :
+  // 17 appels). Sert à recalculer un bilan que `/players?season=` donne faux ; rien n'est
+  // stocké match par match. `players` vaut null quand la source n'a pas de feuille.
+  async fetchSeasonSheets(leagueExternalId, season, ctx = {}) {
+    const played = (await api(`/fixtures?league=${leagueExternalId}&season=${seasonYear(season)}`, ctx)).filter((row) => ["FT", "AET", "PEN"].includes(row.fixture?.status?.short));
+    const lots = [];
+    for (let index = 0; index < played.length; index += 20) lots.push(played.slice(index, index + 20).map((row) => row.fixture.id));
+    const sheets = new Map();
+    for (let index = 0; index < lots.length; index += 4) {
+      const answers = await Promise.all(lots.slice(index, index + 4).map((ids) => api(`/fixtures?ids=${ids.join("-")}`, ctx)));
+      for (const row of answers.flat()) sheets.set(row.fixture.id, playerLines(row.players || []));
+    }
+    return played.map((row) => ({ id: String(row.fixture.id), home_ext: String(row.teams.home.id), away_ext: String(row.teams.away.id), players: sheets.get(row.fixture.id)?.length ? sheets.get(row.fixture.id).map(({ ext: _raw, ...line }) => line) : null }));
   },
   async fetchStandings(competition, ctx = {}) {
     const y = seasonYear(ctx.season || competition.ext?.season);
@@ -448,34 +493,7 @@ const provider = {
   // Une seconde requête, uniquement via le job plafonné : minutes, note et actions du joueur.
   async fetchMatchPlayerStats(match, ctx = {}) {
     if (!match?.external_id) return [];
-    const teams = await api(`/fixtures/players?fixture=${match.external_id}`, ctx);
-    const output = [];
-    for (const team of teams) {
-      const teamExt = team.team?.id ? String(team.team.id) : null;
-      for (const row of team.players || []) {
-        const stat = row.statistics?.[0] || {};
-        output.push({
-          team_ext: teamExt,
-          player_ext: row.player?.id ? String(row.player.id) : null,
-          player_name: row.player?.name || null,
-          number: stat.games?.number ?? null,
-          position: stat.games?.position || null,
-          starter: stat.games?.substitute === false,
-          substitute: stat.games?.substitute === true,
-          captain: !!stat.games?.captain,
-          minutes: stat.games?.minutes ?? null,
-          rating: stat.games?.rating ? Number(stat.games.rating) : null,
-          goals: stat.goals?.total || 0,
-          assists: stat.goals?.assists || 0,
-          saves: stat.goals?.saves || 0,
-          goals_conceded: stat.goals?.conceded ?? null,
-          yellow: stat.cards?.yellow || 0,
-          red: stat.cards?.red || 0,
-          ext: row,
-        });
-      }
-    }
-    return output;
+    return playerLines(await api(`/fixtures/players?fixture=${match.external_id}`, ctx));
   },
   // Une troisième requête, indépendante et reprenable : comparaison collective des équipes.
   async fetchMatchTeamStats(match, ctx = {}) {

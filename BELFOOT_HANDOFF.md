@@ -43,8 +43,8 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Reprise des imports historiques repoussée au 15/01/2027 à 11 h 07.
 ## Saisons passées copiées par le fournisseur (31 décembre)
 - API-Football renvoie parfois la saison suivante à la place d'une ancienne : 122 joueurs suivis, presque tous en Pro League (2023 = 2024) et en Challenger (2022 = 2023). Vérifié ailleurs sur sept joueurs : la plus ancienne est toujours la copie. `copiedSeasons` (`lib/playerSeasons.js`) la sort des totaux et la fiche dit « À vérifier » ; `copied_season_rows` applique la même règle en SQL (à garder identiques).
-- `recheckCopiedSeasons.js`, dans le suivi existant : une saison redemandée par passage, une seule fois (`season_rechecks`), réécrite seulement si les chiffres ont changé. Sauvegarde : `belfoot_backup.copied_seasons_20261231`. Une ligne corrigée à la main se verrouille (`locked`) et n'est plus marquée.
-- Migration `20261231010000_copied_seasons.sql` appliquée le 31/12 à 8 h 47 avec l'accord de Max (sans elle le suivi continue et note « saison copiée non relue »).
+- Redemander `/players?season=` ne sert à rien (essais du 31/12 : même copie). `recalcCopiedSeasons.js` recalcule donc le bilan depuis les feuilles (`fetchSeasonSheets`, `/fixtures?ids=`, 20 matchs par appel, rien de stocké par match) : une saison de championnat par passage du suivi à l'étranger, 17 appels. Écrit seulement si chaque match du club a sa feuille et si la méthode retrouve au moins 85 % des joueurs non copiés. Ligne ensuite verrouillée, ancien bilan dans `ext.recalculated_from_sheets.before`. Résultat dans `football_abroad_follow_state.copiedSeasons`.
+- Migration `20261231010000_copied_seasons.sql` appliquée le 31/12. Sauvegarde : `belfoot_backup.copied_seasons_20261231`. `season_rechecks` (deux lignes) ne sert plus.
 - Une saison à l'étranger est dans `players.ext.league_stats` ou les feuilles de match, pas dans `player_season_stats` : un contrôle qui ne lit que cette table croit la saison absente (Y. Verschaeren, Serie B).
 
 ## Lectures Supabase allégées (30 décembre, soir)
