@@ -1,6 +1,7 @@
 import { getProvider } from "./providers";
 import { seasonLabel } from "./season";
 import { idMapByExternalIds, selectAllPages } from "./sync";
+import { clubSeasonKey, wrongClubSeasons } from "./careerTrust";
 import { isLeaseLost } from "@/lib/runLease";
 import { isEuropeanQualifyingPhase, needsEuropeanMatchDetails } from "./europeDetailScope";
 import { auditProLeagueMatchIdentity } from "./proLeagueIdentity";
@@ -234,6 +235,14 @@ export async function syncLineups(db, competition, ctx = {}) {
     const { data: lockedPlayers, error: lockedPlayersError } = await db.from("match_player_stats").select("player_external_id").eq("match_id", match.id).eq("locked", true);
     if (lockedPlayersError) throw lockedPlayersError;
     const lockedPlayerIds = new Set((lockedPlayers || []).map((row) => row.player_external_id));
+    // Club corrigé à la main pour cette saison : le fournisseur y inscrit parfois un autre
+    // joueur (jumeaux Audoor, 01/01/2027 : Lynnt sur cinq feuilles de Sem). Ligne ignorée.
+    const { data: wrongRows, error: wrongRowsError } = await db.from("player_season_stats").select("player_id,club_id,season,locked,ext")
+      .eq("locked", true).eq("ext->>wrong_club", "true").in("player_id", [...new Set(Object.values(matchPlayerMap))]);
+    if (wrongRowsError) throw wrongRowsError;
+    const wrongClubs = new Map();
+    for (const row of wrongRows || []) wrongClubs.set(row.player_id, [...(wrongClubs.get(row.player_id) || []), row]);
+    const isWrongClubRow = (playerId, clubId) => wrongClubSeasons(wrongClubs.get(playerId)).has(clubSeasonKey(clubId, selectedSeason));
     const { data: lockedCallups, error: lockedCallupsError } = await db.from("national_match_callups").select("player_id").eq("match_id", match.id).eq("locked", true);
     if (lockedCallupsError) throw lockedCallupsError;
     const lockedCallupPlayerIds = new Set((lockedCallups || []).map((row) => row.player_id));
@@ -280,6 +289,7 @@ export async function syncLineups(db, competition, ctx = {}) {
       const hasLineup = lineupKeys.has(key);
       const clubId = clubMap[row.team_ext] || null;
       const playerId = matchPlayerMap[row.player_ext] || playerMap[row.player_ext] || null;
+      if (playerId && clubId && isWrongClubRow(playerId, clubId)) continue;
       const payload = {
         match_id: match.id,
         competition_id: competition.id,

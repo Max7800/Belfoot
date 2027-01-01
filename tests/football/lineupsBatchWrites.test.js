@@ -194,4 +194,13 @@ describe("composition officielle avant-match et en direct", () => {
     expect(completeMatchLineups([full[0], { ...full[1], players: [{ ...full[1].players[0], player_ext: "1" }, ...full[1].players.slice(1)] }], { 10: "home", 20: "away" }, match)).toBe(false);
     expect(matchDetailRequests({ ...match, status: "finished", lineups_synced_at: "2026-12-20T12:50:00Z" }, { lineups: true, playerStats: false, teamStats: false }, Date.now()).lineups).toBe(true);
   });
+
+  it("club corrigé à la main pour la saison : la feuille du fournisseur n'y remet pas le joueur", async () => {
+    const { db } = setup();
+    db.rows("player_season_stats").push({ id: "w", player_id: "p-5", club_id: "nat-be", season: "2026", locked: true, ext: { wrong_club: true } }, { id: "o", player_id: "p-1", club_id: "nat-be", season: "2025", locked: true, ext: { wrong_club: true } });
+    await syncLineups(db, competition, { season: "2026-2027" });
+    const written = db.rows("match_player_stats").map((row) => row.player_external_id);
+    expect(written).toContain("1");
+    expect(written).not.toContain("5");
+  });
 });
