@@ -28,6 +28,13 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Calculs partagés : une fois par demi-heure, au rythme des imports, au lieu du quart d'heure.
 - Le détail par page n'est pas disponible en offre gratuite ; les journaux Supabase (`edge_logs`, agent `node`) permettent de compter les rendus par type de fiche.
 
+## Pages Espoirs et Belges à l'étranger : contrôle du 1er janvier 2027
+
+- Elles ne lisent que la saison en cours : les saisons passées dégradées ne les touchent pas.
+- 297 espoirs et 282 joueurs à l'étranger contrôlés (réponse publique) ; 673 lignes de Belges comparées à nos feuilles. Matchs, minutes, buts et passes concordent, sauf les jumeaux Audoor : le fournisseur inscrit Lynnt (Club Bruges / Club NXT) sur des feuilles du Beerschot, où joue Sem. À corriger en base, avec une protection contre le retour.
+- Notes : le fournisseur compte zéro pour un match passé sur le banc (écart moyen 0,77 dans ce cas). La note vient de nos feuilles dès trois matchs notés ; une moyenne du fournisseur sous 6 est masquée (`20270101150000_fair_season_ratings.sql`, `providerRating`).
+- Un joueur sans match connu affiche « – », pas 0 : plusieurs championnats et les équipes féminines ne sont pas suivis.
+
 ## Calcul Vercel (24 décembre)
 - Mesuré par page avec `query_observability_metrics` (`vercel.function_invocation.function_cpu_time_ms`, 30 dernières minutes seulement en Hobby) : le robot `meta-externalagent` déclenche 75 à 90 % du calcul ; 40 à 50 % vient de calculs ajoutés depuis le 22/12 (Espoirs, pages légales, profils de championnat).
 - Calculs refaits une fois par nuit, à 5 h : `lib/nightlyRefresh.js`, déclenchés par le passage horaire existant de `national-refresh`. Un nouveau calcul lourd sans score en direct prend cette étiquette.
