@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { dedupeSeasonStats, groupStatsBySeason, isWeakSeasonRow, seasonDisplay } from "@/lib/playerSeasons";
+import { dedupeSeasonStats, groupStatsBySeason, hasUnknownAssists, isWeakSeasonRow, seasonDisplay } from "@/lib/playerSeasons";
 
 // Doublons de la source relevés le 29/10/2026 (5 793 lignes des Belges suivis).
 const competitions = {
@@ -170,5 +170,36 @@ describe("lignes dégradées de la source : banc compté comme un match joué", 
     expect(page).toContain("bench:ext->substitutes->bench,entered:ext->substitutes->in");
     expect(page).toContain("weak: weakRows.has(row.id)");
     expect(page).toContain('"matchs à vérifier"');
+  });
+});
+
+describe("coupe qui recopie un championnat corrigé depuis", () => {
+  const cups = { pro: { name: "Pro League", competition_type: "league" }, cup: { name: "Croky Cup", competition_type: "cup" }, cm: { name: "Qualifications Coupe du monde (Europe)", competition_type: "cup" }, cl: { name: "Ligue des champions", competition_type: "hybrid" }, el: { name: "Ligue Europa", competition_type: "hybrid" } };
+  const ids = (rows) => dedupeSeasonStats(rows, cups).map((row) => row.id);
+  it("plus de 9 matchs dans une ligne dégradée de coupe nationale : retirée, même sans championnat identique", () => {
+    expect(ids([stat("pro", "pro", "a", "2023", 40, 3600, 0, 0, { locked: true }), stat("cup", "cup", "a", "2023", 26, 1079, 0, 0, { weak: true })])).toEqual(["pro"]);
+  });
+  it("garde une vraie coupe, une ligne contrôlée, une ligne complète et les qualifications", () => {
+    expect(ids([stat("a", "cup", "a", "2023", 6, 500, 0, 0, { weak: true }), stat("b", "cup", "a", "2022", 12, 900, 0, 0, { weak: true, locked: true }), stat("c", "cup", "a", "2021", 12, 950, 0, 0), stat("d", "cm", "n", "2024", 14, 900, 1, 0, { weak: true })])).toEqual(["a", "b", "c", "d"]);
+  });
+  it("deux coupes d'Europe aux mêmes chiffres : la ligne dégradée part, la complète reste", () => {
+    expect(ids([stat("el", "el", "a", "2024", 8, 715, 0, 2), stat("cl", "cl", "a", "2024", 8, 715, 0, 2, { weak: true })])).toEqual(["el"]);
+  });
+});
+
+describe("passes décisives jamais fournies par la source", () => {
+  const comps = { pro: { name: "Pro League", competition_type: "league" }, cup: { name: "Croky Cup", competition_type: "cup" } };
+  const total = (rows) => groupStatsBySeason(rows, comps)[0].totals;
+  it("inconnues pour le championnat : le total de la saison l'est aussi", () => {
+    expect(total([stat("a", "pro", "a", "2018", 30, 2500, 5, 0)]).assistsUnknown).toBe(true);
+  });
+  it("connues : saison couverte, ligne contrôlée à la main, ou passes présentes", () => {
+    expect(total([stat("a", "pro", "a", "2025", 30, 2500, 5, 0)]).assistsUnknown).toBeUndefined();
+    expect(total([stat("a", "pro", "a", "2023", 30, 2500, 5, 0, { locked: true })]).assistsUnknown).toBeUndefined();
+    expect(hasUnknownAssists(stat("a", "pro", "a", "2023", 30, 2500, 5, 3), comps.pro)).toBe(false);
+  });
+  it("la coupe seule inconnue ne masque pas le total du championnat", () => {
+    expect(total([stat("a", "pro", "a", "2024", 30, 2500, 5, 4), stat("b", "cup", "a", "2024", 3, 200, 0, 0)])).toMatchObject({ assists: 4 });
+    expect(total([stat("a", "pro", "a", "2024", 30, 2500, 5, 4), stat("b", "cup", "a", "2024", 3, 200, 0, 0)]).assistsUnknown).toBeUndefined();
   });
 });

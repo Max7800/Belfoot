@@ -24,7 +24,7 @@ import { performanceDisplay } from "@/lib/playerPerformanceDisplay";
 import { useAuth } from "@/lib/auth";
 import AdminHint from "@/components/AdminHint";
 import { careerStints, clubConfirmed, lastClubMatch, resolveCurrentClubId } from "@/lib/playerCareer";
-import { dedupeSeasonStats, groupStatsBySeason, isCountableSeasonStat, isFriendlyCompetition, isWeakSeasonRow, seasonDisplay } from "@/lib/playerSeasons";
+import { dedupeSeasonStats, groupStatsBySeason, hasUnknownAssists, isCountableSeasonStat, isFriendlyCompetition, isWeakSeasonRow, seasonDisplay } from "@/lib/playerSeasons";
 import { positionLabel } from "@/lib/positions";
 import PlayerOverview, { usePlayedRole } from "@/components/football/PlayerOverview";
 import { Heading, Logo, Portrait } from "@/components/football/BelgianTiles";
@@ -95,7 +95,7 @@ function SeasonFigures({ row, strong = false }) {
   const rating = ratingText(row.rating);
   const Cell = strong ? "b" : "span";
   const unknown = row.falseMatches || row.matchesUnknown;
-  return <><Cell>{unknown ? "–" : row.appearances ?? 0}</Cell><span className="hidden sm:block">{unknown ? "–" : row.lineups ?? 0}</span><span className="hidden sm:block">{Number(row.minutes || 0).toLocaleString("fr-BE")}</span><Cell>{row.goals ?? 0}</Cell><Cell>{row.assists ?? 0}</Cell>
+  return <><Cell>{unknown ? "–" : row.appearances ?? 0}</Cell><span className="hidden sm:block">{unknown ? "–" : row.lineups ?? 0}</span><span className="hidden sm:block">{Number(row.minutes || 0).toLocaleString("fr-BE")}</span><Cell>{row.goals ?? 0}</Cell><Cell>{row.assistsUnknown ? "–" : row.assists ?? 0}</Cell>
     <span>{rating ? <b className={`inline-flex min-w-[2.4rem] justify-center rounded-md px-1 py-0.5 text-xs ${ratingTone(row.rating)}`}>{rating}</b> : "–"}</span></>;
 }
 
@@ -110,7 +110,7 @@ function SeasonStats({ stats, competitions, clubs, competitionLinks = {} }) {
   // Copie d'une autre saison : le texte entier, jamais les chiffres faux.
   const competitionRow = (stat) => stat.copiedFrom ? <div key={stat.id} className="flex items-center gap-2 py-2 text-[13px]"><Logo url={competitions[stat.competition_id]?.logo_url} className="h-5 w-5" /><span className="min-w-0"><span className="block font-semibold">{competitionName(stat)}</span><span className="block text-[11px] leading-4 text-muted">{[clubs[stat.club_id]?.name, `à vérifier : la source répète les chiffres de ${stat.copiedFrom.replace("-", "\u2011")}`].filter(Boolean).join(" · ")}</span></span></div> : <div key={stat.id} className={`${SEASON_COLUMNS} py-2 text-right text-[13px] tabular-nums ${stat.duplicateOf || isFriendlyCompetition(competitions[stat.competition_id]) ? "opacity-50" : ""}`}>
     <span className="flex min-w-0 items-center gap-2 text-left"><Logo url={competitions[stat.competition_id]?.logo_url} className="h-5 w-5" /><span className="min-w-0"><span className="block truncate font-semibold">{competitionName(stat)}</span><span className="block truncate text-[11px] text-muted">{[clubs[stat.club_id]?.name, stat.falseMatches && !stat.duplicateOf && "matchs à vérifier", Number(stat.yellow) > 0 && `${stat.yellow} jaune${stat.yellow > 1 ? "s" : ""}`, Number(stat.red) > 0 && `${stat.red} rouge${stat.red > 1 ? "s" : ""}`, stat.duplicateOf && "doublon probable de la source, non compté", isFriendlyCompetition(competitions[stat.competition_id]) && "amical, non compté"].filter(Boolean).join(" · ")}</span></span></span>
-    <SeasonFigures row={stat} />
+    <SeasonFigures row={{ ...stat, assistsUnknown: hasUnknownAssists(stat, competitions[stat.competition_id]) }} />
   </div>;
   return <div className="overflow-hidden rounded-2xl border border-line/10 bg-gradient-to-br from-surface to-bg/60">
     <div aria-hidden="true" className={`${SEASON_COLUMNS} border-b border-line/10 px-3.5 py-2.5 text-right text-[11px] text-muted sm:px-4`}><span className="text-left">Saison</span><span>M<span className="hidden sm:inline">atchs</span></span><span className="hidden sm:block">Titulaire</span><span className="hidden sm:block">Minutes</span><span>B<span className="hidden sm:inline">uts</span></span><span>P<span className="hidden sm:inline">asses</span></span><span>Note</span></div>
@@ -119,7 +119,7 @@ function SeasonStats({ stats, competitions, clubs, competitionLinks = {} }) {
       const display = seasonDisplay(season.rows, clubs);
       const { totals } = season;
       return <li key={season.year}>
-        <button type="button" onClick={() => toggle(season.year)} aria-expanded={expanded} aria-label={`${season.label}, ${display.clubIds.map((id) => clubs[id]?.name).filter(Boolean).join(" et ") || "sélection"} : ${totals.matchesUnknown ? "nombre de matchs à vérifier" : `${totals.appearances} matchs`}, ${totals.goals} buts, ${totals.assists} passes décisives${season.unverified ? ", chiffres en partie à vérifier" : ""}. ${expanded ? "Refermer" : "Voir les compétitions"}`} className="block w-full px-3.5 py-3 text-left transition hover:bg-line/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-4">
+        <button type="button" onClick={() => toggle(season.year)} aria-expanded={expanded} aria-label={`${season.label}, ${display.clubIds.map((id) => clubs[id]?.name).filter(Boolean).join(" et ") || "sélection"} : ${totals.matchesUnknown ? "nombre de matchs à vérifier" : `${totals.appearances} matchs`}, ${totals.goals} buts, ${totals.assistsUnknown ? "passes décisives inconnues" : `${totals.assists} passes décisives`}${season.unverified ? ", chiffres en partie à vérifier" : ""}. ${expanded ? "Refermer" : "Voir les compétitions"}`} className="block w-full px-3.5 py-3 text-left transition hover:bg-line/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-4">
           <span className={`${SEASON_COLUMNS} text-right text-sm tabular-nums`}>
             <span className="flex min-w-0 items-center gap-2 text-left"><ChevronDown aria-hidden className={`h-4 w-4 shrink-0 text-muted transition ${expanded ? "rotate-180" : ""}`} /><span className="min-w-0"><b className="block">{season.label}</b><span className="flex min-w-0 items-center gap-1 text-[11px] text-muted">{display.clubIds.slice(0, 2).map((id) => <Logo key={id} url={clubs[id]?.logo_url} className="h-3.5 w-3.5" />)}<span className="truncate">{display.clubIds.map((id) => clubs[id]?.name).filter(Boolean).join(", ") || "Sélection"}</span></span>{season.unverified && <span className="block text-[11px] font-semibold text-amber-500">À vérifier</span>}</span></span>
             {season.unverified && !totals.appearances && !totals.minutes ? <span className="col-span-4 text-muted sm:col-span-6">–</span> : <SeasonFigures row={totals} strong />}
@@ -133,7 +133,7 @@ function SeasonStats({ stats, competitions, clubs, competitionLinks = {} }) {
         </div>}
       </li>;
     })}</ul>
-    {seasons.length > 1 && <div className={`${SEASON_COLUMNS} border-t border-line/15 bg-line/[0.04] px-3.5 py-3 text-right text-sm tabular-nums sm:px-4`}><span className="text-left"><b className="block">Total connu</b>{seasons.some((season) => season.unverified) && <span className="block text-[11px] text-muted">sans les chiffres à vérifier</span>}</span><SeasonFigures row={career} strong /></div>}
+    {seasons.length > 1 && <div className={`${SEASON_COLUMNS} border-t border-line/15 bg-line/[0.04] px-3.5 py-3 text-right text-sm tabular-nums sm:px-4`}><span className="text-left"><b className="block">Total connu</b>{seasons.some((season) => season.unverified || season.totals.assistsUnknown) && <span className="block text-[11px] text-muted">{seasons.some((season) => season.unverified) ? "sans les chiffres à vérifier" : "sans les passes inconnues"}</span>}</span><SeasonFigures row={career} strong /></div>}
   </div>;
 }
 
