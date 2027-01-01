@@ -16,20 +16,21 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Passes décisives : le fournisseur n'en donne aucune pour la Pro League 2016-2017 à 2019-2020 et 2023-2024, la Challenger 2018-2019 à 2022-2023 et la Croky Cup 2021-2022 à 2024-2025. La fiche affiche « – » (`NO_ASSISTS`, `lib/playerSeasons.js`).
 - Corriger une ligne de championnat fait réapparaître les coupes qui la recopiaient : elles étaient reconnues à leurs chiffres identiques. `isImpossibleCup` les retire (plus de 9 matchs dans une ligne dégradée de coupe nationale).
 - Fait le 01/01/2027 avec l'accord de Max : 71 lignes de Pro League 2023-2024 et 38 faux clubs (sauvegardes `belfoot_backup.saisons_corrigees_20270101_pl2023`, `faux_clubs_20270101_parcours`, `faux_clubs_20270101_stats`).
-## Tableaux de saison (1er janvier 2027)
-
-- Administration → Synchronisation → *Tableaux de saison* : on dépose les CSV de l'effectif complet d'un championnat terminé. Le contrôle ne modifie rien ; l'écriture est une seule requête, verrouille les lignes et s'annule depuis la même page.
-- Règle : somme des titularisations = 11 × matchs, minutes entre 96 et 100 % de 990 × matchs, buts ≤ nos scores. Un club dont le compte est faux n'est pas écrit (`lib/seasonTables.js`).
-- Une ligne incomplète d'un joueur absent de l'effectif est mise à zéro, jamais marquée `wrong_club` : l'absence prouve qu'il n'a pas joué, pas qu'il n'était pas au club. Le parcours reste à nettoyer avec une date d'arrivée contrôlée.
-- Le repère « banc vide alors que les entrées sont connues » est trop étroit : en Pro League 2024-2025, 436 lignes ont un banc vide, 214 seulement portaient l'ancien repère.
-- Format des fichiers : `nom;naissance;nationalite;club;matchs;titularisations;minutes;buts;passes;jaunes;rouges;statut;source1_url;source2_url;remarque`, noms de clubs exacts.
-
 ## Santé des données (23 décembre)
 - `data_health()` (0,6 s, lue à l'ouverture de « Fiabilité des sources ») : matchs bloqués, sans résultat, sans statistiques, sans composition, Belges dans deux équipes premières, fiches en double, clubs sans pays, Belges sans club. Un nouveau contrôle s'ajoute dans la fonction et dans `lib/dataHealth.js`.
 - Compositions : demandées deux heures après le coup d'envoi, notées « lues » même vides, jamais redemandées. 55 matchs dans ce cas, dont les huitièmes de Croky Cup. `matches_without_lineups` les ajoute à la relecture existante (deux essais, trois jours d'écart).
 - Le fournisseur ne donne aucune statistique de joueur en Croky Cup (`statistics_players: false`) : ne jamais en déduire des minutes.
 - #364, #365 et #366 en ligne, migrations appliquées ; les anciens index ont été gardés à la demande de Max.
 | Calcul Vercel : fiches gardées par le réseau | Claude, 23/12 | `claude/cpu-robots` | `next.config.js`, `lib/pageMetadataLoaders.js`, `lib/sharedPublicJson.js`, `prefetch={false}` sur tous les liens à adresse variable | PR ouverte, attend l'accord de Max |
+## Tableaux de saison (1er janvier 2027)
+
+- Administration → Synchronisation → *Tableaux de saison* : on dépose les CSV de l'effectif complet d'un championnat terminé. Le contrôle ne modifie rien ; l'écriture est une seule requête, verrouille les lignes et s'annule depuis la même page.
+- Règle : somme des titularisations = 11 × matchs, minutes entre 96 et 100 % de 990 × matchs, buts ≤ nos scores. Un club dont le compte est faux n'est pas écrit (`lib/seasonTables.js`).
+- Une ligne incomplète d'un joueur absent de l'effectif est mise à zéro, jamais marquée `wrong_club` : l'absence prouve qu'il n'a pas joué, pas qu'il n'était pas au club. Le parcours reste à nettoyer avec une date d'arrivée contrôlée.
+- Le repère « banc vide alors que les entrées sont connues » est trop étroit : en Pro League 2024-2025, 436 lignes ont un banc vide, 214 seulement portaient l'ancien repère.
+- Vérification globale sans aucune source : somme des titularisations de nos lignes / 11, comparée aux matchs du club. 2025-2026 : presque exact partout (saison saine). 2024-2025 : 15 à 30 % de trop.
+- Format des fichiers : `nom;naissance;nationalite;club;matchs;titularisations;minutes;buts;passes;jaunes;rouges;statut;source1_url;source2_url;remarque`, noms de clubs exacts.
+
 ## Calcul Vercel et robots (23 décembre)
 - 9 min 10 de calcul le 23/12 à 14 h, objectif 5. Les tâches planifiées travaillaient moins que la semaine d'avant ; la hausse vient des robots : `meta-externalagent` en continu depuis le 22/12 à 20 h, et environ 2 000 fiches joueurs ouvertes entre minuit et 5 h.
 - Les fiches étaient recalculées à chaque visite. `Vercel-CDN-Cache-Control` (`next.config.js`) les garde sur le réseau de Vercel, sans consommer d'écritures ISR (200 000 par mois en Hobby). Ne pas ajouter sur ces pages un contenu serveur propre à un visiteur.
