@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { updateSiteSettings } from "@/lib/siteSettings";
-import { DEFAULT_EDITORIAL_TABS, EDITORIAL_TOPICS, editorialSettings, isEditorialDossier } from "@/lib/editorialTaxonomy";
+import { DEFAULT_EDITORIAL_TABS, EDITORIAL_TOPICS, editorialSettings, isEditorialDossier, isEditorialPortrait } from "@/lib/editorialTaxonomy";
 import { slugify } from "@/lib/slugify";
 import { revalidateHomeNews } from "@/app/admin/revalidateHomeNews";
 
@@ -17,6 +17,7 @@ export default function EditorialSettingsPanel({ value, entries, token, onSaved 
   const patch = (key, next) => setForm((current) => ({ ...current, [key]: next }));
   const items = entries.filter((entry) => entry.published && !entry.deleted_at);
   const dossiers = items.filter((entry) => isEditorialDossier(entry, form?.rubrics));
+  const portraits = items.filter((entry) => isEditorialPortrait(entry, form?.rubrics));
   const options = [
     ...EDITORIAL_TOPICS.map(({ id, label }) => ({ label, value: `topic:${id}` })),
     ...(form?.rubrics || []).map(({ id, label }) => ({ label, value: `rubric:${id}` })),
@@ -75,6 +76,13 @@ export default function EditorialSettingsPanel({ value, entries, token, onSaved 
           <option value="">Aucun dossier</option>
           {form.dossierId && !dossiers.some(({ id }) => id === form.dossierId) && <option value={form.dossierId}>Dossier sélectionné indisponible</option>}
           {dossiers.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+        </select>
+      </label>
+      <label className="block space-y-1 text-sm font-bold">Portrait à mettre en premier sur l’accueil
+        <select className={`block w-full ${FIELD}`} value={form.portraitId || ""} onChange={(event) => patch("portraitId", event.target.value || null)}>
+          <option value="">Automatique · les deux derniers portraits</option>
+          {form.portraitId && !portraits.some(({ id }) => id === form.portraitId) && <option value={form.portraitId}>Portrait sélectionné indisponible</option>}
+          {portraits.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
         </select>
       </label>
       <div className="space-y-2">

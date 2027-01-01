@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { articlePath, compareNewsPublication, editorialSettings, homeDossierSelection, homeEditorialSelection, legacyNewsSlugPrefix, newsRubric, newsType } from "@/lib/editorialTaxonomy";
+import { articlePath, compareNewsPublication, editorialSettings, homeDossierSelection, homeEditorialSelection, homePortraitSelection, legacyNewsSlugPrefix, newsRubric, newsType } from "@/lib/editorialTaxonomy";
 import { newsArticleUpdate, newsFeedTitle, newsPublication, newsPublishedAt, newsTags, newsTimeInBrussels } from "@/lib/newsEditorial";
 
 describe("articles sur l’accueil", () => {
@@ -34,6 +34,17 @@ describe("articles sur l’accueil", () => {
     expect(homeDossierSelection(publications.slice(0, -1), settings)).toBeNull();
     expect(homeDossierSelection(publications, { ...settings, dossierId: pinned.id })).toBeNull();
     expect(editorialSettings({ dossierId: "invalide" }).dossierId).toBeNull();
+  });
+
+  it("garde les deux derniers portraits sur l’accueil sans répéter la une", () => {
+    const portrait = (n) => ({ id: `0000000${n}-0000-4000-8000-000000000000`, published_at: `2026-12-0${n}T00:00:00Z`, data: { contentType: "portrait" } });
+    const [one, two, three] = [1, 2, 3].map(portrait);
+    const ids = (items, settings) => homePortraitSelection(items, editorialSettings(settings)).map(({ id }) => id);
+    expect(ids([cafe, pro, three, two, one])).toEqual([three.id, two.id]);
+    expect(ids([three, cafe, two, one])).toEqual([two.id, one.id]);
+    expect(ids([cafe, three, two, one], { portraitId: one.id })).toEqual([one.id, three.id]);
+    expect(ids([cafe, pro, europe])).toEqual([]);
+    expect(editorialSettings({ portraitId: "invalide" }).portraitId).toBeNull();
   });
 
   it("garde les archives d'une rubrique renommée et encode les anciens slugs", () => {

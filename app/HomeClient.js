@@ -17,7 +17,7 @@ import MatchRow from "@/components/football/MatchRow";
 import LiveScoreRibbon from "@/components/football/LiveScoreRibbon";
 import { BelgianMatchTile, FormTile, HomeProspects, MomentCard, SwipeRow, momentCells } from "@/components/HomeTiles";
 import { focus, tile } from "@/components/football/BelgianTiles";
-import { HomeDossier, HomeFeed, HomeLead } from "@/components/HomeEditorial";
+import { HomeDossier, HomeFeed, HomeLead, HomePortraits } from "@/components/HomeEditorial";
 import NationsLeagueStandings from "@/components/football/NationsLeagueStandings";
 import { competitionPath } from "@/lib/competitionRoutes";
 import { useHomeConfig } from "@/lib/homeSections";
@@ -109,7 +109,7 @@ function HomeBanner({ hero, stats }) {
   );
 }
 
-export default function HomeClient({ news, dossier, newsError, editorialSettings }) {
+export default function HomeClient({ news, dossier, portraits = [], newsError, editorialSettings }) {
   const config = useHomeConfig();
   // Sur mobile, les scores passent avant la une uniquement pendant un direct.
   // Tant que rien n'est chargé, la une garde sa place : le contenu ne saute pas.
@@ -435,6 +435,7 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
   const showNews = sectionMap.news?.enabled;
   const showBrief = sectionMap.brief?.enabled;
   const homeDossier = showNews ? dossier : null;
+  const homePortraits = showNews ? portraits : [];
   const twoColumns = showNews && (liveEnabled || homeDossier);
   const newsFallback = showNews
     ? <p className="border-t border-line/15 p-4 text-sm text-muted">{newsError ? "Les actualités sont momentanément indisponibles." : "Les prochains articles apparaîtront ici."}</p>
@@ -447,7 +448,7 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
         { label: "championnats couverts", value: belgians.counts?.leagues, href: "/competitions", icon: Trophy },
         { label: "espoirs de 23 ans et moins", value: prospects.count, href: "/espoirs-belges", icon: Sparkles },
       ]} />
-      {/* Téléphone : la une, les matchs, le fil, le dossier. Ordinateur : deux rangées de deux
+      {/* Téléphone : la une, les matchs, le fil et les portraits, le dossier. Ordinateur : deux rangées de deux
           blocs de hauteur voisine ; sans dossier, le fil prend toute la largeur. */}
       <div className={`grid min-w-0 grid-cols-1 gap-6 lg:items-start ${twoColumns ? "lg:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]" : ""}`}>
         {showNews && <div className={`min-w-0 lg:order-1 ${homeLiveNow ? "order-2" : "order-1"}`}>
@@ -456,8 +457,9 @@ export default function HomeClient({ news, dossier, newsError, editorialSettings
         {liveEnabled && <div className={`min-w-0 empty:hidden lg:order-2 ${homeLiveNow ? "order-1" : "order-2"}`}>
           {competitionsReady ? content.live : sportError ? <Link href="/direct" className="mt-11 block rounded-2xl border border-line/10 bg-surface p-3 text-sm font-bold">Voir le direct</Link> : <div className="mt-11 h-24 animate-pulse rounded-2xl bg-surface" aria-label="Chargement des matchs" />}
         </div>}
-        {showBrief && <div className={`order-3 min-w-0 empty:hidden ${homeDossier ? "" : "lg:col-span-full"}`}>
-          <HomeFeed entries={news} settings={editorialSettings} showNews={showNews} error={newsError} wide={!homeDossier || !twoColumns} />
+        {(showBrief || homePortraits.length > 0) && <div className={`order-3 min-w-0 space-y-6 empty:hidden ${homeDossier ? "" : "lg:col-span-full"}`}>
+          {showBrief && <HomeFeed entries={news} settings={editorialSettings} showNews={showNews} error={newsError} wide={!homeDossier || !twoColumns} />}
+          {homePortraits.length > 0 && <HomePortraits entries={homePortraits} settings={editorialSettings} />}
         </div>}
         {homeDossier && <div className="order-4 min-w-0">
           <HomeDossier entry={homeDossier} settings={editorialSettings} />

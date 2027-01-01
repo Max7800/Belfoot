@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Newspaper, Pause, Play } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Newspaper, Pause, Play, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { newsFeedTitle, newsPublication } from "@/lib/newsEditorial";
 import { articlePath, editorialSettings, homeEditorialSelection, homeFeedSelection, newsRubric } from "@/lib/editorialTaxonomy";
@@ -129,6 +129,29 @@ export function HomeDossier({ entry, settings }) {
         <span className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-content group-hover:underline">Lire le dossier <ArrowRight aria-hidden size={14} /></span>
       </div>
     </Link>
+  </section>;
+}
+
+// Une ligne par portrait sur téléphone, deux tuiles côte à côte dès que la largeur le permet.
+export function HomePortraits({ entries, settings }) {
+  return <section aria-labelledby="home-portraits">
+    <h2 id="home-portraits" className="mb-3 flex min-h-8 items-center gap-2.5 text-xl font-black sm:text-2xl"><UserRound aria-hidden className="h-5 w-5 text-amber-400" />{entries.length > 1 ? "Portraits" : "Portrait"}</h2>
+    <ul className={`grid gap-3 ${entries.length > 1 ? "sm:grid-cols-2" : ""}`}>
+      {entries.map((entry) => {
+        const cover = safeImageUrl(entry.cover_url) || newsRubric(entry, settings.rubrics)?.coverUrl;
+        return <li key={entry.id} className="min-w-0">
+          <Link href={articlePath(entry.slug)} prefetch={false}
+            className={`group grid h-full items-center overflow-hidden rounded-2xl border border-amber-500/25 bg-surface transition hover:border-amber-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${cover ? "grid-cols-[42%_minmax(0,1fr)]" : ""}`}>
+            {cover && <img src={cover} loading="lazy" decoding="async" alt="" className="h-full min-h-24 w-full bg-black/10 object-cover" />}
+            <div className="min-w-0 p-3 sm:p-4">
+              <h3 className="line-clamp-3 break-words text-sm font-black leading-snug group-hover:underline sm:text-base">{entry.title}</h3>
+              {entry.excerpt && <p className="mt-1.5 hidden text-sm leading-5 text-muted sm:line-clamp-2">{entry.excerpt}</p>}
+              <PublicationTime item={entry} className="mt-1.5 block text-[11px] text-muted" />
+            </div>
+          </Link>
+        </li>;
+      })}
+    </ul>
   </section>;
 }
 
