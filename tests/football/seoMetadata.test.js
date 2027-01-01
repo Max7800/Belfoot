@@ -33,10 +33,15 @@ describe("adresse du site : une seule source, aucun domaine en dur", () => {
 });
 
 describe("ouverture à Google par étapes", () => {
-  it("réglage actuel : fermé", () => {
-    expect(siteConfig.seo.stage).toBe(0);
+  const current = siteConfig.seo.stage;
+  it("réglage actuel : accueil et articles seulement", () => {
+    expect(current).toBe(1);
+    const open = robots();
+    expect(open.rules.disallow).toEqual(expect.arrayContaining(["/players/", "/clubs", "/matchs", "/competitions", "/forum"]));
+    expect(open.sitemap).toMatch(/\/sitemap\.xml$/);
   });
   it("robots.txt : exploration permise (pour lire « noindex »), aucun sitemap annoncé ; ouvert : sitemap et hôte", () => {
+    siteConfig.seo.stage = 0;
     expect(robots()).toEqual({ rules: { userAgent: "*", allow: ["/", "/api/article-share/", "/api/public/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] } });
     siteConfig.seo.stage = 4;
     try {
@@ -44,7 +49,7 @@ describe("ouverture à Google par étapes", () => {
       expect(open.rules).toEqual({ userAgent: "*", allow: ["/", "/api/article-share/", "/api/public/"], disallow: ["/admin", "/api", "/compte", "/reset", "/login", "/auth"] });
       expect(open.sitemap).toMatch(/\/sitemap\.xml$/);
       expect(open.host).toMatch(/^https?:\/\//);
-    } finally { siteConfig.seo.stage = 0; }
+    } finally { siteConfig.seo.stage = current; }
   });
   it("layout racine : noindex selon le réglage, adresse de base depuis lib/siteUrl.js", () => {
     const layout = read("app/layout.js");

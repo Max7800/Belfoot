@@ -31,7 +31,10 @@ vi.mock("@/lib/publicServerClient", async (original) => {
 import { readSitemapSection, sitemapIndexXml, sitemapUrlsetXml, SITEMAP_SECTIONS } from "@/lib/sitemaps";
 import { publicServerClient } from "@/lib/publicServerClient";
 
+// Tout ouvert : les étapes ont leur propre test (seoStages.test.js).
+const STAGE = 4;
 const options = () => ({
+  stage: STAGE,
   db: publicServerClient(),
   loadDirectory: async () => ({
     clubs: Array.from({ length: 1002 }, (_, index) => ({ id: `club-${String(index).padStart(4, "0")}` })),
@@ -60,14 +63,14 @@ describe("sitemap Belfoot", () => {
   });
 
   it("sans service de données, le sitemap statique reste disponible", async () => {
-    const rows = await allSections({ db: null, loadDirectory: async () => ({ clubs: [], players: [] }) });
+    const rows = await allSections({ stage: STAGE, db: null, loadDirectory: async () => ({ clubs: [], players: [] }) });
     expect(rows.map(({ path }) => path)).toEqual(expect.arrayContaining(["/", "/actus", "/matchs"]));
     expect(rows.some(({ path }) => path.includes("/players/"))).toBe(false);
   });
 
   it("produit un index canonique et échappe les paramètres XML", () => {
     const env = { SITE_URL: "https://belfoot.example" };
-    for (const section of SITEMAP_SECTIONS) expect(sitemapIndexXml(env)).toContain(`https://belfoot.example/sitemap-${section}.xml`);
+    for (const section of SITEMAP_SECTIONS) expect(sitemapIndexXml(env, STAGE)).toContain(`https://belfoot.example/sitemap-${section}.xml`);
     expect(sitemapUrlsetXml([{ path: "/actus?rubrique=pro-league&page=2" }], env)).toContain("/actus?rubrique=pro-league&amp;page=2");
   });
 });
