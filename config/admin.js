@@ -45,6 +45,7 @@ export const adminSections = [
     { key: "import-plan", label: "Plan d'import" },
     { key: "season-activation", label: "Saisons (activation)" },
     { key: "data-maintenance", label: "Entretien des données" },
+    { key: "season-tables", label: "Tableaux de saison" },
     { key: "live-strategy", label: "Stratégie du direct", secondary: true },
     { key: "providers", label: "Sources de données", secondary: true },
   ] },
