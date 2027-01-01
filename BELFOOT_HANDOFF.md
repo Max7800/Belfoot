@@ -16,6 +16,11 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Passes décisives : le fournisseur n'en donne aucune pour la Pro League 2016-2017 à 2019-2020 et 2023-2024, la Challenger 2018-2019 à 2022-2023 et la Croky Cup 2021-2022 à 2024-2025. La fiche affiche « – » (`NO_ASSISTS`, `lib/playerSeasons.js`).
 - Corriger une ligne de championnat fait réapparaître les coupes qui la recopiaient : elles étaient reconnues à leurs chiffres identiques. `isImpossibleCup` les retire (plus de 9 matchs dans une ligne dégradée de coupe nationale).
 - Fait le 01/01/2027 avec l'accord de Max : 71 lignes de Pro League 2023-2024 et 38 faux clubs (sauvegardes `belfoot_backup.saisons_corrigees_20270101_pl2023`, `faux_clubs_20270101_parcours`, `faux_clubs_20270101_stats`).
+## Portraits gardés sur l'accueil (1er janvier 2027)
+
+- Les deux derniers articles de type « Portrait » restent sous le fil, avec leur image, tant que de plus récents ne les remplacent pas. Celui qui est en grand dans la une n'est pas répété (`homePortraitSelection`, `lib/editorialTaxonomy.js`).
+- Réglage facultatif « Portrait à mettre en premier » dans *Gérer les rubriques et la une* (`editorial.portraitId`). Sans choix, tout est automatique.
+
 ## Santé des données (23 décembre)
 - `data_health()` (0,6 s, lue à l'ouverture de « Fiabilité des sources ») : matchs bloqués, sans résultat, sans statistiques, sans composition, Belges dans deux équipes premières, fiches en double, clubs sans pays, Belges sans club. Un nouveau contrôle s'ajoute dans la fonction et dans `lib/dataHealth.js`.
 - Compositions : demandées deux heures après le coup d'envoi, notées « lues » même vides, jamais redemandées. 55 matchs dans ce cas, dont les huitièmes de Croky Cup. `matches_without_lineups` les ajoute à la relecture existante (deux essais, trois jours d'écart).
