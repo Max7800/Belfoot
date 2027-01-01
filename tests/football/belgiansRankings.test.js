@@ -36,6 +36,12 @@ describe("chiffres de saison d'un Belge à l'étranger", () => {
     expect(seasonTotals([], { appearances: 0, goals: 0 })).toMatchObject({ appearances: 0 });
     expect(seasonTotals([], null)).toMatchObject({ appearances: 0, goals: 0 });
   });
+  it("note : pondérée par les matchs ; un relevé tiré vers le bas par le banc est ignoré", () => {
+    const row = (appearances, rating) => ({ season: "2026", appearances, rating });
+    expect(latestTotals([row(18, 7), row(2, 6)], NOW).rating).toBe(6.9);
+    expect(latestTotals([row(18, 7), row(2, null)], NOW).rating).toBe(7);
+    expect(seasonTotals([], { season: "2026-2027", appearances: 8, rating: 4.07 }, NOW).rating).toBeNull();
+  });
   it("additionne le championnat et la coupe confirmée sans modifier le périmètre des notes", () => {
     const cup = { competition_id: "ucl", club_id: "psv", season: "2026", appearances: 3, minutes: 52, rating: 7 };
     const league = { league_id: 88, club_id: "psv", season: "2026-2027", appearances: 9, minutes: 434, assists: 2, rating: 8 };
@@ -59,7 +65,7 @@ describe("chiffres de saison d'un Belge à l'étranger", () => {
     const cup = { competition_id: "ucl", club_id: "psv", season: "2026", source: "apifootball", appearances: 3, minutes: 200, goals: 1, rating: 7 };
     const league = { league_id: 88, club_id: "psv", season: "2026-2027", appearances: 13, minutes: 971, goals: 1, rating: 7 };
     const scope = { clubId: "psv", competitions: { liga: { external_id: "88", competition_type: "league" }, ucl: { external_id: "2", competition_scope: "europe" } } };
-    expect(seasonTotals([row, cup], league, NOW, scope)).toMatchObject({ appearances: 16, minutes: 1171, goals: 2, rating: 7 });
+    expect(seasonTotals([row, cup], league, NOW, scope)).toMatchObject({ appearances: 16, minutes: 1171, goals: 2, rating: 6.5938 }); // 13 matchs à 6,5 et 3 à 7
     expect(seasonTotals([row, cup], { ...league, club_id: "ajax" }, NOW, scope)).toMatchObject({ appearances: 8, minutes: 604, goals: 1 });
   });
 });

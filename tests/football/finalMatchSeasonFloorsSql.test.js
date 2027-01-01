@@ -413,3 +413,26 @@ it("lecture rapide : aucune preuve à la lecture, mais corrections, retraits et 
   expect(await shown(foreign,europe)).toBeUndefined();
   expect(await queue()).toEqual([euroMatch]);
 });
+
+it("note moyenne : nos feuilles d'abord, jamais une moyenne faussée par le banc",async()=>{
+  const types=()=>rows("select attname,atttypid::regtype::text as type from pg_attribute where attrelid='public.public_reconciled_player_season_imports'::regclass and attnum>0 order by attnum");
+  const before=await types();
+  await db.exec("begin; "+await readFile(new URL("../../supabase/migrations/20270101150000_fair_season_ratings.sql",import.meta.url),"utf8")+" commit;");
+  expect(await types()).toEqual(before);
+  const P=key(91), one=key(92), few=key(93), lock=key(94), good=key(95), low=key(96);
+  for(const [id,ext] of [[P,"91"],[one,"92"],[few,"93"],[lock,"94"],[good,"95"],[low,"96"]]) await db.query("insert into players values($1,'apifootball',$2,true,true,'Belgium','Belgium')",[id,ext]);
+  const stat=(id,n,rating,locked=false)=>db.query("insert into player_season_stats(id,player_id,club_id,competition_id,season_id,season,locked,appearances,lineups,minutes,goals,assists,yellow,red,rating) values(gen_random_uuid(),$1,$2,$3,$4,'2026',$5,$6,0,$6,0,0,0,0,$7)",[id,home,league,season,locked,n,rating]);
+  const sheets=(id,n,rated,total)=>db.query("insert into belfoot_projection.final_player_season_public(player_id,club_id,competition_id,season_id,appearances,lineups,minutes,goals,assists,yellow,red,rated,rating_sum,clean_sheets,proof) values($1,$2,$3,$4,$5,0,$5,0,0,0,0,$6,$7,0,'x')",[id,home,league,season,n,rated,total]);
+  await stat(P,10,4.07); await sheets(P,8,4,27.16);
+  await stat(one,1,1.73); await sheets(one,1,1,6.9);
+  await stat(few,9,5.2); await sheets(few,2,2,14);
+  await stat(lock,9,5.1,true); await sheets(lock,9,9,63);
+  await stat(good,9,6.4); await stat(low,9,5.9);
+  const note=async(id)=>{const r=(await rows("select rating from public.public_reconciled_player_season_imports where player_id=$1",[id]))[0].rating; return r===null?null:Number(r);};
+  expect(await note(P)).toBeCloseTo(6.79);
+  expect(await note(one)).toBe(6.9);
+  expect(await note(few)).toBeNull();
+  expect(await note(lock)).toBe(5.1);
+  expect(await note(good)).toBe(6.4);
+  expect(await note(low)).toBeNull();
+});
