@@ -6,6 +6,11 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 | --- | --- | --- | --- | --- |
 | Santé des données dans l'admin, compositions redemandées | Claude, 23/12 | `claude/sante-donnees` | migration `20261223090000_data_health.sql` à appliquer AVANT la fusion, `lib/dataHealth.js`, `SystemStatusPanel.js`, `rereadSheets.js` | PR ouverte, attend l'accord de Max |
 | Recalcul post-match permanent (#324) | Claude, 22/12 | — | `lib/finalMatchQueue.js`, `supabase/final_match_permanent_open.sql` | En production, à surveiller |
+## Saisons passées dégradées par le fournisseur (1er janvier 2027)
+- Repère : `ext.substitutes.bench` vide alors que `in` est connu. Surtout 2022-2023 à 2024-2025, dans tous les championnats ; 2025-2026 et la saison en cours sont saines (vérifié le 31/12 et le 01/01).
+- Dans ces lignes, un match passé sur le banc compte comme joué, et la saison est parfois rangée dans un club rejoint plus tard. 155 des 156 saisons copiées portent aussi cette marque.
+- Affichage (`lib/playerSeasons.js`) : nombre de matchs masqué sous 60 minutes par titularisation ; ligne complète préférée à la dégradée quand les minutes concordent ; saison recopiée d'un autre championnat reconnue. Rien n'est écrit en base.
+- Reste faux : les affectations de club créées depuis ces lignes (`player_team_seasons`), les saisons trop courtes de deux ou trois matchs.
 ## Santé des données (23 décembre)
 - `data_health()` (0,6 s, lue à l'ouverture de « Fiabilité des sources ») : matchs bloqués, sans résultat, sans statistiques, sans composition, Belges dans deux équipes premières, fiches en double, clubs sans pays, Belges sans club. Un nouveau contrôle s'ajoute dans la fonction et dans `lib/dataHealth.js`.
 - Compositions : demandées deux heures après le coup d'envoi, notées « lues » même vides, jamais redemandées. 55 matchs dans ce cas, dont les huitièmes de Croky Cup. `matches_without_lineups` les ajoute à la relecture existante (deux essais, trois jours d'écart).

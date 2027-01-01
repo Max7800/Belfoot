@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { dedupeSeasonStats, groupStatsBySeason, seasonDisplay } from "@/lib/playerSeasons";
+import { dedupeSeasonStats, groupStatsBySeason, isWeakSeasonRow, seasonDisplay } from "@/lib/playerSeasons";
 
 // Doublons de la source relevés le 29/10/2026 (5 793 lignes des Belges suivis).
 const competitions = {
@@ -104,5 +104,71 @@ describe("saison suivante renvoyée à la place de l'ancienne (Y. Verschaeren)",
     expect(pair({ locked: true }, {}, 20, 1500)).toEqual([null, null]);
     expect(pair({}, { source: "match-sheets" }, 20, 1500)).toEqual([null, null]);
     expect(pair({}, {}, 2, 150)).toEqual([null, null]);
+  });
+});
+
+describe("copie venue d'un autre championnat (M. Vandevoordt)", () => {
+  const comps = { pl: { id: "pl", name: "Pro League", competition_type: "league" }, bl: { id: "bl", name: "Bundesliga", competition_type: "league" }, nl: { id: "nl", name: "UEFA Nations League", competition_type: "league" }, am: { id: "am", name: "Matchs amicaux de clubs", competition_type: "league" }, yl: { id: "yl", name: "Ligue de la jeunesse de l'UEFA", competition_type: "league" } };
+  const pair = (old, later, year = "2024", apps = 34, minutes = 428) => dedupeSeasonStats([stat("o", old, "genk", "2023", apps, minutes, 0, 0), stat("n", later, "rbl", year, apps, minutes, 0, 0)], comps).map((row) => row.copiedFrom || null);
+  it("l'ancienne saison est marquée ; ni sélection, ni même saison, ni petits chiffres", () => {
+    expect(pair("pl", "bl")).toEqual(["2024-2025", null]);
+    expect(pair("pl", "nl")).toEqual([null, null]);
+    expect(pair("pl", "yl")).toEqual([null, null]);
+    // T. Rommens : copie d'un championnat sur des matchs amicaux, écartée ; la vraie saison reste.
+    expect(pair("pl", "am")).toEqual([null]);
+    expect(pair("pl", "bl", "2023")).toEqual([null, null]);
+    expect(pair("pl", "bl", "2024", 4, 200)).toEqual([null, null]);
+    expect(pair("pl", "bl", "2024", 34, 3060)).toEqual([null, null]);
+  });
+});
+
+describe("lignes dégradées de la source : banc compté comme un match joué", () => {
+  const clubs2 = { ...competitions, cup: { id: "cup", name: "Croky Cup", competition_type: "cup" } };
+  const weak = { weak: true };
+  it("la marque : case « banc » vide alors que les entrées sont connues ; une ligne sans ce détail n'est pas jugée", () => {
+    expect(isWeakSeasonRow({ bench: null, entered: 17 })).toBe(true);
+    expect(isWeakSeasonRow({ bench: null, entered: 0 })).toBe(true);
+    expect(isWeakSeasonRow({ bench: 27, entered: 4 })).toBe(false);
+    expect(isWeakSeasonRow({ bench: 0, entered: 0 })).toBe(false);
+    expect(isWeakSeasonRow({ bench: null, entered: null })).toBe(false);
+  });
+  it("remplaçant à 35 « matchs » pour 222 minutes : matchs masqués, minutes et buts gardés", () => {
+    const rows = dedupeSeasonStats([stat("r", "pro", "genk", "2024", 35, 222, 1, 0, { ...weak, lineups: 18 }), stat("c", "cup", "genk", "2024", 1, 90, 0, 0, { lineups: 1 })], clubs2);
+    expect(rows.map((row) => Boolean(row.falseMatches))).toEqual([true, false]);
+    const [season] = groupStatsBySeason(rows, clubs2);
+    expect(season).toMatchObject({ unverified: true, totals: { matchesUnknown: true, appearances: 1, lineups: 1, minutes: 312, goals: 1 } });
+  });
+  it("petite coupe au nombre de matchs faux : le total connu reste affiché, avec la mention", () => {
+    const rows = dedupeSeasonStats([stat("p", "pro", "rsca", "2024", 35, 2097, 4, 4, { ...weak, lineups: 29 }), stat("e", "cup", "rsca", "2024", 6, 120, 0, 0, { ...weak, lineups: 4 })], clubs2);
+    const [season] = groupStatsBySeason(rows, clubs2);
+    expect(season).toMatchObject({ unverified: true, totals: { appearances: 35, minutes: 2217 } });
+    expect(season.totals.matchesUnknown).toBeUndefined();
+  });
+  it("gardien à matchs complets recopié d'un autre championnat : reconnu par la note identique", () => {
+    const comps = { d2: { id: "d2", name: "Challenger Pro League", competition_type: "league" }, pro: competitions.pro };
+    const pair = (note) => dedupeSeasonStats([stat("o", "d2", "nxt", "2022", 37, 3330, 0, 0, { rating: 7.47027 }), stat("n", "pro", "rafc", "2024", 37, 3330, 0, 0, { rating: note })], comps).map((row) => row.copiedFrom || null);
+    expect(pair(7.47027)).toEqual(["2024-2025", null]);
+    expect(pair(7.1)).toEqual([null, null]);
+  });
+  it("titulaire aux chiffres cohérents, ligne complète ou ligne contrôlée à la main : rien ne change", () => {
+    const kept = (extra, minutes) => dedupeSeasonStats([stat("r", "pro", "genk", "2024", 36, minutes, 0, 0, { lineups: 35, ...extra })], competitions)[0].falseMatches;
+    expect(kept(weak, 2870)).toBeUndefined();
+    expect(kept({ weak: false }, 222)).toBeUndefined();
+    expect(kept({ weak: true, locked: true }, 222)).toBeUndefined();
+  });
+  it("même saison rangée aussi dans le club suivant : la ligne complète compte, même avec moins de matchs", () => {
+    const rows = dedupeSeasonStats([stat("faux", "sa", "naples", "2022", 26, 1663, 10, 6, { ...weak, lineups: 22 }), stat("bon", "sa", "inter", "2022", 25, 1663, 10, 6, { lineups: 19 })], competitions);
+    expect(rows.filter((row) => row.duplicateOf).map((row) => [row.id, row.duplicateOf])).toEqual([["faux", "bon"]]);
+    expect(groupStatsBySeason(rows, competitions)[0].totals).toMatchObject({ appearances: 25, goals: 10 });
+  });
+  it("vrai transfert en cours de saison : les minutes diffèrent, les deux clubs comptent", () => {
+    const rows = dedupeSeasonStats([stat("a", "sa", "verone", "2023", 20, 1600, 6, 2, { lineups: 18 }), stat("b", "sa", "naples", "2023", 14, 450, 1, 0, { ...weak, lineups: 5 })], competitions);
+    expect(rows.some((row) => row.duplicateOf)).toBe(false);
+  });
+  it("fiche : la marque est lue avec les verrous, et le tiret remplace le nombre de matchs", () => {
+    const page = fs.readFileSync("app/players/[id]/page.js", "utf8");
+    expect(page).toContain("bench:ext->substitutes->bench,entered:ext->substitutes->in");
+    expect(page).toContain("weak: weakRows.has(row.id)");
+    expect(page).toContain('"matchs à vérifier"');
   });
 });
