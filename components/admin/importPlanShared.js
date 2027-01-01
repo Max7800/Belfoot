@@ -43,6 +43,8 @@ async function adminPost(path, payload, fallbackMessage) {
 export const requestReadiness = (payload) => adminPost("/api/admin/season-readiness", payload, "Le contrôle de préparation a échoué.");
 export const requestMaintenance = (payload) => adminPost("/api/admin/data-maintenance", payload, "L’analyse des données a échoué.");
 
+export const requestSeasonTables = (payload) => adminPost("/api/admin/season-tables", payload, "Le contrôle des tableaux a échoué.");
+
 // ── Contrôles d'affichage (préférences locales, jamais enregistrées dans le plan) ──
 
 export function SearchField({ value, onChange, placeholder = "Rechercher…" }) {

@@ -12,6 +12,7 @@ import LiveStrategyPanel from "./LiveStrategyPanel";
 import SyncOverviewPanel from "./SyncOverviewPanel";
 import SeasonActivationPanel from "./SeasonActivationPanel";
 import DataMaintenancePanel from "./DataMaintenancePanel";
+import SeasonTablesPanel from "./SeasonTablesPanel";
 import NewsroomLabPanel from "./NewsroomLabPanel";
 import LegalPanel from "./LegalPanel";
 import { ProfilesPanel, ReportsPanel, JobsPanel, SyncHistoryPanel, ProvidersPanel, SettingsInfo, LabelsPanel, TilesPanel, ClubSectionsPanel, HomePanel, BelgiansAbroadPanel, CompetitionHubPanel, NationalTeamsPanel, StatsSectionsPanel, ProposePanel, RankingsPanel, Placeholder } from "./panels";
@@ -45,6 +46,7 @@ export function panelComponent(key) {
   if (key === "sync-overview") return { Comp: SyncOverviewPanel, props: {} };
   if (key === "season-activation") return { Comp: SeasonActivationPanel, props: {} };
   if (key === "data-maintenance") return { Comp: DataMaintenancePanel, props: {} };
+  if (key === "season-tables") return { Comp: SeasonTablesPanel, props: {} };
   if (key === "legal") return { Comp: LegalPanel, props: {} };
   if (key === "propose") return { Comp: ProposePanel, props: {} };
   if (key === "rankings") return { Comp: RankingsPanel, props: {} };
