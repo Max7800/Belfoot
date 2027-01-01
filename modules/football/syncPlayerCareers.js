@@ -6,6 +6,7 @@ import { isNationName } from "@/lib/frenchNations";
 import { classifyNationalTeams } from "./nationalClassification";
 import { isLeaseLost } from "@/lib/runLease";
 import { loadDivisionCareerPlayers, pendingDivisionCareerPlayers } from "./divisionCareerPlayers";
+import { clubSeasonKey, hasBorrowedFigures, isTrustedStat, isWeakStat, preferredStat, wrongClubSeasons } from "./careerTrust";
 import { claimHistoryWork, finishHistoryWork, patchHistoryMetadata, HistoryBusyError } from "./playerHistoryWork";
 
 // Sélection : indicateur de l'API, ou nom exact d'un pays (« Japan », « Brazil
@@ -36,13 +37,11 @@ async function syncCareerSeasonStatsUnlocked(db, provider, competition, player, 
   const fetchedStats = await provider.fetchPlayerCareerSeason(player, ctx);
   // Certaines réponses contiennent plusieurs lignes pour le même club et la
   // même compétition. Une seule ligne peut être stockée pour cette clé ; on
-  // conserve la plus complète sans additionner artificiellement les chiffres.
+  // conserve la plus fiable sans additionner artificiellement les chiffres.
   const uniqueStats = new Map();
   for (const row of fetchedStats) {
     const key = `${row.team?.external_id}:${row.competition?.external_id}`;
-    const previous = uniqueStats.get(key);
-    const rank = (item) => Number(item?.stats?.minutes || 0) * 1000 + Number(item?.stats?.appearances || 0);
-    if (!previous || rank(row) > rank(previous)) uniqueStats.set(key, row);
+    uniqueStats.set(key, preferredStat(uniqueStats.get(key), row));
   }
   const seasonStats = [...uniqueStats.values()];
   await ensureExternalReferences(db, "clubs", competition.provider, seasonStats.map((row) => ({
@@ -90,16 +89,21 @@ async function syncCareerSeasonStatsUnlocked(db, provider, competition, player, 
   if (storedSeasonsError) throw storedSeasonsError;
   const storedSeasonMap = Object.fromEntries((storedSeasons || []).map((row) => [row.competition_id, row.id]));
   const { data: existingStats, error: existingStatsError } = await db.from("player_season_stats")
-    .select("id,club_id,competition_id,locked")
+    .select("id,club_id,competition_id,season,minutes,locked,ext")
     .eq("player_id", player.id)
     .eq("season", seasonYear);
   if (existingStatsError) throw existingStatsError;
   const existingStatsMap = new Map((existingStats || []).map((row) => [`${row.club_id}:${row.competition_id}`, row]));
   const now = new Date().toISOString();
+  const wrongClubs = wrongClubSeasons(existingStats || []);
+  const comparable = (row) => ({ club_id: statClubMap[row.team.external_id]?.id, competition_id: statCompetitionMap[row.competition.external_id]?.id, season: row.season, minutes: row.stats.minutes, ext: row.ext });
+  const knownLines = [...(existingStats || []), ...seasonStats.map(comparable).filter((row) => row.club_id && row.competition_id)];
   for (const row of seasonStats) {
     const club = statClubMap[row.team.external_id];
     const statCompetition = statCompetitionMap[row.competition.external_id];
-    if (!club || !statCompetition) continue;
+    if (!club || !statCompetition || wrongClubs.has(clubSeasonKey(club.id, row.season))) continue;
+    // Chiffres empruntés à un autre club : rien à enregistrer ; le club lui-même relève du parcours.
+    if (hasBorrowedFigures(comparable(row), knownLines)) continue;
     if (!row.team.national && !isNationalSelectionClub(club, row.player.nationality || player.nationality)) {
       await upsertPlayerMembership(db, {
         playerId: player.id,
@@ -117,6 +121,8 @@ async function syncCareerSeasonStatsUnlocked(db, provider, competition, player, 
     }
     const existingStat = existingStatsMap.get(`${club.id}:${statCompetition.id}`);
     if (existingStat?.locked) continue;
+    // Une ligne complète déjà enregistrée n'est pas remplacée par une ligne dégradée.
+    if (existingStat && isTrustedStat(existingStat) && isWeakStat({ ext: row.ext })) continue;
     const statsPatch = {
       player_id: player.id,
       club_id: club.id,
@@ -229,10 +235,15 @@ export async function syncPlayerCareers(db, competition, ctx = {}) {
         : { data: [], error: null };
       if (clubsError) throw clubsError;
       const clubMap = Object.fromEntries((clubs || []).map((club) => [club.external_id, club]));
+      // Un club retiré après contrôle ne revient pas : le parcours du fournisseur reprend ses erreurs.
+      const { data: checkedStats, error: checkedStatsError } = await db.from("player_season_stats")
+        .select("club_id,season,locked,ext").eq("player_id", player.id).eq("locked", true);
+      if (checkedStatsError) throw checkedStatsError;
+      const wrongClubs = wrongClubSeasons(checkedStats || []);
       for (const row of history) {
         const club = clubMap[row.team.external_id];
         // Une sélection n'est jamais une affectation de club (convocations à part).
-        if (!club || row.team.national || isNationalSelectionClub(club, player.nationality)) continue;
+        if (!club || row.team.national || isNationalSelectionClub(club, player.nationality) || wrongClubs.has(clubSeasonKey(club.id, row.season))) continue;
         await upsertPlayerMembership(db, {
           playerId: player.id,
           club,
