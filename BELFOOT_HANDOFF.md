@@ -47,6 +47,8 @@ Lire ce tableau avant de toucher à un fichier. Une ligne par chantier, retirée
 - Elles ne lisent que la saison en cours : les saisons passées dégradées ne les touchent pas.
 - 297 espoirs et 282 joueurs à l'étranger contrôlés (réponse publique) ; 673 lignes de Belges comparées à nos feuilles. Matchs, minutes, buts et passes concordent, sauf les jumeaux Audoor : le fournisseur inscrit Lynnt (Club Bruges / Club NXT) sur des feuilles du Beerschot, où joue Sem. À corriger en base, avec une protection contre le retour.
 - Notes : le fournisseur compte zéro pour un match passé sur le banc (écart moyen 0,77 dans ce cas). La note vient de nos feuilles dès trois matchs notés ; une moyenne du fournisseur sous 6 est masquée (`20270101150000_fair_season_ratings.sql`, `providerRating`).
+- Saison des Belges hors des championnats balayés : `modules/football/unscannedSeasons.js`, un joueur par passage du suivi existant, une fois par semaine chacun, un appel. Hommes seulement : les équipes féminines sont masquées de la page Belges à l'étranger (`lib/womenTeams.js`), fiches conservées.
+- Une feuille de match n'inscrit plus un joueur dans un club marqué `wrong_club` pour la saison (`syncLineups.js`).
 - Un joueur sans match connu affiche « – », pas 0 : plusieurs championnats et les équipes féminines ne sont pas suivis.
 
 ## Calcul Vercel (24 décembre)

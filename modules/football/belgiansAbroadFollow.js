@@ -23,6 +23,7 @@ import { VERIFY_PER_RUN, verifyPlayerClubs } from "./verifyPlayerClubs";
 import { fillClubCountry, transferPeriod, watchTransfers } from "./transferWatch";
 import { SCAN_LEAGUES, scanBelgians, scanSeason } from "./scanBelgians";
 import { syncPlayerCareers } from "./syncPlayerCareers";
+import { readUnscannedSeason } from "./unscannedSeasons";
 import { syncBelgianSeasonStats } from "./belgianSeasonStats";
 import { VERIFIED_RESERVES, VERIFIED_BACKFILL_PER_CALENDAR, verifiedHistoricalFixtures } from "./abroadCalendarAudit";
 import { readAll } from "@/lib/readAll";
@@ -462,6 +463,18 @@ export async function followBelgiansAbroad(db, ctx = {}) {
     } catch (error) {
       if (isLeaseLost(error)) throw error;
       notes.push("clubs non vérifiés");
+    }
+  }
+
+  // Belge dans un championnat que le balayage ne lit pas : sa saison, un appel par joueur et par semaine.
+  if (provider?.fetchPlayerCareerSeason && callsLeft() >= 1 && Date.now() < deadline - DETAIL_BACKLOG_MARGIN_MS) {
+    try {
+      const result = await readUnscannedSeason(db, provider, state.unscanned, { ...ctx, providerTimeoutMs: 8000, providerAttempts: 1 }, now);
+      state.unscanned = result.state;
+      if (result.note) notes.push(result.note);
+    } catch (error) {
+      if (isLeaseLost(error)) throw error;
+      notes.push("saisons hors balayage non lues");
     }
   }
 
